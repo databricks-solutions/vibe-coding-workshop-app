@@ -655,8 +655,8 @@ WEB_GOLDEN = {
     "wire_ui_agent|genie-code": "bb1a0257283355af9251d229d0d138b331b595fb223f318bf55d74cddca2632f",
     "wire_ui_lakebase|default": "ad0963ea1579c4ee287c876b005472bbfc9f29c635a5f682ca5c7c134ede19fe",
     "wire_ui_lakebase|genie-code": "643d61e5e5672d47f2c3782c381b46430e559905a54458b0fa5525529fec9268",
-    "workspace_cleanup|default": "6416dd377d83f3a5506664cf9d7310d536f5fb4c114c4b8fe369380de11f5828",
-    "workspace_cleanup|genie-code": "4e19bcd530493055e53502d0b51b384c1f930a2041fba6be6832f9656af19dd0",
+    "workspace_cleanup|default": "4dc94b78f0d621fc04f017970e73dbfc084db50e7c768f3d8dae8070350bceea",
+    "workspace_cleanup|genie-code": "c814c9b38c3d203684070d717d46a5d0ac38ca9259df9301dd6bf5ddaf0e1daf",
     "workspace_setup_deploy|default": "7ce6999d85648b1c5fc2d6291e69754891ec65e47826518c7c0029cb6af72d2b",
     "workspace_setup_deploy|genie-code": "bf4c5216656eab9290b24999161e08a598c74f8e262d5a57e55aa0d2668a2bb8",
     # Main's Insights sections (merged into integration): web output at the merge head.

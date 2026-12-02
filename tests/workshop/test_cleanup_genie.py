@@ -24,6 +24,10 @@ C5 the Lakebase UC catalog unregister (DELETE /api/2.0/postgres/catalogs/...) is
    the catalog rule (name contains `lakebase`; not the bundle's catalog.default /
    source_catalog.default), stated before the STOP, so the fork unregisters at most the
    default's single Lakebase UC catalog; no DROP CATALOG and no provisioned branch survive.
+   Fix 1: the rule is four checks (lakebase and not a lakehouse catalog; owner == me;
+   participant prefix OR exactly {lakebase_uc_catalog_name}; GET catalog status.branch in my
+   project), the default 1324 states the same four, the unregister operation is polled to
+   done with a deadline, and a failed unregister skips that project's delete.
 C6 run_sql fails closed like the F0 run_ddl: it raises unless the statement SUCCEEDED.
 """
 
@@ -90,6 +94,28 @@ def test_1325_is_the_genie_code_fork_of_1324():
         assert (SEED_ROWS[v1]["version"], SEED_ROWS[v1]["is_active"]) == (1, True)
 
 
+def test_default_catalog_rule_lists_the_forks_four_checks():
+    """1324's Step 0d catalog rule states the same four checks as fork 1325's catalog rule."""
+    default = SEED_ROWS[DEFAULT]["input_template"]
+    rule = default[default.index("**catalog rule**"):default.index("No other catalog is ever unregistered or dropped.")]
+    fork = _body()
+    fork_rule = fork[fork.index(CATALOG_RULE):].split("\n\n", 1)[0]
+    shared = [
+        "`lakebase`", "`variables.catalog.default`", "`variables.source_catalog.default`", "`{lakehouse_default_catalog}`",
+        "OR equals exactly `{lakebase_uc_catalog_name}`", "`status.branch` is under `projects/<",
+    ]
+    for term in shared:
+        assert term in rule and term in fork_rule, term
+    assert [n for n in ("1. ", "2. ", "3. ", "4. ", "5. ") if "\n" + n in rule] == ["1. ", "2. ", "3. ", "4. "]
+    assert [x for x in ("(a)", "(b)", "(c)", "(d)", "(e)") if x in fork_rule] == ["(a)", "(b)", "(c)", "(d)"]
+    assert "`catalog_owner` equals `{created_by}`" in rule and "(b) its owner equals the current user" in fork_rule
+    # the same prefix list as the fork's PREFIXES: {db_schema}, {user_schema_prefix}, APP_NAME, AGENT_APP_NAME
+    for prefix in ("`{db_schema}`", "`{user_schema_prefix}`", "your app name", "your agent app name"):
+        assert prefix in rule, prefix
+    assert "databricks postgres get-catalog catalogs/<CATALOG_NAME>" in rule
+    assert "if it fails or times out, do NOT delete that Lakebase project in Phase 7" in default
+
+
 def test_task19_v2_rows_are_autoscaling_only():
     """No provisioned branch, no DROP CATALOG for the Lakebase catalog, delete-catalog instead."""
     default = SEED_ROWS[DEFAULT]
@@ -150,7 +176,16 @@ def test_c3_mine_rule_is_stated_once_before_any_delete():
 def test_c3_every_delete_iterates_the_mine_rows():
     lines = [line for line in _body().splitlines() if DELETE_CALL.search(line)]
     assert lines
-    loose = [line for line in lines if not re.match(r"\s*for \w+ in mine\[\"[^\"]+\"\]:", line) and not line.startswith("    w.apps.")]
+    # A delete either sits on a `for x in mine[...]` line or inside that loop's indented body
+    # (Task 19: the catalog unregister polls its operation inside the loop).
+    all_lines = _body().splitlines()
+    loose = []
+    for i, line in enumerate(all_lines):
+        if not DELETE_CALL.search(line) or re.match(r"\s*for \w+ in mine\[\"[^\"]+\"\]:", line):
+            continue
+        head = next((up for up in reversed(all_lines[:i]) if up and not up[0].isspace()), "")
+        if not (line[0].isspace() and re.match(r"for \w+ in mine\[\"[^\"]+\"\]:\s*$", head)):
+            loose.append(line)
     assert loose == [], loose
     assert 'for a in mine["App"]:' in _body()
 
@@ -173,7 +208,13 @@ CATALOG_CHECKS = [
     'excluded = {c.lower() for c in LAKEHOUSE_CATALOGS | {"{lakehouse_default_catalog}"} if c and "<" not in c and "{" not in c}',
     'if "lakebase" not in n:',
     "if n in excluded:",
-    "return is_mine(name, owner)",
+    # Task 19 (fix 1): (b) owner, (c) prefix OR the configured Step 9 name, (d) branch in my project.
+    'if (owner or "").lower() != w_me.lower():',
+    'named = "<" not in LAKEBASE_UC_CATALOG and "{" not in LAKEBASE_UC_CATALOG and n == LAKEBASE_UC_CATALOG.lower()',
+    "if not named and not is_mine(name)[0]:",
+    'cat = w.api_client.do("GET", "/api/2.0/postgres/catalogs/" + name)',
+    'pid = next((p for p in PROJECT_IDS if branch.startswith("projects/" + p + "/")), None)',
+    "CATALOG_PROJECT[name] = pid",
 ]
 CATALOG_EXCLUDES = ("`lakebase`", "`variables.catalog.default`", "`variables.source_catalog.default`")
 
@@ -187,13 +228,30 @@ def test_c5_catalog_unregister_is_gated_by_the_catalog_rule():
     for check in CATALOG_CHECKS:
         assert body.count(check) == 1 and body.index(check) < stop, check
     fn = body[body.index(CATALOG_CHECKS[0]):body.index(CATALOG_CHECKS[-1])]
-    assert fn.index('if "lakebase" not in n:') < fn.index("if n in excluded:")
+    pos = [fn.index(check) for check in CATALOG_CHECKS[1:-1]]
+    assert pos == sorted(pos), "the catalog checks are out of order"
+    assert 'LAKEBASE_UC_CATALOG = "{lakebase_uc_catalog_name}"' in body
+    for clause in ("(b) its owner equals the current user", "OR equals exactly `{lakebase_uc_catalog_name}`",
+                   "`status.branch` is under `projects/<your project_id>/`"):
+        assert clause in rule, clause
+    assert body.count("Add every `project_id` to `PROJECT_IDS` before classifying any catalog.") == 1
     assert body.count("Add the two catalog names to `LAKEHOUSE_CATALOGS` before classifying any catalog.") == 1
     assert "classified ONLY by `is_my_lakebase_catalog(name, owner)` (the catalog rule)" in body
     # Task 19: the catalog is unregistered (delete-catalog REST), never dropped.
-    unregisters = [line for line in body.splitlines() if "/api/2.0/postgres/catalogs/" in line]
-    assert unregisters == ['for c in mine["Lakebase UC catalog"]: w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)']
+    unregisters = [line.strip() for line in body.splitlines() if re.search(r'"DELETE", "/api/2.0/postgres/catalogs/', line)]
+    assert unregisters == ['wait_operation(w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name))']
     assert stop < body.index(unregisters[0])
+    # Fix 1: the operation is polled to done with a deadline; an error fails it; a failed
+    # unregister blocks that project's delete.
+    poll = body[body.index("def wait_operation(op):"):]
+    poll = poll[: poll.index("\n\n")]
+    for part in ("deadline = time.monotonic() + LRO_TIMEOUT_S", 'while not op.get("done"):', "raise TimeoutError(",
+                 'op = w.api_client.do("GET", "/api/2.0/postgres/" + op["name"])', 'if op.get("error"):', "raise RuntimeError("):
+        assert part in poll, part
+    loop = body[body.index('for c in mine["Lakebase UC catalog"]:'):body.index('for a in mine["App"]:')]
+    assert 'blocked[CATALOG_PROJECT[c.name]] = "skipped: catalog "' in loop
+    skip, delete = loop.index("if lp.id in blocked:"), loop.index('w.api_client.do("DELETE", "/api/2.0/postgres/projects/" + lp.id)')
+    assert loop.index('for lp in mine["Lakebase project"]:') < skip < loop.index("continue") < delete
     assert [line for line in body.splitlines() if re.search(r"\bDROP\s+CATALOG\s+IF\b", line)] == []
 
 

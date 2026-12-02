@@ -11594,11 +11594,11 @@ EOF
 )
 ```
 
-Classify every row with the **catalog rule** (the same rule the Genie Code cleanup uses). A catalog is your Lakebase UC catalog only if ALL of these hold:
-1. Its name contains `lakebase` (case-insensitive).
-2. It is NOT the data-product bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`.
-3. Its name carries one of your participant prefixes (`{db_schema}`, `{user_schema_prefix}`, or your app name from 0b) AND its `catalog_owner` equals `{created_by}`.
-4. `databricks postgres get-catalog catalogs/<CATALOG_NAME>` returns it (so it is a Lakebase-registered catalog), and its `status.branch` is in your own project: `projects/<PROJECT_ID>/branches/...`, with the project ID from 0b.
+Classify every row with the **catalog rule** (the same four checks the Genie Code cleanup uses). A catalog is your Lakebase UC catalog only if ALL of these hold:
+1. Its name contains `lakebase` (case-insensitive), and it is NOT the data-product bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`.
+2. Its `catalog_owner` equals `{created_by}`.
+3. Its name carries one of your participant prefixes (`{db_schema}`, `{user_schema_prefix}`, your app name from 0b, or your agent app name if you did the agents track) OR equals exactly `{lakebase_uc_catalog_name}` (the Step 9 registration name).
+4. `databricks postgres get-catalog catalogs/<CATALOG_NAME>` returns it (so it is a Lakebase-registered catalog), and its `status.branch` is under `projects/<PROJECT_ID>/`, with the project ID from 0b.
 
 A catalog that fails any check is listed as `not mine: skipped` and is never touched. No other catalog is ever unregistered or dropped.
 
@@ -11747,7 +11747,7 @@ done
 
 ### Phase 6: Lakebase Unity Catalog Registration (only if you registered one in Step 9)
 
-Unregister only the Lakebase UC catalog that passed the catalog rule in Step 0d. If none passed (you skipped the optional Step 9 registration, or the catalog is not yours), skip this phase. `delete-catalog` removes the catalog from Unity Catalog only: the Postgres database and its tables stay in the branch (Phase 7 deletes the project). Do NOT use `DROP CATALOG` on this catalog.
+Unregister only the Lakebase UC catalog that passed the catalog rule in Step 0d. If none passed (you skipped the optional Step 9 registration, or the catalog is not yours), skip this phase. `delete-catalog` removes the catalog from Unity Catalog only: the Postgres database and its tables stay in the branch (Phase 7 deletes the project). Do NOT use `DROP CATALOG` on this catalog. The command waits for the unregister to finish: if it fails or times out, do NOT delete that Lakebase project in Phase 7; record the error and report it.
 
 ```bash
 # The NAME argument must use the `catalogs/<catalog_id>` format (positional)
@@ -11905,7 +11905,7 @@ Both bundles are destroyed automatically in Phase 9 — the data-product bundle 
 
 ### Verification
 - [ ] Apps page shows no workshop app
-- [ ] Catalog Explorer shows no workshop schemas (source/bronze/silver/gold) and no Lakebase UC catalog
+- [ ] Catalog Explorer shows no workshop schemas (source/bronze/silver/gold) and not your Lakebase UC catalog (if you registered one in Step 9)
 - [ ] Lakebase Projects page shows no workshop project
 - [ ] Jobs page shows no workshop jobs
 - [ ] Pipelines page shows no workshop DLT pipelines
@@ -12171,7 +12171,12 @@ def is_mine(name, creator=None):
 **The MINE rule** (stated once here; every later step refers to it): a resource is MINE only if its name carries one of your participant prefixes — `{db_schema}`, `{user_schema_prefix}`, or the `APP_NAME` / `AGENT_APP_NAME` from `<STATE_FILE>` — AND, where the object exposes a creator or owner, that creator/owner equals the current user. A name that only looks like the workshop (a use-case word, a layer name, a product word) without your prefix is listed as `not mine: skipped` and is never deleted. Something owned by another user is `not mine: skipped` even if it carries your prefix.
 
 ```python
+from databricks.sdk.errors import NotFound
+
 LAKEHOUSE_CATALOGS = set()  # Step 2 adds the bundle''s variables.catalog.default and variables.source_catalog.default
+PROJECT_IDS = set()         # Step 2 adds the app bundle''s resources.postgres_projects.*.project_id
+LAKEBASE_UC_CATALOG = "{lakebase_uc_catalog_name}"  # the Step 9 registration name
+CATALOG_PROJECT = {}        # catalog name -> the project_id its status.branch names (filled for MINE catalogs)
 
 def is_my_lakebase_catalog(name, owner):
     """The catalog rule: (verdict, why). The only rule a Lakebase UC catalog row uses."""
@@ -12181,14 +12186,28 @@ def is_my_lakebase_catalog(name, owner):
         return False, "not mine: skipped (not the Lakebase catalog)"
     if n in excluded:
         return False, "not mine: skipped (not the Lakebase catalog)"
-    return is_mine(name, owner)
+    if (owner or "").lower() != w_me.lower():
+        return False, f"not mine: skipped (owner {owner})"
+    named = "<" not in LAKEBASE_UC_CATALOG and "{" not in LAKEBASE_UC_CATALOG and n == LAKEBASE_UC_CATALOG.lower()
+    if not named and not is_mine(name)[0]:
+        return False, "not mine: skipped (no participant prefix and not the configured Lakebase catalog name)"
+    try:
+        cat = w.api_client.do("GET", "/api/2.0/postgres/catalogs/" + name)
+    except NotFound:
+        return False, "not mine: skipped (not a Lakebase-registered catalog)"
+    branch = (cat.get("status") or {}).get("branch") or ""
+    pid = next((p for p in PROJECT_IDS if branch.startswith("projects/" + p + "/")), None)
+    if pid is None:
+        return False, f"not mine: skipped (branch {branch} is not in your project)"
+    CATALOG_PROJECT[name] = pid
+    return True, "owner is you, " + ("configured name" if named else "participant prefix") + ", branch in project " + pid
 ```
 
-**The catalog rule** (stated once here, next to the MINE rule): a UC catalog is a Lakebase UC catalog candidate only if (a) its name contains `lakebase` (case-insensitive), AND (b) it is NOT the bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`, AND (c) it passes the MINE rule (prefix AND owner equals the current user). A catalog that fails (a) or (b) is listed as `not mine: skipped (not the Lakebase catalog)` even if it carries your prefix, and is never unregistered. No other catalog is ever unregistered or dropped: the lakehouse catalog only ever has the bundle''s own schemas dropped inside it.
+**The catalog rule** (stated once here, next to the MINE rule): a UC catalog is your Lakebase UC catalog only if ALL four checks hold: (a) its name contains `lakebase` (case-insensitive) and it is NOT the bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`; (b) its owner equals the current user; (c) its name carries one of your participant prefixes (the MINE rule''s `PREFIXES`) OR equals exactly `{lakebase_uc_catalog_name}` (the Step 9 registration name); (d) `w.api_client.do("GET", "/api/2.0/postgres/catalogs/" + name)` returns it and its `status.branch` is under `projects/<your project_id>/`. A catalog that fails (a) is listed as `not mine: skipped (not the Lakebase catalog)` even if it carries your prefix,; one that fails (b), (c) or (d) is listed as `not mine: skipped` with the reason. Neither is ever unregistered. No other catalog is ever unregistered or dropped: the lakehouse catalog only ever has the bundle''s own schemas dropped inside it.
 
 ### Step 2 — Discover and classify (read-only)
 
-Read `<DP_BUNDLE_ROOT>/databricks.yml` and `<APP_ROOT>/databricks.yml` with `open()` in `executeCode` (`yaml.safe_load`) for: `variables.catalog.default`, `variables.bronze_schema.default`, `variables.silver_schema.default`, `variables.gold_schema.default`, `variables.source_schema.default`, `variables.source_catalog.default`, `resources.apps.app.name`, and `resources.postgres_projects.*.project_id`. A missing file or key is a skip, not an error. Add the two catalog names to `LAKEHOUSE_CATALOGS` before classifying any catalog.
+Read `<DP_BUNDLE_ROOT>/databricks.yml` and `<APP_ROOT>/databricks.yml` with `open()` in `executeCode` (`yaml.safe_load`) for: `variables.catalog.default`, `variables.bronze_schema.default`, `variables.silver_schema.default`, `variables.gold_schema.default`, `variables.source_schema.default`, `variables.source_catalog.default`, `resources.apps.app.name`, and `resources.postgres_projects.*.project_id`. A missing file or key is a skip, not an error. Add the two catalog names to `LAKEHOUSE_CATALOGS` before classifying any catalog. Add every `project_id` to `PROJECT_IDS` before classifying any catalog.
 
 Then build one table, each row `(type, name, id, creator/owner, verdict, why)` with `is_mine`:
 
@@ -12250,11 +12269,36 @@ def run_sql(statement):
 for s in mine["Schema"]: run_sql("DROP SCHEMA IF EXISTS `" + s.catalog + "`.`" + s.name + "` CASCADE")
 ```
 
-Then the Lakebase UC catalog, the Lakebase project, and the app. The catalog is unregistered with the REST call behind `databricks postgres delete-catalog catalogs/<catalog_id>` (that CLI group is blocked on Genie Code): it removes the catalog from Unity Catalog only, and the Postgres data stays in the branch until the project is deleted. It is never dropped with a SQL statement.
+Then the Lakebase UC catalog, the Lakebase project, and the app. The catalog is unregistered with the REST call behind `databricks postgres delete-catalog catalogs/<catalog_id>` (that CLI group is blocked on Genie Code): it removes the catalog from Unity Catalog only, and the Postgres data stays in the branch until the project is deleted. It is never dropped with a SQL statement. The DELETE returns a long-running operation: poll it until `done` (bounded), and treat an `error` or the deadline as a failure. If a MINE catalog did not unregister cleanly, its project is NOT deleted (the project delete is skipped and the reason recorded).
 
 ```python
-for c in mine["Lakebase UC catalog"]: w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)
-for lp in mine["Lakebase project"]: w.api_client.do("DELETE", "/api/2.0/postgres/projects/" + lp.id)
+LRO_TIMEOUT_S = 600
+
+def wait_operation(op):
+    """Poll a Lakebase long-running operation until done; raise on error or deadline (fail closed)."""
+    deadline = time.monotonic() + LRO_TIMEOUT_S
+    while not op.get("done"):
+        if time.monotonic() > deadline:
+            raise TimeoutError("operation still running: " + str(op.get("name")))
+        time.sleep(5)
+        op = w.api_client.do("GET", "/api/2.0/postgres/" + op["name"])
+    if op.get("error"):
+        raise RuntimeError("operation " + str(op.get("name")) + " failed: " + str(op["error"]))
+    return op
+
+blocked = {}  # project_id -> why its delete is skipped
+for c in mine["Lakebase UC catalog"]:
+    try:
+        wait_operation(w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name))
+    except NotFound:
+        pass  # skipped (not found): already unregistered
+    except Exception as err:
+        blocked[CATALOG_PROJECT[c.name]] = "skipped: catalog " + c.name + " did not unregister cleanly (" + str(err) + ")"
+for lp in mine["Lakebase project"]:
+    if lp.id in blocked:
+        print("Lakebase project " + lp.id + " -> " + blocked[lp.id])  # record it in the summary as an error
+        continue
+    w.api_client.do("DELETE", "/api/2.0/postgres/projects/" + lp.id)
 for a in mine["App"]:
     w.apps.stop(a.name)   # ignore an already-stopped app
     w.apps.delete(a.name)
