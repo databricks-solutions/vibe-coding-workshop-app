@@ -291,7 +291,7 @@ wait_for_app_deletion() {
     local interval=5
     print_step "Waiting for app '$app_name' to be fully removed..."
     while [[ $elapsed -lt $max_wait ]]; do
-        if ! databricks apps get "$app_name" $PROFILE_FLAG 2>/dev/null | grep -q '"name"'; then
+        if ! databricks apps get "$app_name" --output json $PROFILE_FLAG 2>/dev/null | grep -q '"name"'; then
             print_success "App '$app_name' confirmed deleted"
             return 0
         fi
@@ -301,6 +301,80 @@ wait_for_app_deletion() {
     done
     print_warning "App deletion not confirmed after ${max_wait}s, proceeding anyway"
     return 0
+}
+
+# Ownership guard: succeeds only when the resource's creator is the current user.
+# kind = app | instance. Sets RESOURCE_CREATOR (empty when it could not be read).
+# Fail safe: an unreadable creator counts as NOT owned, so nothing gets deleted.
+RESOURCE_CREATOR=""
+assert_owned_by_me() {
+    local kind=$1
+    local name=$2
+    local raw=""
+    RESOURCE_CREATOR=""
+    case "$kind" in
+        app)
+            raw=$(databricks apps get "$name" --output json $PROFILE_FLAG 2>/dev/null) || raw=""
+            ;;
+        instance)
+            raw=$(databricks api get "/api/2.0/database/instances/$name" $PROFILE_FLAG 2>/dev/null) || raw=""
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+    RESOURCE_CREATOR=$(echo "$raw" | $PYTHON_BIN -c "
+import sys, json
+try:
+    print(json.load(sys.stdin).get('creator', '') or '')
+except Exception:
+    print('')
+" 2>/dev/null) || RESOURCE_CREATOR=""
+    [[ -n "$RESOURCE_CREATOR" && -n "${CURRENT_USER:-}" ]] || return 1
+    local creator_lc me_lc
+    creator_lc=$(printf '%s' "$RESOURCE_CREATOR" | tr '[:upper:]' '[:lower:]')
+    me_lc=$(printf '%s' "$CURRENT_USER" | tr '[:upper:]' '[:lower:]')
+    [[ "$creator_lc" == "$me_lc" ]]
+}
+
+# Print why a name collision is not ours to resolve, then stop. Deletes nothing.
+refuse_foreign_resource() {
+    local kind=$1
+    local name=$2
+    if [[ -n "$RESOURCE_CREATOR" ]]; then
+        print_error "The $kind '$name' already exists and is owned by $RESOURCE_CREATOR, not by you ($CURRENT_USER)."
+    else
+        print_error "The $kind '$name' already exists and its owner could not be determined (not verified as yours)."
+    fi
+    echo -e "  This name collides with someone else's resource in the workspace. ${BOLD}Nothing was deleted.${NC}"
+    echo -e "  Set a different ${CYAN}app.name${NC} in ${CYAN}user-config.yaml${NC}, then run:"
+    echo -e "    ${CYAN}./vibe2value configure${NC}"
+    echo -e "    ${CYAN}./vibe2value deploy --full${NC}"
+    exit 1
+}
+
+# The bundle deploy failed with "already exists": remove OUR stale app/instance, then retry.
+# Reads DEPLOY_OUTPUT. Never deletes a resource the current user does not own.
+remove_preexisting_resources() {
+    if echo "$DEPLOY_OUTPUT" | grep -qi "failed to create app\|databricks_app"; then
+        if ! assert_owned_by_me app "$APP_NAME"; then
+            refuse_foreign_resource app "$APP_NAME"
+        fi
+        print_step "Removing pre-existing app: $APP_NAME"
+        databricks apps delete "$APP_NAME" $PROFILE_FLAG 2>/dev/null || true
+        wait_for_app_deletion "$APP_NAME"
+    fi
+
+    if [[ "$LAKEBASE_MODE" == "provisioned" ]] \
+        && echo "$DEPLOY_OUTPUT" | grep -qi "failed to create database\|databricks_database"; then
+        if ! assert_owned_by_me instance "$LAKEBASE_INSTANCE"; then
+            refuse_foreign_resource "Lakebase instance" "$LAKEBASE_INSTANCE"
+        fi
+        print_step "Removing pre-existing Lakebase instance: $LAKEBASE_INSTANCE"
+        databricks api delete "/api/2.0/database/instances/$LAKEBASE_INSTANCE" $PROFILE_FLAG 2>/dev/null || true
+        sleep 10
+        print_success "Removed stale instance"
+    fi
 }
 
 # Find and delete stale apps (CRASHED/UNAVAILABLE/ERROR) to free OAuth slots
@@ -811,21 +885,10 @@ if [[ "$TABLES_ONLY" != true && "$PERMISSIONS_ONLY" != true ]]; then
 
     if [[ "$BUNDLE_DEPLOY_OK" != true ]]; then
 
-        if echo "$DEPLOY_OUTPUT" | grep -q "already exists"; then
+        if echo "$DEPLOY_OUTPUT" | grep -qi "already exists"; then
             print_warning "Detected pre-existing resources from a previous attempt. Cleaning up..."
 
-            if echo "$DEPLOY_OUTPUT" | grep -q "failed to create app\|databricks_app"; then
-                print_step "Removing pre-existing app: $APP_NAME"
-                databricks apps delete "$APP_NAME" $PROFILE_FLAG 2>/dev/null || true
-                wait_for_app_deletion "$APP_NAME"
-            fi
-
-            if echo "$DEPLOY_OUTPUT" | grep -q "failed to create database\|databricks_database"; then
-                print_step "Removing pre-existing Lakebase instance: $LAKEBASE_INSTANCE"
-                databricks api delete "/api/2.0/database/instances/$LAKEBASE_INSTANCE" $PROFILE_FLAG 2>/dev/null || true
-                sleep 10
-                print_success "Removed stale instance"
-            fi
+            remove_preexisting_resources
 
             print_step "Retrying bundle deploy..."
             if ! databricks bundle deploy -t "$TARGET" $PROFILE_FLAG 2>&1; then
