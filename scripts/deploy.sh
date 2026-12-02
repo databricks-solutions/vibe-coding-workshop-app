@@ -377,10 +377,12 @@ remove_preexisting_resources() {
     fi
 }
 
-# Find and delete stale apps (CRASHED/UNAVAILABLE/ERROR) to free OAuth slots
+# Find and delete the CURRENT USER'S stale apps (CRASHED/UNAVAILABLE/ERROR) to free OAuth slots.
+# Other users' apps are never candidates, even when crashed. Returns 0 only if at least one
+# app was actually deleted.
 cleanup_stale_apps() {
     local current_app=$1
-    print_step "Scanning workspace for stale apps to free OAuth integration slots..."
+    print_step "Scanning workspace for your stale apps to free OAuth integration slots..."
     local stale_apps
     stale_apps=$(databricks apps list --output json $PROFILE_FLAG 2>/dev/null | $PYTHON_BIN -c "
 import sys, json
@@ -388,29 +390,52 @@ try:
     data = json.load(sys.stdin)
     apps = data if isinstance(data, list) else data.get('apps', [])
     current = sys.argv[1] if len(sys.argv) > 1 else ''
+    me = (sys.argv[2] if len(sys.argv) > 2 else '').strip().lower()
     for app in apps:
         name = app.get('name', '')
         status = app.get('status', {})
         state = status.get('state', '') if isinstance(status, dict) else ''
-        if name != current and state in ('CRASHED', 'UNAVAILABLE', 'ERROR', 'DELETED'):
+        creator = (app.get('creator') or '').strip().lower()
+        if me and creator == me and name != current and state in ('CRASHED', 'UNAVAILABLE', 'ERROR', 'DELETED'):
             print(name)
 except Exception:
     pass
-" "$current_app") || true
+" "$current_app" "$CURRENT_USER") || true
 
     if [[ -z "$stale_apps" ]]; then
-        print_warning "No stale apps found in this workspace"
+        print_warning "No stale apps owned by you found in this workspace"
         return 1
     fi
 
-    local count=0
+    print_step "Stale apps owned by $CURRENT_USER:"
     while IFS= read -r app; do
         [[ -z "$app" ]] && continue
-        print_step "Deleting stale app: $app"
-        databricks apps delete "$app" $PROFILE_FLAG 2>/dev/null || true
-        count=$((count + 1))
+        echo -e "    - $app"
     done <<< "$stale_apps"
-    print_success "Deleted $count stale app(s). Waiting for cleanup to propagate..."
+
+    local deleted=0
+    local failed=0
+    while IFS= read -r app; do
+        [[ -z "$app" ]] && continue
+        if ! assert_owned_by_me app "$app"; then
+            print_warning "Skipping $app: ownership could not be confirmed"
+            failed=$((failed + 1))
+            continue
+        fi
+        print_step "Deleting stale app: $app"
+        if databricks apps delete "$app" $PROFILE_FLAG 2>/dev/null; then
+            deleted=$((deleted + 1))
+        else
+            print_warning "Could not delete $app"
+            failed=$((failed + 1))
+        fi
+    done <<< "$stale_apps"
+
+    [[ $failed -gt 0 ]] && print_warning "$failed stale app(s) could not be deleted"
+    if [[ $deleted -eq 0 ]]; then
+        return 1
+    fi
+    print_success "Deleted $deleted stale app(s). Waiting for cleanup to propagate..."
     sleep 15
     return 0
 }

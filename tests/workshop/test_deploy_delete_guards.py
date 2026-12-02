@@ -201,3 +201,77 @@ def test_wait_for_app_deletion_asks_for_json(fake_cli):
     run_bash(fake_cli, "wait_for_app_deletion vibe-app", ["wait_for_app_deletion"])
     gets = fake_cli.matching("apps get")
     assert gets and all("--output json" in g for g in gets)
+
+
+STALE_FUNCS = ["assert_owned_by_me", "cleanup_stale_apps"]
+
+
+def _two_creator_workspace(cli):
+    cli.apps_list(
+        [
+            {"name": "mine-crashed", "creator": ME, "status": {"state": "CRASHED"}},
+            {"name": "mine-running", "creator": ME, "status": {"state": "RUNNING"}},
+            {"name": "theirs-crashed", "creator": OTHER, "status": {"state": "CRASHED"}},
+            {"name": "current-app", "creator": ME, "status": {"state": "CRASHED"}},
+        ]
+    )
+    cli.app("mine-crashed", ME, "CRASHED")
+    cli.app("theirs-crashed", OTHER, "CRASHED")
+
+
+def test_cleanup_stale_apps_only_deletes_own_crashed_apps(fake_cli):
+    _two_creator_workspace(fake_cli)
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fake_cli.matching("apps delete") == ["apps delete mine-crashed"]
+    assert "theirs-crashed" not in r.stdout
+
+
+def test_cleanup_stale_apps_counts_only_successful_deletes(fake_cli):
+    _two_creator_workspace(fake_cli)
+    (fake_cli.dir / "delete_fails_mine-crashed").touch()
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    assert r.returncode == 1, r.stdout
+    assert "Deleted 0" not in r.stdout
+    assert "could not be deleted" in r.stdout
+
+
+def test_cleanup_stale_apps_with_only_foreign_apps_deletes_nothing(fake_cli):
+    fake_cli.apps_list([{"name": "theirs-crashed", "creator": OTHER, "status": {"state": "CRASHED"}}])
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    assert r.returncode == 1
+    assert fake_cli.matching("apps delete") == []
+
+
+def _functions(text):
+    return {
+        m.group(1): m.group(0)
+        for m in re.finditer(r"^(\w+)\(\) \{\n.*?^\}\n", text, re.MULTILINE | re.DOTALL)
+    }
+
+
+def test_every_delete_follows_an_ownership_check():
+    text = DEPLOY_SH.read_text()
+    funcs = _functions(text)
+    delete_re = re.compile(r"databricks\s+apps\s+delete|databricks\s+api\s+delete\s+\S*database/instances")
+
+    # Outside any function there must be no delete at all.
+    top_level = text
+    for body in funcs.values():
+        top_level = top_level.replace(body, "")
+    assert not [
+        line
+        for line in top_level.splitlines()
+        if delete_re.search(line) and not line.lstrip().startswith("#")
+    ]
+
+    checked = 0
+    for name, body in funcs.items():
+        lines = [line for line in body.splitlines() if not line.lstrip().startswith("#")]
+        for i, line in enumerate(lines):
+            if delete_re.search(line):
+                checked += 1
+                assert any("assert_owned_by_me" in prev for prev in lines[:i]), (
+                    f"{name}: delete without a prior assert_owned_by_me"
+                )
+    assert checked >= 2
