@@ -102,7 +102,7 @@ def fake_cli(tmp_path):
     return Cli()
 
 
-def run_bash(cli, body, functions, env=None):
+def run_bash(cli, body, functions, env=None, force=False):
     """Run `body` in bash with the named deploy.sh functions + print helpers loaded."""
     helpers = "\n".join(
         extract_function(n)
@@ -114,6 +114,8 @@ def run_bash(cli, body, functions, env=None):
         "PYTHON_BIN=python3\n"
         f"CURRENT_USER={ME}\n"
         "PROFILE_FLAG=''\n"
+        "TARGET=user\n"
+        f"FORCE_RECREATE={'true' if force else 'false'}\n"
         "sleep() { :; }\n"
         f"{helpers}\n{body}\n"
     )
@@ -130,6 +132,7 @@ def run_bash(cli, body, functions, env=None):
 DEPLOY_FUNCS = [
     "assert_owned_by_me",
     "refuse_foreign_resource",
+    "require_force_recreate",
     "wait_for_app_deletion",
     "remove_preexisting_resources",
 ]
@@ -172,6 +175,42 @@ def test_foreign_lakebase_instance_is_not_deleted(fake_cli):
     assert fake_cli.matching("api delete") == []
 
 
+def test_own_app_without_force_recreate_is_not_deleted(fake_cli):
+    fake_cli.app("vibe-app", ME)
+    r = run_bash(
+        fake_cli,
+        f'APP_NAME=vibe-app; LAKEBASE_MODE=provisioned; DEPLOY_OUTPUT="{APP_COLLISION}"\nremove_preexisting_resources',
+        DEPLOY_FUNCS,
+    )
+    assert r.returncode != 0
+    assert fake_cli.matching("apps delete") == []
+    assert "--force-recreate" in r.stdout
+
+
+def test_own_app_with_force_recreate_is_deleted(fake_cli):
+    fake_cli.app("vibe-app", ME.upper())  # creator compare is case-insensitive
+    r = run_bash(
+        fake_cli,
+        f'APP_NAME=vibe-app; LAKEBASE_MODE=provisioned; DEPLOY_OUTPUT="{APP_COLLISION}"\nremove_preexisting_resources',
+        DEPLOY_FUNCS,
+        force=True,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fake_cli.matching("apps delete") == ["apps delete vibe-app"]
+
+
+def test_own_instance_needs_force_recreate_too(fake_cli):
+    fake_cli.instance("vibe-db", ME)
+    out = "Error: failed to create database_instance: instance vibe-db already exists"
+    body = f'APP_NAME=vibe-app; LAKEBASE_INSTANCE=vibe-db; LAKEBASE_MODE=provisioned; DEPLOY_OUTPUT="{out}"\nremove_preexisting_resources'
+    r = run_bash(fake_cli, body, DEPLOY_FUNCS)
+    assert r.returncode != 0
+    assert fake_cli.matching("api delete") == []
+    r = run_bash(fake_cli, body, DEPLOY_FUNCS, force=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fake_cli.matching("api delete") == ["api delete /api/2.0/database/instances/vibe-db"]
+
+
 def test_instance_delete_only_in_provisioned_mode(fake_cli):
     fake_cli.instance("vibe-db", ME)
     out = "Error: failed to create database_instance: instance vibe-db already exists"
@@ -179,6 +218,7 @@ def test_instance_delete_only_in_provisioned_mode(fake_cli):
         fake_cli,
         f'APP_NAME=vibe-app; LAKEBASE_INSTANCE=vibe-db; LAKEBASE_MODE=autoscaling; DEPLOY_OUTPUT="{out}"\nremove_preexisting_resources',
         DEPLOY_FUNCS,
+        force=True,
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert fake_cli.matching("api delete") == []
@@ -203,7 +243,7 @@ def test_wait_for_app_deletion_asks_for_json(fake_cli):
     assert gets and all("--output json" in g for g in gets)
 
 
-STALE_FUNCS = ["assert_owned_by_me", "cleanup_stale_apps"]
+STALE_FUNCS = ["assert_owned_by_me", "require_force_recreate", "cleanup_stale_apps"]
 
 
 def _two_creator_workspace(cli):
@@ -221,16 +261,25 @@ def _two_creator_workspace(cli):
 
 def test_cleanup_stale_apps_only_deletes_own_crashed_apps(fake_cli):
     _two_creator_workspace(fake_cli)
-    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS, force=True)
     assert r.returncode == 0, r.stdout + r.stderr
     assert fake_cli.matching("apps delete") == ["apps delete mine-crashed"]
+    assert "theirs-crashed" not in r.stdout
+
+
+def test_cleanup_stale_apps_without_force_recreate_deletes_nothing(fake_cli):
+    _two_creator_workspace(fake_cli)
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    assert r.returncode != 0
+    assert fake_cli.matching("apps delete") == []
+    assert "mine-crashed" in r.stdout and "--force-recreate" in r.stdout
     assert "theirs-crashed" not in r.stdout
 
 
 def test_cleanup_stale_apps_counts_only_successful_deletes(fake_cli):
     _two_creator_workspace(fake_cli)
     (fake_cli.dir / "delete_fails_mine-crashed").touch()
-    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS, force=True)
     assert r.returncode == 1, r.stdout
     assert "Deleted 0" not in r.stdout
     assert "could not be deleted" in r.stdout
@@ -238,7 +287,7 @@ def test_cleanup_stale_apps_counts_only_successful_deletes(fake_cli):
 
 def test_cleanup_stale_apps_with_only_foreign_apps_deletes_nothing(fake_cli):
     fake_cli.apps_list([{"name": "theirs-crashed", "creator": OTHER, "status": {"state": "CRASHED"}}])
-    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS)
+    r = run_bash(fake_cli, "cleanup_stale_apps current-app", STALE_FUNCS, force=True)
     assert r.returncode == 1
     assert fake_cli.matching("apps delete") == []
 
@@ -253,7 +302,9 @@ def _functions(text):
 def test_every_delete_follows_an_ownership_check():
     text = DEPLOY_SH.read_text()
     funcs = _functions(text)
-    delete_re = re.compile(r"databricks\s+apps\s+delete|databricks\s+api\s+delete\s+\S*database/instances")
+    delete_re = re.compile(
+        r"^\s*(?:if\s+!?\s*)?databricks\s+(?:apps\s+delete|api\s+delete\s+\S*database/instances)"
+    )
 
     # Outside any function there must be no delete at all.
     top_level = text
@@ -275,3 +326,31 @@ def test_every_delete_follows_an_ownership_check():
                     f"{name}: delete without a prior assert_owned_by_me"
                 )
     assert checked >= 2
+
+
+def test_vibe2value_deploy_forwards_force_recreate_only_when_set(monkeypatch):
+    import argparse
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("vibe2value_under_test", REPO_ROOT / "scripts" / "vibe2value.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    seen = []
+    monkeypatch.setattr(mod, "load_config", lambda: {})
+    monkeypatch.setattr(mod, "preflight_lakebase_name", lambda c: c)
+    monkeypatch.setattr(mod, "_run_sh", lambda sh, args, cwd=None: seen.append(list(args)) or subprocess.CompletedProcess(args, 0))
+
+    def deploy(**kw):
+        ns = argparse.Namespace(full=True, watch=False, tables=False, skip_build=False, target="", **kw)
+        with pytest.raises(SystemExit):
+            mod.cmd_deploy(ns)
+        return seen[-1]
+
+    assert "--force-recreate" not in deploy(force_recreate=False)
+    assert "--force-recreate" in deploy(force_recreate=True)
+    src = (REPO_ROOT / "scripts" / "vibe2value.py").read_text()
+    assert 'p_deploy.add_argument(\n        "--force-recreate"' in src
+    install_src = src[src.index("def cmd_install") :]
+    install_src = install_src[: install_src.index("\ndef ", 10)]
+    assert "force-recreate" not in install_src

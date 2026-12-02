@@ -42,6 +42,8 @@
 #   ./scripts/deploy.sh --skip-permissions     # Skip permission setup
 #   ./scripts/deploy.sh --code-only            # Quick deploy (builds frontend + syncs + deploys)
 #   ./scripts/deploy.sh --watch                # Continuous sync on file changes
+#   ./scripts/deploy.sh --force-recreate       # Allow deleting YOUR existing app/Lakebase instance
+#                                              # when the bundle deploy hits "already exists"
 #
 # REQUIREMENTS:
 #   - Databricks CLI (authenticated via `databricks auth login`)
@@ -100,6 +102,7 @@ PERMISSIONS_ONLY=false
 PROFILE=""
 AUTO_APPROVE=false
 TABLES_RECREATE=false
+FORCE_RECREATE=false
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -153,6 +156,10 @@ while [[ $# -gt 0 ]]; do
             AUTO_APPROVE=true
             shift
             ;;
+        --force-recreate)
+            FORCE_RECREATE=true
+            shift
+            ;;
         --help|-h)
             echo "Usage: $0 [options]"
             echo ""
@@ -170,6 +177,9 @@ while [[ $# -gt 0 ]]; do
             echo "  --skip-build             Skip frontend build (for backend-only changes)"
             echo "  --watch, -w              Continuous sync mode (auto-syncs on file changes)"
             echo "  --yes, --auto-approve    Skip the destructive-action confirmation prompt"
+            echo "  --force-recreate         Allow deleting an existing app/Lakebase instance that YOU own"
+            echo "                           (needed when the bundle deploy fails with 'already exists';"
+            echo "                           other users' resources are never deleted)"
             echo "  --help, -h               Show this help"
             echo ""
             echo "Quick UI Update Examples:"
@@ -337,6 +347,21 @@ except Exception:
     [[ "$creator_lc" == "$me_lc" ]]
 }
 
+# Stop unless the user opted in to deleting their own existing resource.
+# $1 = description of what would be deleted, e.g. "The app 'x'".
+require_force_recreate() {
+    local what=$1
+    if [[ "$FORCE_RECREATE" == true ]]; then
+        return 0
+    fi
+    print_error "$what already exists and is owned by you ($CURRENT_USER), so it was NOT deleted."
+    echo -e "  Deleting it destroys its data and configuration. If you intend to recreate it, re-run with ${CYAN}--force-recreate${NC}:"
+    echo -e "    ${CYAN}./vibe2value deploy --full --force-recreate${NC}"
+    echo -e "    ${CYAN}./scripts/deploy.sh --target $TARGET --force-recreate${NC}"
+    echo -e "  Otherwise set a different ${CYAN}app.name${NC} in ${CYAN}user-config.yaml${NC} and run ${CYAN}./vibe2value configure${NC}."
+    exit 1
+}
+
 # Print why a name collision is not ours to resolve, then stop. Deletes nothing.
 refuse_foreign_resource() {
     local kind=$1
@@ -360,6 +385,7 @@ remove_preexisting_resources() {
         if ! assert_owned_by_me app "$APP_NAME"; then
             refuse_foreign_resource app "$APP_NAME"
         fi
+        require_force_recreate "The app '$APP_NAME'"
         print_step "Removing pre-existing app: $APP_NAME"
         databricks apps delete "$APP_NAME" $PROFILE_FLAG 2>/dev/null || true
         wait_for_app_deletion "$APP_NAME"
@@ -370,6 +396,7 @@ remove_preexisting_resources() {
         if ! assert_owned_by_me instance "$LAKEBASE_INSTANCE"; then
             refuse_foreign_resource "Lakebase instance" "$LAKEBASE_INSTANCE"
         fi
+        require_force_recreate "The Lakebase instance '$LAKEBASE_INSTANCE'"
         print_step "Removing pre-existing Lakebase instance: $LAKEBASE_INSTANCE"
         databricks api delete "/api/2.0/database/instances/$LAKEBASE_INSTANCE" $PROFILE_FLAG 2>/dev/null || true
         sleep 10
@@ -412,6 +439,15 @@ except Exception:
         [[ -z "$app" ]] && continue
         echo -e "    - $app"
     done <<< "$stale_apps"
+
+    if [[ "$FORCE_RECREATE" != true ]]; then
+        print_error "These apps were NOT deleted: removing them needs explicit opt-in."
+        echo -e "  Re-run with ${CYAN}--force-recreate${NC} to delete them:"
+        echo -e "    ${CYAN}./vibe2value deploy --full --force-recreate${NC}"
+        echo -e "    ${CYAN}./scripts/deploy.sh --target $TARGET --force-recreate${NC}"
+        echo -e "  Or delete them yourself: ${CYAN}databricks apps delete <name>${NC}"
+        exit 1
+    fi
 
     local deleted=0
     local failed=0

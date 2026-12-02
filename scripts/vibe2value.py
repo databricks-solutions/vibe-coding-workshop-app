@@ -1056,6 +1056,9 @@ def cmd_deploy(args):
         if getattr(args, "skip_build", False):
             deploy_args.append("--skip-build")
 
+    if getattr(args, "force_recreate", False):
+        deploy_args.append("--force-recreate")
+
     info(f"Running: {deploy_sh} {' '.join(deploy_args)}")
     print()
     result = _run_sh(deploy_sh, deploy_args, cwd=PROJECT_ROOT)
@@ -1280,6 +1283,11 @@ def main():
     p_deploy.add_argument("--watch", "-w", action="store_true", help="Continuous sync mode")
     p_deploy.add_argument("--tables", action="store_true", help="Reseed database only")
     p_deploy.add_argument("--skip-build", action="store_true", help="Skip frontend build")
+    p_deploy.add_argument(
+        "--force-recreate",
+        action="store_true",
+        help="Allow deleting an existing app/Lakebase instance you own when a full deploy hits 'already exists'",
+    )
     p_deploy.add_argument("--target", "-t", default="", help="Deploy target")
 
     # doctor
