@@ -102,7 +102,7 @@ def fake_cli(tmp_path):
     return Cli()
 
 
-def run_bash(cli, body, functions, env=None, force=False):
+def run_bash(cli, body, functions, env=None, force=False, cwd=None):
     """Run `body` in bash with the named deploy.sh functions + print helpers loaded."""
     helpers = "\n".join(
         extract_function(n)
@@ -126,7 +126,7 @@ def run_bash(cli, body, functions, env=None, force=False):
         "HOME": str(cli.dir),
     }
     full_env.update(env or {})
-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=full_env, timeout=60)
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=full_env, timeout=60, cwd=cwd)
 
 
 DEPLOY_FUNCS = [
@@ -354,3 +354,76 @@ def test_vibe2value_deploy_forwards_force_recreate_only_when_set(monkeypatch):
     install_src = src[src.index("def cmd_install") :]
     install_src = install_src[: install_src.index("\ndef ", 10)]
     assert "force-recreate" not in install_src
+
+
+# --- Lakebase host must be present after a full deploy (Refs #172) -------------------------
+
+HOST_FUNCS = ["app_yaml_uses_lakebase", "wait_for_lakebase_host", "fail_if_lakebase_host_missing"]
+APP_YAML = """env:
+  - name: USE_LAKEBASE
+    value: "{use}"
+  - name: LAKEBASE_HOST
+    value: ""
+"""
+# Stub: the host shows up on discovery call number $HOST_APPEARS_ON (never when unset/0).
+DISCOVER_STUB = """
+discover_lakebase_host() {
+    local n=$(( $(cat "$FAKE_DB_DIR/discover_calls" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$FAKE_DB_DIR/discover_calls"
+    TARGET_LAKEBASE_HOST=""
+    if [[ "${HOST_APPEARS_ON:-0}" -gt 0 && $n -ge $HOST_APPEARS_ON ]]; then
+        TARGET_LAKEBASE_HOST="vibe.lakebase.example.com"
+    fi
+}
+"""
+HOST_BODY = DISCOVER_STUB + """
+TARGET_LAKEBASE_HOST=""
+if ! wait_for_lakebase_host; then
+    fail_if_lakebase_host_missing
+    echo "CONTINUED_WITHOUT_HOST"
+else
+    echo "HOST=$TARGET_LAKEBASE_HOST"
+fi
+"""
+
+
+def _host_run(fake_cli, tmp_path, use_lakebase, appears_on):
+    (tmp_path / "app.yaml").write_text(APP_YAML.format(use="true" if use_lakebase else "false"))
+    r = run_bash(
+        fake_cli,
+        HOST_BODY,
+        HOST_FUNCS,
+        env={"LAKEBASE_DISCOVERY_RETRY_SECONDS": "0", "HOST_APPEARS_ON": str(appears_on)},
+        cwd=tmp_path,
+    )
+    calls = int((fake_cli.dir / "discover_calls").read_text())
+    return r, calls
+
+
+def test_empty_lakebase_host_after_polling_fails_the_deploy(fake_cli, tmp_path):
+    r, calls = _host_run(fake_cli, tmp_path, use_lakebase=True, appears_on=0)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert calls == 6  # bounded: polled the full budget, then gave up
+    assert "CONTINUED_WITHOUT_HOST" not in r.stdout
+    assert "./vibe2value deploy --full" in r.stdout and "list-endpoints" in r.stdout
+
+
+def test_lakebase_host_appearing_on_second_poll_succeeds(fake_cli, tmp_path):
+    r, calls = _host_run(fake_cli, tmp_path, use_lakebase=True, appears_on=2)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "HOST=vibe.lakebase.example.com" in r.stdout
+    assert calls == 2
+
+
+def test_empty_host_is_tolerated_when_lakebase_is_off(fake_cli, tmp_path):
+    r, _ = _host_run(fake_cli, tmp_path, use_lakebase=False, appears_on=0)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "CONTINUED_WITHOUT_HOST" in r.stdout
+
+
+def test_post_bundle_discovery_is_wired_to_polling_and_the_failure_guard():
+    text = DEPLOY_SH.read_text()
+    block = text[text.index('print_step "Updating app.yaml with Lakebase connection details..."') :]
+    block = block[: block.index('if [[ "$BUNDLE_ONLY" == true ]]')]
+    assert "wait_for_lakebase_host" in block
+    assert block.index("fail_if_lakebase_host_missing") < block.index("Could not get Lakebase host")

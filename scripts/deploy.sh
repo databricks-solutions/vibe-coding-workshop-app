@@ -741,6 +741,41 @@ for b in json.load(sys.stdin):
     fi
 }
 
+# True when app.yaml turns Lakebase on (USE_LAKEBASE = "true").
+app_yaml_uses_lakebase() {
+    grep -q 'name: USE_LAKEBASE' app.yaml 2>/dev/null \
+        && grep -A1 'name: USE_LAKEBASE' app.yaml | grep -q '"true"'
+}
+
+# Poll discover_lakebase_host a bounded number of times after the bundle deploy: the endpoint
+# can still be provisioning right after `bundle deploy` returns. Interval is overridable
+# (LAKEBASE_DISCOVERY_RETRY_SECONDS) so tests do not have to wait. Sets TARGET_LAKEBASE_HOST.
+wait_for_lakebase_host() {
+    local max_tries=${LAKEBASE_DISCOVERY_MAX_TRIES:-6}
+    local interval=${LAKEBASE_DISCOVERY_RETRY_SECONDS:-10}
+    local attempt=1
+    while [[ $attempt -le $max_tries ]]; do
+        print_step "Waiting for the Lakebase host (attempt $attempt/$max_tries)..."
+        discover_lakebase_host
+        [[ -n "$TARGET_LAKEBASE_HOST" ]] && return 0
+        [[ $attempt -lt $max_tries ]] && sleep "$interval"
+        attempt=$((attempt + 1))
+    done
+    return 1
+}
+
+# A full deploy must not finish "successfully" with Lakebase on and a blank host in app.yaml
+# (the app would then start without a database). Same stance as the code-only path.
+fail_if_lakebase_host_missing() {
+    if app_yaml_uses_lakebase; then
+        print_error "Lakebase is on in app.yaml but its host could not be found after the bundle deploy."
+        echo -e "  The Lakebase endpoint may still be provisioning. Check it with:"
+        echo -e "    ${CYAN}databricks postgres list-endpoints <branch>${NC}"
+        echo -e "  Once it is ready, re-run: ${CYAN}./vibe2value deploy --full${NC}"
+        exit 1
+    fi
+}
+
 update_app_yaml_lakebase() {
     if [[ -n "$TARGET_LAKEBASE_HOST" ]]; then
         sed -i.bak '/name: LAKEBASE_HOST/{n;s|value: ".*"|value: "'"$TARGET_LAKEBASE_HOST"'"|;}' app.yaml
@@ -819,7 +854,7 @@ if [[ "$CODE_ONLY" == true ]]; then
         echo ""
         
         # app.yaml is regenerated with a blank host by configure; the app then runs without Lakebase.
-        if grep -q 'name: USE_LAKEBASE' app.yaml && grep -A1 'name: USE_LAKEBASE' app.yaml | grep -q '"true"' \
+        if app_yaml_uses_lakebase \
             && grep -A1 'name: LAKEBASE_HOST' app.yaml | grep -q 'value: ""'; then
             print_step "Filling in the Lakebase host in app.yaml..."
             discover_lakebase_host
@@ -1024,6 +1059,9 @@ if [[ "$TABLES_ONLY" != true && "$PERMISSIONS_ONLY" != true ]]; then
     # Now that the Lakebase resources exist, update app.yaml with host/endpoint
     print_step "Updating app.yaml with Lakebase connection details..."
     discover_lakebase_host
+    if [[ -z "$TARGET_LAKEBASE_HOST" ]]; then
+        wait_for_lakebase_host || true
+    fi
     if [[ -n "$TARGET_LAKEBASE_HOST" ]]; then
         update_app_yaml_lakebase
         print_success "LAKEBASE_HOST: $TARGET_LAKEBASE_HOST"
@@ -1071,6 +1109,7 @@ except Exception:
         print_step "Syncing updated app.yaml to workspace..."
         databricks bundle deploy -t "$TARGET" $PROFILE_FLAG 2>&1 | tail -3
     else
+        fail_if_lakebase_host_missing
         print_warning "Could not get Lakebase host -- app.yaml may need manual update"
     fi
 fi
