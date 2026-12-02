@@ -6556,9 +6556,9 @@ async def get_user_sessions_endpoint(request: Request) -> List[SessionListItem]:
 _LAKEBASE_PROBE_TIMEOUT_SECONDS = 3.0
 
 
-async def _probe_lakebase_reachable() -> bool:
+async def _probe_lakebase_reachable() -> Optional[bool]:
     """Run a cheap ``SELECT 1`` against Lakebase. Never raises: True on success,
-    False on any failure or when it takes longer than the probe timeout."""
+    False on any exception, None (unknown) when it outlasts the probe timeout."""
     def _select_one() -> None:
         from src.backend.services import lakebase
         with lakebase.get_connection() as conn:
@@ -6572,7 +6572,11 @@ async def _probe_lakebase_reachable() -> bool:
         await asyncio.wait_for(asyncio.to_thread(_select_one), timeout=_LAKEBASE_PROBE_TIMEOUT_SECONDS)
         return True
     except asyncio.TimeoutError:
-        logger.warning(f"[Session API] Lakebase probe timed out after {_LAKEBASE_PROBE_TIMEOUT_SECONDS}s")
+        # Unknown, not down: a scaled-to-zero Lakebase can take longer than the
+        # timeout to wake (get_connection retries cold starts). The worker thread
+        # may outlive the timeout; that is bounded to one call per page load.
+        logger.info(f"[Session API] Lakebase probe still pending after {_LAKEBASE_PROBE_TIMEOUT_SECONDS}s; reachability unknown")
+        return None
     except Exception as e:
         logger.warning(f"[Session API] Lakebase probe failed: {type(e).__name__}: {e}")
     return False

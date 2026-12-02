@@ -112,7 +112,7 @@ def test_status_configured_probe_ok_is_reachable(client, monkeypatch):
     assert body["reachable"] is True
 
 
-def test_status_probe_timeout_is_unreachable(client, monkeypatch):
+def test_status_probe_timeout_is_unknown(client, monkeypatch):
     import time
 
     _configured(monkeypatch)
@@ -124,4 +124,4 @@ def test_status_probe_timeout_is_unreachable(client, monkeypatch):
         yield _Conn()
 
     monkeypatch.setattr(lakebase, "get_connection", _slow)
-    assert client.get("/api/session/status/lakebase").json()["reachable"] is False
+    assert client.get("/api/session/status/lakebase").json()["reachable"] is None
