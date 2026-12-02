@@ -5636,6 +5636,7 @@ class SessionLoadResponse(BaseModel):
     updated_at: Optional[str] = Field(None)
     is_saved: bool = Field(False)
     missing: bool = Field(False, description="The store answered and has no such session (not set when it could not be reached)")
+    persisted: bool = Field(True, description="False when this session was not written to the store (e.g. Lakebase unavailable), so progress would not be saved")
     message: str = Field(..., description="Status message")
 
     @field_validator("prerequisites_completed", "is_saved", mode="before")
@@ -5870,12 +5871,14 @@ async def get_or_create_default_session(request: Request) -> SessionLoadResponse
     session_id = str(uuid.uuid4())
     logger.info(f"[Session API] No existing session found. Creating new default session: {session_id}")
     
+    persisted = False
     try:
         success = save_session(
             session_id=session_id,
             session_name="New Session",
             created_by=created_by,
         )
+        persisted = bool(success)
         if success:
             logger.info(f"[Session API] New default session {session_id} created for user: {created_by}")
         else:
@@ -5893,6 +5896,7 @@ async def get_or_create_default_session(request: Request) -> SessionLoadResponse
         step_prompts={},
         created_by=created_by,
         is_saved=False,
+        persisted=persisted,
         message="New session created",
     )
 
@@ -6549,6 +6553,31 @@ async def get_user_sessions_endpoint(request: Request) -> List[SessionListItem]:
         return []
 
 
+_LAKEBASE_PROBE_TIMEOUT_SECONDS = 3.0
+
+
+async def _probe_lakebase_reachable() -> bool:
+    """Run a cheap ``SELECT 1`` against Lakebase. Never raises: True on success,
+    False on any failure or when it takes longer than the probe timeout."""
+    def _select_one() -> None:
+        from src.backend.services import lakebase
+        with lakebase.get_connection() as conn:
+            cur = conn.cursor()
+            try:
+                cur.execute("SELECT 1")
+            finally:
+                cur.close()
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(_select_one), timeout=_LAKEBASE_PROBE_TIMEOUT_SECONDS)
+        return True
+    except asyncio.TimeoutError:
+        logger.warning(f"[Session API] Lakebase probe timed out after {_LAKEBASE_PROBE_TIMEOUT_SECONDS}s")
+    except Exception as e:
+        logger.warning(f"[Session API] Lakebase probe failed: {type(e).__name__}: {e}")
+    return False
+
+
 @router.get("/session/status/lakebase")
 async def session_lakebase_status():
     """Check if Lakebase is configured for session storage with detailed debug info"""
@@ -6584,6 +6613,7 @@ async def session_lakebase_status():
     
     return {
         "configured": configured,
+        "reachable": await _probe_lakebase_reachable() if configured else None,
         "mode": "lakebase" if configured else "disabled",
         "session_functions_available": SESSION_FUNCTIONS_AVAILABLE,
         "environment": env_info,
