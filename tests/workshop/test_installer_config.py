@@ -6,6 +6,7 @@ Offline only: every config lives under tmp_path, the databricks CLI is never run
 
 import builtins
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -245,3 +246,102 @@ def _detected_mode(tmp_path, lakebase_lines):
 )
 def test_deploy_sh_mode_detector_ignores_inline_comments(tmp_path, line, expected):
     assert _detected_mode(tmp_path, line) == expected
+
+
+# 7 ---------------------------------------------------------------------------
+def _write_state(root, target, project_ids):
+    d = root / ".databricks" / "bundle" / target
+    d.mkdir(parents=True)
+    state = {
+        f"resources.postgres_projects.p{i}": {
+            "__id__": f"projects/{pid}",
+            "state": {"display_name": "x", "project_id": pid},
+        }
+        for i, pid in enumerate(project_ids)
+    }
+    state["resources.apps.a"] = {"__id__": "an-app", "state": {"name": "an-app"}}
+    (d / "resources.json").write_text(json.dumps({"state_version": 2, "state": state}))
+
+
+@pytest.fixture
+def pf(v2v, monkeypatch):
+    """Preflight harness: stubs the project probe, the CLI and cmd_configure."""
+    h = type("H", (), {})()
+    h.taken = {}  # slug -> probe result (absent => free)
+    h.probes = []
+    h.configured = []
+    h.cli = []
+    monkeypatch.setattr(v2v, "_lakebase_project_taken", lambda slug, profile: (h.probes.append(slug), h.taken.get(slug))[1])
+    monkeypatch.setattr(v2v, "cmd_configure", lambda args, config=None: h.configured.append(config))
+
+    def fake_run(argv, **kw):
+        h.cli.append(argv)
+        raise OSError("databricks CLI must not run in tests")
+
+    monkeypatch.setattr(v2v, "_run_cmd", fake_run)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    h.v2v = v2v
+    return h
+
+
+def _cfg(name, mode="autoscaling", target="user"):
+    return {
+        "workspace": {"host": "https://h", "profile": ""},
+        "lakebase": {"mode": mode, "instance_name": name},
+        "_metadata": {"target": target},
+    }
+
+
+def test_preflight_keeps_name_when_bundle_owns_project(pf, v2v):
+    _write_state(v2v.PROJECT_ROOT, "user", ["v2vdb"])
+    v2v.CONFIG_PATH.write_text('lakebase:\n  mode: "autoscaling"\n  instance_name: "v2vdb"   # keep\n')
+    before = v2v.CONFIG_PATH.read_bytes()
+    pf.taken["v2vdb"] = {"deleted": False, "purge_time": ""}
+    cfg = _cfg("v2vdb")
+    out = v2v.preflight_lakebase_name(cfg)
+    assert out["lakebase"]["instance_name"] == "v2vdb"
+    assert v2v.CONFIG_PATH.read_bytes() == before
+    assert pf.configured == []
+    assert pf.probes == ["v2vdb"]  # no -vN candidates probed
+
+
+def test_preflight_renames_foreign_project_to_v2(pf, v2v):
+    _write_state(v2v.PROJECT_ROOT, "user", ["something-else"])
+    v2v.CONFIG_PATH.write_text('lakebase:\n  mode: "autoscaling"\n  instance_name: "v2vdb"\n')
+    pf.taken["v2vdb"] = {"deleted": False, "purge_time": ""}
+    out = v2v.preflight_lakebase_name(_cfg("v2vdb"))
+    assert out["lakebase"]["instance_name"] == "v2vdb-v2"
+    assert 'instance_name: "v2vdb-v2"' in v2v.CONFIG_PATH.read_text()
+    assert len(pf.configured) == 1
+
+
+def test_preflight_renames_owned_project_in_retention_window(pf, v2v):
+    _write_state(v2v.PROJECT_ROOT, "user", ["v2vdb"])
+    v2v.CONFIG_PATH.write_text('lakebase:\n  mode: "autoscaling"\n  instance_name: "v2vdb"\n')
+    pf.taken["v2vdb"] = {"deleted": True, "purge_time": "2026-12-09T00:00:00Z"}
+    out = v2v.preflight_lakebase_name(_cfg("v2vdb"))
+    assert out["lakebase"]["instance_name"] == "v2vdb-v2"
+    assert len(pf.configured) == 1
+
+
+def test_preflight_uses_bundle_summary_when_state_file_missing(pf, v2v, monkeypatch):
+    v2v.CONFIG_PATH.write_text('lakebase:\n  mode: "autoscaling"\n  instance_name: "v2vdb"\n')
+    pf.taken["v2vdb"] = {"deleted": False, "purge_time": ""}
+    summary = {"resources": {"postgres_projects": {"p": {"id": "projects/v2vdb"}}}}
+
+    def fake_run(argv, **kw):
+        pf.cli.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(summary), stderr="")
+
+    monkeypatch.setattr(v2v, "_run_cmd", fake_run)
+    out = v2v.preflight_lakebase_name(_cfg("v2vdb"), "dev")
+    assert out["lakebase"]["instance_name"] == "v2vdb"
+    assert pf.cli == [["databricks", "bundle", "summary", "--output", "json", "--target", "dev"]]
+    assert pf.configured == []
+
+
+def test_preflight_treats_failed_ownership_checks_as_foreign(pf, v2v):
+    v2v.CONFIG_PATH.write_text('lakebase:\n  mode: "autoscaling"\n  instance_name: "v2vdb"\n')
+    pf.taken["v2vdb"] = {"deleted": False, "purge_time": ""}
+    out = v2v.preflight_lakebase_name(_cfg("v2vdb"))  # no state file, CLI raises
+    assert out["lakebase"]["instance_name"] == "v2vdb-v2"

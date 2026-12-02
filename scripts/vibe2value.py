@@ -1132,14 +1132,53 @@ def _lakebase_project_taken(slug: str, profile: str):
     return {"deleted": bool(data.get("delete_time")), "purge_time": data.get("purge_time", "")}
 
 
-def preflight_lakebase_name(config: dict) -> dict:
+def _project_id_matches(candidate, slug: str) -> bool:
+    return isinstance(candidate, str) and candidate in (slug, f"projects/{slug}")
+
+
+def _lakebase_project_owned(slug: str, target: str, profile: str) -> bool:
+    """True when this bundle's deployed state already owns Lakebase project *slug*.
+
+    Looks at .databricks/bundle/<target>/resources.json first, then falls back to
+    ``databricks bundle summary``. Any failure of both checks means "not owned"."""
+    if not slug:
+        return False
+    state_file = PROJECT_ROOT / ".databricks" / "bundle" / target / "resources.json"
+    try:
+        state = json.loads(state_file.read_text()).get("state", {})
+        for key, entry in state.items():
+            if not key.startswith("resources.postgres_projects."):
+                continue
+            if _project_id_matches(entry.get("__id__"), slug):
+                return True
+            if _project_id_matches((entry.get("state") or {}).get("project_id"), slug):
+                return True
+        return False
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass  # state file missing/unreadable -> ask the CLI
+
+    cmd = ["databricks", "bundle", "summary", "--output", "json", "--target", target]
+    if profile:
+        cmd += ["--profile", profile]
+    try:
+        r = _run_cmd(cmd, capture_output=True, text=True, cwd=PROJECT_ROOT)
+        if r.returncode != 0:
+            return False
+        projects = (json.loads(r.stdout or "{}").get("resources") or {}).get("postgres_projects") or {}
+        return any(_project_id_matches(p.get("id"), slug) for p in projects.values())
+    except Exception:
+        return False
+
+
+def preflight_lakebase_name(config: dict, target: str = "") -> dict:
     """Ensure the autoscaling Lakebase project name is free before a full deploy.
 
     Autoscaling project names can't be reused until Databricks purges a deleted
     project (a multi-day retention window), so an uninstall+reinstall or a retry
     after a partial deploy can fail with an opaque Terraform error. This resolves
     a free name up front: interactive users confirm/override a suggestion,
-    non-interactive runs auto-select it. No-op for provisioned mode or when the
+    non-interactive runs auto-select it. A name this bundle already owns (and that
+    is not in a retention window) is kept. No-op for provisioned mode or when the
     name is already free; fully fault-isolated."""
     lb = config.get("lakebase", {})
     if lb.get("mode", "autoscaling") != "autoscaling":
@@ -1148,6 +1187,10 @@ def preflight_lakebase_name(config: dict) -> dict:
     slug = lb.get("instance_name", "")
     state = _lakebase_project_taken(slug, profile)
     if state is None:
+        return config
+    target = target or config.get("_metadata", {}).get("target", "") or "production"
+    if not state["deleted"] and _lakebase_project_owned(slug, target, profile):
+        info(f"Lakebase project '{slug}' already belongs to this bundle; keeping the name.")
         return config
 
     suggestion = f"{slug}-{int(time.time())}"
@@ -1173,9 +1216,10 @@ def preflight_lakebase_name(config: dict) -> dict:
     else:
         info(f"Non-interactive run: auto-selecting '{suggestion}'.")
 
-    config.setdefault("lakebase", {})["instance_name"] = new_name
-    save_config(config)
-    cmd_configure(None, config=config)
+    if new_name != slug:
+        config.setdefault("lakebase", {})["instance_name"] = new_name
+        save_config(config)
+        cmd_configure(None, config=config)
     success(f"Using Lakebase project name '{new_name}'.")
     return config
 
@@ -1203,7 +1247,7 @@ def cmd_deploy(args):
     # Deploy mode
     if getattr(args, "full", False):
         if config:
-            config = preflight_lakebase_name(config)  # avoid autoscaling name-retention collisions
+            config = preflight_lakebase_name(config, target)  # avoid autoscaling name-retention collisions
     elif getattr(args, "tables", False):
         deploy_args.append("--tables-only")
     elif getattr(args, "watch", False):
