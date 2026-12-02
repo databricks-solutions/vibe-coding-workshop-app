@@ -15,7 +15,7 @@ C2 fork resolution: every forked tag of these tracks resolves to its fork for a
    genie-code session and to the default row otherwise.
 C3 bundle mechanics: in every served fork body, the first `bundle run` command
    follows the bundle-editor page instruction and a dev `bundle deploy` (#115 L4).
-C4 app-deploy mechanics (D-44): 912, 929 and 930 name the SDK SNAPSHOT call via
+C4 app-deploy mechanics (D-44): 912, 929 and 1331 name the SDK SNAPSHOT call via
    executeCode as the canonical mechanism, carry the STOP-on-blocked-deploy rule,
    and mention `npm run build` only inside prohibitions.
 """

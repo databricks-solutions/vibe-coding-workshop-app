@@ -491,7 +491,7 @@ def test_fence_detection_uses_strip():
 # v2 rows 1326/1327/1328 and the deploy_lakehouse_assets genie-code v2 fork 1329 (Task 20: column
 # comments live in the pipeline; TVF date params are STRING; fix 1: operational tables excluded).
 # wire_ui_agent re-captured for its v3 default 1330 and genie-code v2 fork 1331 (Task 21: real
-# apps get / serving-endpoints get status keys; the model-serving user scope).
+# apps get / serving-endpoints get status keys; the model-serving user scope; fix 1: SDK create_update remedy).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -659,7 +659,7 @@ WEB_GOLDEN = {
     "usecase_plan|default": "02771dfeaee3168661511993d5fd804b06b62fc76e81d613dbe5f4b1fbcfce28",
     "usecase_plan|genie-code": "420f013f7be1449bdbb26236b22f6dab0f1a392e0a7a73e117d5ff5c1dd9ac64",
     "wire_ui_agent|default": "070749340377f02c29675ae98c1877847b9b830764e01b9e54c7bc0bd84ec960",
-    "wire_ui_agent|genie-code": "cbae038d93a90162b767ef7b9b090a37d1b1e908b6d753e79809bdc55dd78fac",
+    "wire_ui_agent|genie-code": "48e88c6dbc729d2e81ab4cafcea53473d0900cc61c4a31553ddc6fdf26bb997e",
     "wire_ui_lakebase|default": "ad0963ea1579c4ee287c876b005472bbfc9f29c635a5f682ca5c7c134ede19fe",
     "wire_ui_lakebase|genie-code": "643d61e5e5672d47f2c3782c381b46430e559905a54458b0fa5525529fec9268",
     "workspace_cleanup|default": "4dc94b78f0d621fc04f017970e73dbfc084db50e7c768f3d8dae8070350bceea",

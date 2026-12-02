@@ -21279,7 +21279,17 @@ Fix every **BLOCKING** hit before redeploying. `BLOCKING: OK` clears you to Step
 
 Run via `executeCode` against warm compute. **DO NOT** rely on `databricks apps deploy` via `runDatabricksCli` — it is page-dependent (hard-blocked on dashboard/file-editor pages) and CWD-defeated. *blocked ≠ impossible — fall through to the SDK path.* 🛑 **NEVER delete or regenerate `<APP_ROOT>/package-lock.json`** — a missing lockfile hard-fails the source-export phase in ~10s.
 
-1. Ensure the app exists — `w.apps.get(APP_NAME)`; confirm the `serving-endpoint` resource is bound (Step 3) so the redeployed app boots straight to `RUNNING`, and that `w.apps.get(APP_NAME).user_api_scopes` includes `model-serving`.
+1. Ensure the app exists — `w.apps.get(APP_NAME)`; confirm the `serving-endpoint` resource is bound (Step 3) so the redeployed app boots straight to `RUNNING`, and that `w.apps.get(APP_NAME).user_api_scopes` includes `model-serving`. The SNAPSHOT deploy never applies the `databricks.yml` scope, so on this path it is usually missing — set it with the SDK (a masked update that keeps every scope already declared), then re-check:
+
+   ```python
+   from databricks.sdk.service.apps import App
+   cur = w.apps.get(APP_NAME).user_api_scopes or []
+   if "model-serving" not in cur:
+       w.apps.create_update(APP_NAME, "user_api_scopes", app=App(name=APP_NAME, user_api_scopes=sorted(set(cur) | {"model-serving"}))).result()
+   print(w.apps.get(APP_NAME).user_api_scopes)  # must include model-serving
+   ```
+
+   Use `create_update` with the `user_api_scopes` mask, NOT `w.apps.update` (an unmasked replace). Browser fallback for the operator: app **Settings** → **User authorization** → add `model-serving`.
 2. Redeploy source directly (the Node/Vite build runs server-side): `w.apps.deploy(APP_NAME, AppDeployment(source_code_path="<APP_ROOT>", mode=AppDeploymentMode.SNAPSHOT))`.
 3. Poll the returned deployment until `SUCCEEDED`; then confirm the app is running — `w.apps.get(APP_NAME).app_status.state` is `RUNNING` and `.compute_status.state` is `ACTIVE`. A `SUCCEEDED` deployment alone does not mean the app is running.
 
@@ -21292,7 +21302,7 @@ Run via `executeCode` against warm compute. **DO NOT** rely on `databricks apps 
 
 **State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "wire_ui_agent"`, `gate: "Agent wired to UI"`, `captured: {serving_endpoint_name, app_name}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
 
-**Gate:** `Agent wired to UI` — `<APP_ROOT>/server/server.ts` registers `serving()` from `@databricks/appkit`, `app.yaml` carries `DATABRICKS_SERVING_ENDPOINT_NAME` (`valueFrom: serving-endpoint`) with the endpoint bound `CAN_QUERY`, `user_api_scopes` includes `model-serving`, the static scan prints `BLOCKING: OK`, `w.apps.get(APP_NAME)` reports `app_status.state: "RUNNING"` and `compute_status.state: "ACTIVE"` with the latest deployment `SUCCEEDED`, and the deployed `/api/serving/invoke` (or the chat UI) returned a valid agent response — a domain-data answer, not just a greeting — reached through the OAuth session. Verification used the DEPLOYED URL — NO `http://localhost:8000` check and NO hand-created UI assets as a workaround.
+**Gate:** `Agent wired to UI` — `<APP_ROOT>/server/server.ts` registers `serving()` from `@databricks/appkit`, `app.yaml` carries `DATABRICKS_SERVING_ENDPOINT_NAME` (`valueFrom: serving-endpoint`) with the endpoint bound `CAN_QUERY`, `w.apps.get(APP_NAME).user_api_scopes` includes `model-serving` (set via `w.apps.create_update` if the SNAPSHOT deploy left it unset), the static scan prints `BLOCKING: OK`, `w.apps.get(APP_NAME)` reports `app_status.state: "RUNNING"` and `compute_status.state: "ACTIVE"` with the latest deployment `SUCCEEDED`, and the deployed `/api/serving/invoke` (or the chat UI) returned a valid agent response — a domain-data answer, not just a greeting — reached through the OAuth session. Verification used the DEPLOYED URL — NO `http://localhost:8000` check and NO hand-created UI assets as a workaround.
 
 **🛑 STOP — do not work around a blocked redeploy.** If the SDK SNAPSHOT redeploy or the OAuth verification fails, STOP and report the exact error and which path (CLI vs SDK) was attempted. Do NOT hand-create the app, do NOT fabricate a URL, and do NOT skip verification. Only take an alternate path if the user explicitly authorizes it.',
 '',
