@@ -61,12 +61,12 @@ VALUES
  CURRENT_TIMESTAMP,
  CURRENT_USER);
 
--- Parameter 3: Lakebase Instance/Project Name
+-- Parameter 3: Lakebase Project Name
 INSERT INTO ${schema}.workshop_parameters 
 (param_key, param_label, param_value, param_description, param_type, display_order, is_required, is_active, allow_session_override, inserted_at, updated_at, created_by)
 VALUES
 ('lakebase_instance_name', 
- 'Lakebase Instance/Project Name', 
+ 'Lakebase Project Name', 
  '__LAKEBASE_INSTANCE_NAME__',
  'The name of the Lakebase Autoscaling project. Used for OLTP database operations and appears in Steps 5 and 6.',
  'text',
@@ -85,7 +85,7 @@ VALUES
 ('lakebase_host_name', 
  'Lakebase Host Name', 
  '__LAKEBASE_HOST__',
- 'The DNS hostname of the Lakebase PostgreSQL instance. This is the endpoint used to connect to the database.',
+ 'The DNS hostname of the Lakebase endpoint. This is the host used to connect to the database.',
  'text',
  4,
  TRUE,
