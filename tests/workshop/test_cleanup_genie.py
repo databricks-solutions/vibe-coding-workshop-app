@@ -1,5 +1,10 @@
-"""D-58 — workspace_cleanup's genie-code fork 1033 is participant-scoped and stops
+"""D-58 — workspace_cleanup's genie-code fork is participant-scoped and stops
 for an explicit `confirm cleanup` before any delete.
+
+Task 19: the served fork is the v2 1325 (supersedes 1033; Autoscaling only, the
+Lakebase UC catalog is unregistered with the REST call behind `databricks postgres
+delete-catalog`, not DROP CATALOG) over the v2 default 1324 (supersedes 140). Both
+v1 rows stay active; this file pins the served v2 pair.
 
 Same real-seed harness as the family tests (test_app_family_genie_forks.py): every
 active ``section_input_prompts`` INSERT is parsed and served in place of the
@@ -15,9 +20,10 @@ C3 the MINE rule (participant prefix AND creator/owner == the current user where
    iterates the MINE rows.
 C4 no keyword-only selection rule survives: none of 140's keyword lists, and a
    name without the prefix is "not mine: skipped".
-C5 every DROP CATALOG is gated by the catalog rule (name contains `lakebase`; not the
-   bundle's catalog.default / source_catalog.default), stated before the STOP, so
-   the fork drops at most 140's single Lakebase UC catalog.
+C5 the Lakebase UC catalog unregister (DELETE /api/2.0/postgres/catalogs/...) is gated by
+   the catalog rule (name contains `lakebase`; not the bundle's catalog.default /
+   source_catalog.default), stated before the STOP, so the fork unregisters at most the
+   default's single Lakebase UC catalog; no DROP CATALOG and no provisioned branch survive.
 C6 run_sql fails closed like the F0 run_ddl: it raises unless the statement SUCCEEDED.
 """
 
@@ -31,7 +37,9 @@ from .test_app_family_genie_forks import SEED_ROWS, seeded, store  # noqa: F401 
 from .test_genie_family_genie import MARKERS, STATE_FILE_DEFINITION, _marker_counts
 from .test_lakehouse_family_genie import DEFAULT_ID, _served_live
 
-TAG, FORK, DEFAULT = "workspace_cleanup", 1033, 140
+# Task 19: the v2 pair 1325 / 1324 supersedes 1033 / 140 (v1 rows stay active).
+TAG, FORK, DEFAULT = "workspace_cleanup", 1325, 1324
+V1_FORK, V1_DEFAULT = 1033, 140
 
 # A call that removes something: an SDK delete / trash / stop, a raw REST DELETE,
 # a DROP statement, or a CLI delete verb.
@@ -68,14 +76,31 @@ def _first_delete(body):
 # --- the row ----------------------------------------------------------------------
 
 
-def test_1033_is_the_genie_code_fork_of_140():
+def test_1325_is_the_genie_code_fork_of_1324():
     fork, default = SEED_ROWS[FORK], SEED_ROWS[DEFAULT]
     assert DEFAULT_ID[TAG] == DEFAULT and default["section_tag"] == TAG and "coding_assistant" not in default
     assert (fork["section_tag"], fork["coding_assistant"]) == (TAG, "genie-code")
-    assert (fork["version"], fork["is_active"], fork["bypass_llm"]) == (1, True, default["bypass_llm"])
+    assert (fork["version"], fork["is_active"], fork["bypass_llm"]) == (2, True, default["bypass_llm"])
+    assert (default["version"], default["is_active"]) == (2, True)
     assert "how_to_apply" not in fork and "section_title" not in fork
+    # Each v2 row sits right after the v1 row it supersedes; the v1 rows stay active at version 1.
     order = list(SEED_ROWS)
-    assert order.index(FORK) == order.index(DEFAULT) + 1
+    assert order.index(V1_DEFAULT) + 1 == order.index(DEFAULT) == order.index(V1_FORK) - 1 == order.index(FORK) - 2
+    for v1 in (V1_FORK, V1_DEFAULT):
+        assert (SEED_ROWS[v1]["version"], SEED_ROWS[v1]["is_active"]) == (1, True)
+
+
+def test_task19_v2_rows_are_autoscaling_only():
+    """No provisioned branch, no DROP CATALOG for the Lakebase catalog, delete-catalog instead."""
+    default = SEED_ROWS[DEFAULT]
+    for row in (SEED_ROWS[FORK], default):
+        text = "\n".join(row.get(f) or "" for f in ("input_template", "how_to_apply", "expected_output"))
+        assert "rovisioned" not in text and "donotdelete" not in text
+        assert not re.search(r"\bDROP\s+CATALOG\s+IF\s+EXISTS\b", text)
+    assert "rovisioned" in SEED_ROWS[V1_DEFAULT]["input_template"] and "rovisioned" in SEED_ROWS[V1_FORK]["input_template"]
+    assert default["input_template"].count("databricks postgres delete-catalog catalogs/<LAKEBASE_UC_CATALOG>") == 1
+    assert "**catalog rule**" in default["input_template"]
+    assert "- [ ] Lakebase UC catalog unregistered (only if you registered one in Step 9)" in default["expected_output"]
 
 
 # --- C1: no profile / local config / pipes -----------------------------------------
@@ -140,7 +165,7 @@ def test_c4_no_keyword_selection_survives():
     assert "is listed as `not mine: skipped` and is never deleted" in _body()
 
 
-# --- C5: DROP CATALOG only for 140's single Lakebase UC catalog ---------------------
+# --- C5: unregister only the default's single Lakebase UC catalog -----------------
 
 CATALOG_RULE = "**The catalog rule**"
 CATALOG_CHECKS = [
@@ -153,7 +178,7 @@ CATALOG_CHECKS = [
 CATALOG_EXCLUDES = ("`lakebase`", "`variables.catalog.default`", "`variables.source_catalog.default`")
 
 
-def test_c5_drop_catalog_is_gated_by_the_catalog_rule():
+def test_c5_catalog_unregister_is_gated_by_the_catalog_rule():
     body = _body()
     stop = body.index(CONFIRM_STOP)
     assert body.count(CATALOG_RULE) == 1 and body.index(MINE_RULE) < body.index(CATALOG_RULE) < stop
@@ -165,8 +190,11 @@ def test_c5_drop_catalog_is_gated_by_the_catalog_rule():
     assert fn.index('if "lakebase" not in n:') < fn.index("if n in excluded:")
     assert body.count("Add the two catalog names to `LAKEHOUSE_CATALOGS` before classifying any catalog.") == 1
     assert "classified ONLY by `is_my_lakebase_catalog(name, owner)` (the catalog rule)" in body
-    drops = [line for line in body.splitlines() if re.search(r"\bDROP\s+CATALOG\b", line)]
-    assert drops == ['for c in mine["Lakebase UC catalog"]: run_sql("DROP CATALOG IF EXISTS `" + c.name + "` CASCADE")']
+    # Task 19: the catalog is unregistered (delete-catalog REST), never dropped.
+    unregisters = [line for line in body.splitlines() if "/api/2.0/postgres/catalogs/" in line]
+    assert unregisters == ['for c in mine["Lakebase UC catalog"]: w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)']
+    assert stop < body.index(unregisters[0])
+    assert [line for line in body.splitlines() if re.search(r"\bDROP\s+CATALOG\s+IF\b", line)] == []
 
 
 # --- C6: run_sql fails closed --------------------------------------------------------
@@ -205,7 +233,8 @@ def _tracks():
 
 
 @pytest.mark.parametrize("track", _tracks())
-def test_every_track_serves_1033(seeded, track):
+def test_every_track_serves_1325(seeded, track):
     served = _served_live(track, TAG)
     assert CONFIRM_STOP in served and PREFIX_LINE in served
+    assert '"/api/2.0/postgres/catalogs/" + c.name' in served and "rovisioned" not in served  # the v2 1325
     assert "--profile" not in served and "export DATABRICKS_CONFIG_PROFILE" not in served

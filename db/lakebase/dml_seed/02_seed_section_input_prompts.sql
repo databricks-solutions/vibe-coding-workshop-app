@@ -11513,6 +11513,407 @@ Both bundles are destroyed automatically in Phase 9 — the data-product bundle 
 'Help me safely clean up and delete all the Databricks resources I created during the workshop.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- workspace_cleanup v2: Autoscaling only; Phase 6 unregisters the Lakebase UC catalog with `databricks postgres delete-catalog` (not DROP CATALOG), guarded by the catalog rule of fork 1033 and only if Step 9 registered one; Provisioned branch + donotdelete-* heuristic removed (supersedes input_id 140) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1324, 'workspace_cleanup',
+'Clean up all Databricks resources created during the Vibe Coding Workshop. Delete every resource safely — if it exists, delete it; if it does not exist, skip it and move on. Never fail on a missing resource.
+
+---
+
+## Workspace Context
+
+- **Workspace URL**: {workspace_url}
+- **User Email**: {created_by}
+
+> **All other values must be discovered at runtime** — read each bundle''s `databricks.yml` (the data-product bundle at `dp_bundle_root` and the app bundle at `app_root`, both top-level subdirs of `<artifact_root>`) to extract catalog names, schema names, app names, Lakebase project IDs, and warehouse references. Do NOT hardcode resource names.
+
+---
+
+## IMPORTANT: Safety Rules
+
+1. **Discover config first** — read each bundle''s `databricks.yml` (the data-product bundle at `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/` and the app bundle at `<ARTIFACT_ROOT>/<APP_NAME>/`) to extract actual resource names (catalog, schemas, app name, Lakebase project ID, warehouse).
+2. **Set the correct CLI profile** — match the workspace URL against `~/.databrickscfg` profiles and `export DATABRICKS_CONFIG_PROFILE=<matching_profile>` before any `databricks api` calls.
+3. **Inventory first** — before deleting anything, list every resource that will be affected and print a summary.
+4. **Confirm with the user** — after showing the inventory, ask for explicit confirmation before proceeding.
+5. **If-exists checks** — every delete operation must check existence first. If the resource is not found, print a skip message and continue.
+6. **Dependency order** — delete in the correct order to avoid dependency errors (children before parents, consumers before producers).
+7. **Never delete resources outside the workshop scope** — only target resources matching the discovered naming patterns.
+8. **Report results** — at the end, print a summary table showing each resource, whether it was deleted or skipped, and any errors.
+
+---
+
+## Step 0: Runtime Discovery (MANDATORY — run before any cleanup)
+
+### 0a. Resolve CLI Profile
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+# Use the configured Databricks CLI profile (defaults to DEFAULT — change in Session Settings → Profile if your ~/.databrickscfg uses a different name)
+# Export it so all subsequent `databricks api` calls authenticate correctly
+export DATABRICKS_CONFIG_PROFILE={databricks_cli_profile}
+
+# Verify
+databricks current-user me --profile {databricks_cli_profile} --output json
+```
+
+### 0b. Read Bundle Configs
+
+Read the **data-product bundle''s** `databricks.yml` at `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/databricks.yml` (the `dp_bundle_root`) to extract:
+- `variables.catalog.default` → the **Lakehouse catalog** (e.g. `mkim_fevm_azure_classic`)
+- `variables.bronze_schema.default` → bronze schema name
+- `variables.silver_schema.default` → silver schema name
+- `variables.gold_schema.default` → gold schema name
+- `variables.source_schema.default` → **source/seed schema** (often different from the medallion schemas)
+- `variables.source_catalog.default` → source catalog (may equal the main catalog)
+- Warehouse lookup name → resolve to a warehouse ID
+
+Read the **app bundle''s** `databricks.yml` at `<ARTIFACT_ROOT>/<APP_NAME>/databricks.yml` (the `app_root`) to extract:
+- `resources.apps.app.name` → the **Databricks App name**
+- `resources.postgres_projects.*.project_id` → the **Lakebase project ID**
+- `resources.apps.app.resources[].postgres.branch` → confirms the Lakebase project path
+
+### 0c. Find a SQL Warehouse
+
+```bash
+databricks warehouses list --output json
+# Pick a running/startable warehouse, capture its ID as WAREHOUSE_ID
+```
+
+### 0d. Discover the Lakebase UC Catalog (only if you registered one in Step 9)
+
+Step 9 optionally registered your Lakebase database in Unity Catalog with `databricks postgres create-catalog` (default name `{lakebase_uc_catalog_name}`). If you skipped that registration, there is nothing to unregister: Phase 6 is skipped. List the candidate catalogs with their owners:
+```bash
+# Post via SQL Statements API (NOT `databricks sql execute` which doesn''t exist)
+databricks api post /api/2.0/sql/statements \
+  --json @<(cat <<''EOF''
+{"warehouse_id": "<WAREHOUSE_ID>", "statement": "SELECT catalog_name, catalog_owner FROM system.information_schema.catalogs WHERE lower(catalog_name) LIKE ''%lakebase%''", "wait_timeout": "30s"}
+EOF
+)
+```
+
+Classify every row with the **catalog rule** (the same rule the Genie Code cleanup uses). A catalog is your Lakebase UC catalog only if ALL of these hold:
+1. Its name contains `lakebase` (case-insensitive).
+2. It is NOT the data-product bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`.
+3. Its name carries one of your participant prefixes (`{db_schema}`, `{user_schema_prefix}`, or your app name from 0b) AND its `catalog_owner` equals `{created_by}`.
+4. `databricks postgres get-catalog catalogs/<CATALOG_NAME>` returns it (so it is a Lakebase-registered catalog), and its `status.branch` is in your own project: `projects/<PROJECT_ID>/branches/...`, with the project ID from 0b.
+
+A catalog that fails any check is listed as `not mine: skipped` and is never touched. No other catalog is ever unregistered or dropped.
+
+---
+
+## Resources to Clean Up (in order)
+
+### Phase 1: Jobs and DLT Pipelines
+
+**Jobs**: Use a broad search. Workshop jobs may NOT contain the schema prefix in their name. Search for jobs matching ANY of these patterns:
+- Job name contains the schema prefix (e.g. `minah_k_loyalty_rewards_analytics`)
+- Job name contains workshop-related keywords: `Loyalty Rewards`, `Bronze`, `Silver`, `Gold`, `Metric Views`, `TVF`, `Genie`, `Dashboard Deployment`
+- Job is tagged with `project=loyalty_rewards_analytics` or similar
+- Job is tagged with the user''s `dev` tag (e.g. `dev: minah_kim`)
+- Job creator matches the user email
+
+```bash
+databricks jobs list --output json | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+jobs = data.get(''jobs'', []) if isinstance(data, dict) else data
+keywords = [''loyalty'', ''rewards'', ''bronze'', ''silver'', ''gold'', ''metric'', ''tvf'',
+            ''genie'', ''dashboard'', ''dlt'', ''dq'', ''clone'', ''merge'', ''setup'',
+            ''skill_validation'', ''{user_schema_prefix}'']
+for j in jobs:
+    settings = j.get(''settings'', {})
+    name = settings.get(''name'', '''').lower()
+    tags = settings.get(''tags'', {})
+    creator = j.get(''creator_user_name'', '''')
+    if (any(kw in name for kw in keywords)
+        or tags.get(''project'', '''') in [''loyalty_rewards_analytics'', ''vibe_coding_workshop'']
+        or creator == ''{created_by}''):
+        print(f\"Job {j[''job_id'']}: {settings.get(''name'', '''')} (creator: {creator})\")
+"
+```
+
+Delete each matching job (positional arg, NOT `--job-id`):
+```bash
+databricks jobs delete <JOB_ID>
+```
+
+**DLT Pipelines**: Also search for pipelines — these are separate from jobs.
+```bash
+databricks pipelines list-pipelines --output json | python3 -c "
+import sys, json
+pipelines = json.load(sys.stdin)
+if not isinstance(pipelines, list):
+    pipelines = pipelines.get(''statuses'', [])
+keywords = [''loyalty'', ''rewards'', ''silver'', ''bronze'', ''gold'', ''dlt'', ''{user_schema_prefix}'']
+for p in pipelines:
+    name = p.get(''name'', '''').lower()
+    creator = p.get(''creator_user_name'', '''')
+    if any(kw in name for kw in keywords) or creator == ''{created_by}'':
+        print(f\"Pipeline {p.get(''pipeline_id'','''')}: {p.get(''name'','''')} (creator: {creator})\")
+"
+
+# Delete each matching pipeline
+databricks pipelines delete <PIPELINE_ID>
+```
+
+### Phase 2: AI/BI Dashboards
+
+Search by name patterns AND creator:
+```bash
+databricks lakeview list --output json | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+dashboards = data if isinstance(data, list) else data.get(''dashboards'', [])
+keywords = [''loyalty'', ''rewards'', ''{user_schema_prefix}'']
+for d in dashboards:
+    name = d.get(''display_name'', d.get(''name'', '''')).lower()
+    creator = d.get(''creator_user_name'', '''')
+    if any(kw in name for kw in keywords) or creator == ''{created_by}'':
+        print(f\"Dashboard {d.get(''dashboard_id'','''')}: {d.get(''display_name'','''')} (creator: {creator})\")
+"
+```
+
+Delete via trash (the `delete` subcommand may not exist — use `trash` instead):
+```bash
+databricks lakeview trash <DASHBOARD_ID>
+```
+
+### Phase 3: Genie Spaces
+
+Genie spaces often have **human-readable names** (e.g. "Loyalty Rewards Intelligence"), not underscore-prefixed names. Search broadly:
+
+```bash
+# Requires the correct CLI profile to be set
+databricks api get /api/2.0/genie/spaces | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+spaces = data.get(''spaces'', [])
+keywords = [''loyalty'', ''rewards'', ''{user_schema_prefix}'']
+for s in spaces:
+    title = s.get(''title'', '''').lower()
+    creator = s.get(''creator_user_name'', '''')
+    if any(kw in title for kw in keywords) or creator == ''{created_by}'':
+        print(f\"Genie Space {s.get(''space_id'','''')}: {s.get(''title'','''')} (creator: {creator})\")
+"
+
+# Delete each matching Genie space
+databricks api delete /api/2.0/genie/spaces/<SPACE_ID>
+```
+
+### Phase 4: Model Serving Endpoints
+
+```bash
+databricks serving-endpoints list --output json | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+endpoints = data.get(''endpoints'', []) if isinstance(data, dict) else data
+keywords = [''loyalty'', ''rewards'', ''{user_schema_prefix}'']
+for e in endpoints:
+    name = e.get(''name'', '''').lower()
+    if any(kw in name for kw in keywords):
+        print(f\"Endpoint: {e.get(''name'','''')} (state: {e.get(''state'',{}).get(''ready'',''?'')})\")
+"
+
+# Delete each matching endpoint
+databricks serving-endpoints delete <ENDPOINT_NAME>
+```
+
+### Phase 5: Lakehouse Schemas
+
+Drop ALL schemas discovered from `databricks.yml` — including the **source schema** which the original cleanup missed. Use the SQL Statements REST API (not `databricks sql execute`):
+
+```bash
+WAREHOUSE_ID="<discovered_warehouse_id>"
+CATALOG="<from databricks.yml variables.catalog.default>"
+
+# Schemas to drop (all from databricks.yml):
+#   - variables.bronze_schema.default
+#   - variables.silver_schema.default
+#   - variables.gold_schema.default
+#   - variables.source_schema.default  ← IMPORTANT: often missed
+
+for SCHEMA in <bronze_schema> <silver_schema> <gold_schema> <source_schema>; do
+  cat > /tmp/sql_stmt.json << ENDJSON
+{"warehouse_id": "$WAREHOUSE_ID", "statement": "DROP SCHEMA IF EXISTS $CATALOG.$SCHEMA CASCADE", "wait_timeout": "50s"}
+ENDJSON
+  databricks api post /api/2.0/sql/statements --json @/tmp/sql_stmt.json
+done
+```
+
+> **Note**: `wait_timeout` must be between 5s and 50s (not 60s). Write the JSON to a temp file to avoid shell quoting issues.
+
+### Phase 6: Lakebase Unity Catalog Registration (only if you registered one in Step 9)
+
+Unregister only the Lakebase UC catalog that passed the catalog rule in Step 0d. If none passed (you skipped the optional Step 9 registration, or the catalog is not yours), skip this phase. `delete-catalog` removes the catalog from Unity Catalog only: the Postgres database and its tables stay in the branch (Phase 7 deletes the project). Do NOT use `DROP CATALOG` on this catalog.
+
+```bash
+# The NAME argument must use the `catalogs/<catalog_id>` format (positional)
+databricks postgres delete-catalog catalogs/<LAKEBASE_UC_CATALOG>
+```
+
+### Phase 7: Lakebase Project
+
+The project ID comes from the app bundle''s `databricks.yml` at `<ARTIFACT_ROOT>/<APP_NAME>/` → `resources.postgres_projects.*.project_id`.
+
+Lakebase runs on Autoscaling: your project is dedicated to you. Delete it only if it is yours: the project ID matches your app name or carries your participant prefix (`{user_schema_prefix}`). A project that does not match is listed as `not mine: skipped` and is never deleted.
+```bash
+# The NAME argument must use the `projects/<project_id>` format
+databricks postgres delete-project projects/<PROJECT_ID> --no-wait
+```
+
+### Phase 8: Databricks App
+
+The app name comes from the app bundle''s `databricks.yml` at `<ARTIFACT_ROOT>/<APP_NAME>/` → `resources.apps.app.name`.
+
+```bash
+# Stop the app first (ignore error if already stopped)
+databricks apps stop <APP_NAME> || true
+
+# Wait a few seconds for stop to propagate
+sleep 5
+
+# Delete the app
+databricks apps delete <APP_NAME>
+```
+
+> **Important**: The app name may be truncated (e.g. `minah-k-loyalty-rewards-an` instead of `minah-k-loyalty-rewards-analytics`). Always use the name from the bundle config, not an assumed full name.
+
+### Phase 9: Databricks Asset Bundles (DAB)
+
+Destroy bundles in **both** dedicated bundle dirs — the data-product bundle (`dp_bundle_root`) and the app bundle (`app_root`). Each is a top-level subdir of `<artifact_root>` (the project root / git clone); the bare `<artifact_root>` root itself has NO `databricks.yml`:
+
+```bash
+# Data-product bundle (Bronze/Silver/Gold jobs, pipelines, workspace files) — dp_bundle_root
+cd <ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab
+databricks bundle destroy --auto-approve
+
+# App bundle (app deployment, Lakebase project) — app_root
+cd <ARTIFACT_ROOT>/<APP_NAME>
+databricks bundle destroy --auto-approve
+```
+
+### Phase 10: Skill Validation Assets (if Agent Skills track was used)
+
+Search for any `skill_validation` jobs (included in Phase 1 keyword search).
+
+---
+
+## CLI Syntax Reference (common pitfalls)
+
+| Operation | Correct Syntax | Common Mistake |
+|-----------|---------------|----------------|
+| Delete job | `databricks jobs delete <JOB_ID>` (positional) | ~~`--job-id <ID>`~~ (flag doesn''t exist) |
+| Delete dashboard | `databricks lakeview trash <ID>` | ~~`databricks lakeview delete <ID>`~~ (may not exist) |
+| Execute SQL | `databricks api post /api/2.0/sql/statements --json @file.json` | ~~`databricks sql execute`~~ (command doesn''t exist) |
+| Unregister Lakebase UC catalog | `databricks postgres delete-catalog catalogs/<ID>` (positional, needs `catalogs/` prefix) | ~~`DROP CATALOG <ID> CASCADE`~~ (not for a Lakebase-registered catalog) |
+| Delete Lakebase project | `databricks postgres delete-project projects/<ID>` | ~~`--project-id <ID>`~~ (positional, needs `projects/` prefix) |
+| SQL wait_timeout | `"wait_timeout": "50s"` (max 50s) | ~~`"wait_timeout": "60s"`~~ (rejected) |
+| API with auth | Set `DATABRICKS_CONFIG_PROFILE` first | ~~Rely on default auth~~ (fails for `databricks api` calls) |
+
+---
+
+## Output: Summary Report
+
+After running all phases, print a summary like this:
+
+```
+============================================================
+                 WORKSHOP CLEANUP SUMMARY
+============================================================
+ Phase | Resource                        | Status
+-------|---------------------------------|-------------------------
+   1   | Jobs                            | Deleted (N) / Skipped (M)
+   1   | DLT Pipelines                   | Deleted (N) / Skipped (M)
+   2   | AI/BI Dashboards                | Deleted (N) / Skipped (M)
+   3   | Genie Spaces                    | Deleted (N) / Skipped (M)
+   4   | Model Serving Endpoints         | Deleted (N) / Skipped (M)
+   5   | Lakehouse Schemas               | Dropped (N) / Skipped (M)
+   6   | Lakebase UC Catalog             | Unregistered / Skipped
+   7   | Lakebase Project                | Deleted / Skipped
+   8   | Databricks App                  | Deleted / Skipped
+   9   | DAB Bundles                     | Destroyed (N)
+  10   | Skill Validation Assets         | Deleted (N) / Skipped (M)
+============================================================
+ Total: X deleted, Y skipped, Z errors
+============================================================
+```
+
+---
+
+## Execution Approach
+
+Execute the phases interactively one at a time using the Databricks CLI:
+1. Run Step 0 (discovery) to populate all variable values
+2. Run the inventory scan across all phases
+3. Present the full inventory and ask for user confirmation
+4. Execute each phase in order, wrapping every delete in `|| true` with error capture
+5. Print the summary report at the end
+6. Return exit code 0 even if some resources were not found (skip is not an error)',
+'',
+'Workspace Clean Up',
+'Safely delete all Databricks resources created during the workshop',
+31,
+'**Run this in your cloned Template Repository** (see Prerequisites in Step 0). These commands assume the Databricks CLI is installed and you have a profile in `~/.databrickscfg` whose `host` matches `{workspace_url}`.
+
+---
+
+### Step 1: Set the Correct Databricks CLI Profile
+Use the configured Databricks CLI profile (default `DEFAULT` — override in **Session Settings → Profile** if your `~/.databrickscfg` uses a different profile name for `{workspace_url}`):
+```bash
+export DATABRICKS_CONFIG_PROFILE={databricks_cli_profile}
+databricks current-user me --profile {databricks_cli_profile} --output json
+```
+This is required — `databricks api` calls will silently hit the wrong workspace without it.
+
+### Step 2: Copy the Generated Prompt
+Copy the cleanup prompt into your AI coding assistant from the project root.
+
+### Step 3: Let the Assistant Run Discovery and Present the Inventory
+The assistant will execute Step 0 (discover the CLI profile, read each bundle''s `databricks.yml` — the data-product bundle at `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/` and the app bundle at `<ARTIFACT_ROOT>/<APP_NAME>/`, find a warehouse, resolve the Lakebase UC catalog), then sweep every phase and print a full inventory of resources that will be deleted.
+
+### Step 4: Review and Confirm
+Review the inventory carefully. If the list looks correct, confirm to proceed. The assistant will delete resources in dependency order (jobs/pipelines → dashboards → Genie → serving → schemas → Lakebase UC catalog (unregister, if you registered one in Step 9) → Lakebase project → app → DAB bundles).
+
+### Step 5: Verify
+Use these links to confirm resources have been removed:
+- **Apps** page — your app should no longer appear
+- **Catalog Explorer** — bronze, silver, gold, and **source** schemas should be gone; the Lakebase UC catalog should be gone (only if you registered one in Step 9)
+- **Lakebase Projects** — your project should be removed
+- **Jobs** page — workshop-related jobs should be deleted
+- **Pipelines** page — workshop DLT pipelines should be deleted
+- **Dashboards** page — workshop dashboards should be in Trash
+- **Genie** page — workshop Genie spaces should be deleted
+
+### Step 6: DAB Bundles
+Both bundles are destroyed automatically in Phase 9 — the data-product bundle (`<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/databricks.yml`) and the app bundle (`<ARTIFACT_ROOT>/<APP_NAME>/databricks.yml`). No manual step is required.',
+'### Resources Removed
+- [ ] All workshop jobs deleted
+- [ ] All workshop DLT pipelines deleted
+- [ ] AI/BI dashboards deleted (moved to Trash)
+- [ ] Genie spaces deleted
+- [ ] Model serving endpoints deleted (if created)
+- [ ] Source, bronze, silver, gold schemas dropped (CASCADE)
+- [ ] Lakebase UC catalog unregistered (only if you registered one in Step 9)
+- [ ] Lakebase project deleted
+- [ ] Databricks App stopped and deleted
+- [ ] Data-product DAB bundle destroyed (`<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab`)
+- [ ] App DAB bundle destroyed (`<ARTIFACT_ROOT>/<APP_NAME>`)
+- [ ] Skill validation assets deleted (if created)
+
+### Verification
+- [ ] Apps page shows no workshop app
+- [ ] Catalog Explorer shows no workshop schemas (source/bronze/silver/gold) and no Lakebase UC catalog
+- [ ] Lakebase Projects page shows no workshop project
+- [ ] Jobs page shows no workshop jobs
+- [ ] Pipelines page shows no workshop DLT pipelines
+- [ ] Dashboards page shows no workshop dashboards (check Trash too)
+- [ ] Genie page shows no workshop Genie spaces',
+'Help me safely clean up and delete all the Databricks resources I created during the workshop.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- workspace_cleanup (genie-code fork) — D-58: participant-scoped, confirm-before-delete; identity from the pre-authenticated WorkspaceClient (no profile step, no local config, no shell pipes); discovery read-only in executeCode, every resource classified by the MINE rule (participant prefix AND creator/owner = the current user where exposed), name-only matches skipped; STOP for `confirm cleanup` before any delete; schema drops through a fail-closed statement poll; <ARTIFACT_ROOT> / <STATE_FILE> paths; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -11700,6 +12101,194 @@ Print the summary:
 **Gate:** `Workspace cleaned up` — the table was shown and the operator replied `confirm cleanup` before any delete; only rows the MINE rule marked MINE were deleted; every `not mine: skipped` row is untouched; the summary and gate are recorded in `<STATE_FILE>`.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- workspace_cleanup (genie-code fork) v2: Autoscaling only; the Lakebase UC catalog is unregistered with the REST call behind `databricks postgres delete-catalog` (not DROP CATALOG), still gated by the catalog rule + MINE rule + `confirm cleanup`; provisioned-instance line removed (supersedes input_id 1033); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1325, 'workspace_cleanup', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+Clean up the Databricks resources YOU created during the Vibe Coding Workshop. Delete only your own resources, and only after you confirm the list: if a resource exists, delete it; if it does not exist, skip it and move on. Never fail on a missing resource.
+
+This will involve the following steps:
+
+- **Resolve your environment** — `<ARTIFACT_ROOT>`, `<STATE_FILE>`, your identity, and your participant prefixes.
+- **Discover (read-only)** — list jobs, pipelines, dashboards, Genie spaces, serving endpoints, apps, Lakebase, and the schemas named in your bundles, and classify each one with the MINE rule.
+- **STOP for your confirmation** — show the full table; nothing is deleted until you reply `confirm cleanup`.
+- **Delete what is MINE** — children before parents, each one skipped if it is already gone.
+- **Report** — deleted / skipped / errors, and record the gate in `<STATE_FILE>`.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions. Every file is named by its fully qualified path under `<ARTIFACT_ROOT>`; every list and delete call runs in `executeCode` on serverless with the pre-authenticated `WorkspaceClient` `w` (Genie Code is already authenticated to this workspace). There is no CLI profile step and no local config file: the Session Settings profile `{databricks_cli_profile}` is an IDE setting and is NOT used here, and nothing is piped through a shell. If you use `runDatabricksCli` for a single read, pass no profile flag and no pipe.**
+
+## Workspace Context
+
+- **Workspace URL**: {workspace_url}
+- **User Email**: {created_by}
+
+All other values are discovered at runtime from your bundles and `<STATE_FILE>`. Do NOT hardcode resource names.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `resolve_root`, then `enter` — params: `prompt_id: "workspace_cleanup"`. Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `<ARTIFACT_ROOT>` = `artifact_root` = your workshop project root — NOT the page''s current working directory.
+- `<DP_BUNDLE_ROOT>` = `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab` (the data-product bundle) and `<APP_ROOT>` = `<ARTIFACT_ROOT>/<APP_NAME>` (the app bundle).
+
+Read `<STATE_FILE>` for `APP_NAME` and, on the agents track, `AGENT_APP_NAME`. Then load `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — how SDK and SQL calls run on Genie Code.
+
+### Step 1 — Identity and the MINE rule
+
+In `executeCode` (make the FIRST call a trivial `print("ready")` to absorb the serverless cold start):
+
+```python
+import re
+w_me = w.current_user.me().user_name          # should equal {created_by}
+APP_NAME = "<APP_NAME from <STATE_FILE>>"
+AGENT_APP_NAME = "<AGENT_APP_NAME from <STATE_FILE>, or empty>"
+PREFIXES = [p for p in ("{db_schema}", "{user_schema_prefix}", APP_NAME, AGENT_APP_NAME) if p and "<" not in p and "{" not in p]
+
+def _norm(text):
+    return re.sub(r"[^a-z0-9]+", "_", (text or "").lower())
+
+def is_mine(name, creator=None):
+    """The MINE rule: (verdict, why). Used for every resource in Step 2."""
+    n = _norm(name)
+    hit = next((p for p in PREFIXES if re.search(r"(?<![a-z0-9])" + re.escape(_norm(p)) + r"(?![a-z0-9])", n)), None)
+    if hit is None:
+        return False, "not mine: skipped (no participant prefix)"
+    if creator is not None and creator.lower() != w_me.lower():
+        return False, f"not mine: skipped (creator {creator})"
+    return True, "prefix " + hit + ("" if creator is None else ", creator is you")
+```
+
+**The MINE rule** (stated once here; every later step refers to it): a resource is MINE only if its name carries one of your participant prefixes — `{db_schema}`, `{user_schema_prefix}`, or the `APP_NAME` / `AGENT_APP_NAME` from `<STATE_FILE>` — AND, where the object exposes a creator or owner, that creator/owner equals the current user. A name that only looks like the workshop (a use-case word, a layer name, a product word) without your prefix is listed as `not mine: skipped` and is never deleted. Something owned by another user is `not mine: skipped` even if it carries your prefix.
+
+```python
+LAKEHOUSE_CATALOGS = set()  # Step 2 adds the bundle''s variables.catalog.default and variables.source_catalog.default
+
+def is_my_lakebase_catalog(name, owner):
+    """The catalog rule: (verdict, why). The only rule a Lakebase UC catalog row uses."""
+    n = (name or "").lower()
+    excluded = {c.lower() for c in LAKEHOUSE_CATALOGS | {"{lakehouse_default_catalog}"} if c and "<" not in c and "{" not in c}
+    if "lakebase" not in n:
+        return False, "not mine: skipped (not the Lakebase catalog)"
+    if n in excluded:
+        return False, "not mine: skipped (not the Lakebase catalog)"
+    return is_mine(name, owner)
+```
+
+**The catalog rule** (stated once here, next to the MINE rule): a UC catalog is a Lakebase UC catalog candidate only if (a) its name contains `lakebase` (case-insensitive), AND (b) it is NOT the bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`, AND (c) it passes the MINE rule (prefix AND owner equals the current user). A catalog that fails (a) or (b) is listed as `not mine: skipped (not the Lakebase catalog)` even if it carries your prefix, and is never unregistered. No other catalog is ever unregistered or dropped: the lakehouse catalog only ever has the bundle''s own schemas dropped inside it.
+
+### Step 2 — Discover and classify (read-only)
+
+Read `<DP_BUNDLE_ROOT>/databricks.yml` and `<APP_ROOT>/databricks.yml` with `open()` in `executeCode` (`yaml.safe_load`) for: `variables.catalog.default`, `variables.bronze_schema.default`, `variables.silver_schema.default`, `variables.gold_schema.default`, `variables.source_schema.default`, `variables.source_catalog.default`, `resources.apps.app.name`, and `resources.postgres_projects.*.project_id`. A missing file or key is a skip, not an error. Add the two catalog names to `LAKEHOUSE_CATALOGS` before classifying any catalog.
+
+Then build one table, each row `(type, name, id, creator/owner, verdict, why)` with `is_mine`:
+
+| Type | List call | Creator / owner field |
+|------|-----------|----------------------|
+| Job | `w.jobs.list()` (name `settings.name`, id `job_id`) | `creator_user_name` |
+| Pipeline | `w.pipelines.list_pipelines()` (`name`, `pipeline_id`) | `creator_user_name` |
+| AI/BI dashboard | `w.lakeview.list()` (`display_name`, `dashboard_id`) | none exposed |
+| Genie space | `w.genie.list_spaces()`, paged by `next_page_token` (`title`, `space_id`) | none exposed |
+| Serving endpoint | `w.serving_endpoints.list()` (`name`) | `creator` |
+| App | `w.apps.list()` (`name`) | `creator` |
+| Lakebase project | the bundle''s `project_id`, checked with `w.api_client.do("GET", "/api/2.0/postgres/projects/" + pid)` | none exposed |
+| Lakebase UC catalog | `w.catalogs.list()` (`name`), classified ONLY by `is_my_lakebase_catalog(name, owner)` (the catalog rule) | `owner` |
+| Schema | only the bundle''s schema names, each read with `w.schemas.get(catalog + "." + schema)` | `owner` |
+
+Pass the creator/owner to `is_mine` only where the table names one; a catalog row goes through the catalog rule, never `is_mine` alone. Schemas come ONLY from the bundles'' `databricks.yml`, never from a catalog-wide listing. Keep the MINE rows as `mine = {type: [row, ...]}` (each row with `.name`, `.id`, and for a schema its `.catalog`). Print each row, e.g. `print(kind + " " + name + " [" + oid + "]", f"(creator: {creator})", "-> " + why)`.
+
+### Step 3 — STOP: confirm before anything is deleted
+
+Print the full table, grouped into **MINE (will be deleted)** and **not mine: skipped**, with type, name, id, and why each row matched. Then STOP and ask the operator to reply exactly `confirm cleanup`. Do nothing destructive before that reply: no delete, trash, stop, or DROP call of any kind. Any other reply (or none) ends the step with nothing deleted. If nothing is MINE, report that, record the gate, and finish.
+
+### Step 4 — Delete what is MINE (only after `confirm cleanup`)
+
+Run in `executeCode`, in this order (children before parents, consumers before producers), only over the rows Step 2 marked MINE (`mine[...]` below). Wrap each call: `NotFound` → `skipped (not found)`; any other error → record it and continue.
+
+```python
+from databricks.sdk.errors import NotFound
+
+for job in mine["Job"]: w.jobs.delete(job.id)
+for p in mine["Pipeline"]: w.pipelines.delete(p.id)
+for d in mine["AI/BI dashboard"]: w.lakeview.trash(d.id)
+for s in mine["Genie space"]: w.genie.trash_space(s.id)
+for e in mine["Serving endpoint"]: w.serving_endpoints.delete(e.name)
+```
+
+Schemas through `run_sql` (warehouse `{default_warehouse}`, or the first running one from `w.warehouses.list()`), which polls to a terminal state and fails closed:
+
+```python
+import time
+from databricks.sdk.service.sql import StatementState
+
+SQL_TIMEOUT_S = 300
+
+def run_sql(statement):
+    """Run one statement to a terminal state; raise unless it SUCCEEDED (fail closed)."""
+    resp = w.statement_execution.execute_statement(
+        warehouse_id=WAREHOUSE_ID, statement=statement, wait_timeout="30s",
+    )
+    deadline = time.monotonic() + SQL_TIMEOUT_S
+    while resp.status.state in (StatementState.PENDING, StatementState.RUNNING):
+        if time.monotonic() > deadline:
+            w.statement_execution.cancel_execution(resp.statement_id)
+            raise TimeoutError("statement still " + resp.status.state.value + ": " + statement)
+        time.sleep(2)
+        resp = w.statement_execution.get_statement(resp.statement_id)
+    if resp.status.state != StatementState.SUCCEEDED:  # FAILED / CANCELED / CLOSED
+        raise RuntimeError(statement + " -> " + resp.status.state.value + ": " + str(resp.status.error))
+
+for s in mine["Schema"]: run_sql("DROP SCHEMA IF EXISTS `" + s.catalog + "`.`" + s.name + "` CASCADE")
+```
+
+Then the Lakebase UC catalog, the Lakebase project, and the app. The catalog is unregistered with the REST call behind `databricks postgres delete-catalog catalogs/<catalog_id>` (that CLI group is blocked on Genie Code): it removes the catalog from Unity Catalog only, and the Postgres data stays in the branch until the project is deleted. It is never dropped with a SQL statement.
+
+```python
+for c in mine["Lakebase UC catalog"]: w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)
+for lp in mine["Lakebase project"]: w.api_client.do("DELETE", "/api/2.0/postgres/projects/" + lp.id)
+for a in mine["App"]:
+    w.apps.stop(a.name)   # ignore an already-stopped app
+    w.apps.delete(a.name)
+```
+
+Only a Lakebase project that is MINE is deleted. The bundle source folders under `<ARTIFACT_ROOT>` stay in place; their deployed jobs, pipelines and app are removed one by one above.
+
+### Step 5 — Report and record the gate
+
+Print the summary:
+
+```
+============================================================
+                 WORKSHOP CLEANUP SUMMARY
+============================================================
+ Type                 | Deleted | Skipped (not mine) | Skipped (not found) | Errors
+----------------------|---------|--------------------|---------------------|-------
+ Jobs                 |    N    |         M          |          K          |   E
+ Pipelines            |   ...   |        ...         |         ...         |  ...
+ AI/BI Dashboards     |   ...   |        ...         |         ...         |  ...
+ Genie Spaces         |   ...   |        ...         |         ...         |  ...
+ Serving Endpoints    |   ...   |        ...         |         ...         |  ...
+ Schemas              |   ...   |        ...         |         ...         |  ...
+ Lakebase UC Catalog  |   ...   |        ...         |         ...         |  ...
+ Lakebase Project     |   ...   |        ...         |         ...         |  ...
+ Apps                 |   ...   |        ...         |         ...         |  ...
+============================================================
+```
+
+**State-lock:** after the summary, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "workspace_cleanup"`, `gate: "Workspace cleaned up"`, `captured: {deleted, skipped, errors}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The `exit` MUST append this prompt''s Per-Step Log entry, gate result, and counts to `<STATE_FILE>` (the canonical `<app_root>/.vibecoding-state.md` when your app exists), then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry.
+
+**Gate:** `Workspace cleaned up` — the table was shown and the operator replied `confirm cleanup` before any delete; only rows the MINE rule marked MINE were deleted; every `not mine: skipped` row is untouched; the summary and gate are recorded in `<STATE_FILE>`.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Activation: Reverse ETL (Steps 32-36)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 

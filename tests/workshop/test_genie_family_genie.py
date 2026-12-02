@@ -6,8 +6,9 @@ cache. Both opt-in flags (includeLakehouse, includeGenieOntology) are on, so the
 outline is the full 31-step manifest outline.
 
 G1 inventory: every outline step is a genie-code fork (FORK_ID: the 26 shipped forks
-   plus 1017 genie_silver_metadata and the D-58 workspace_cleanup fork 1033, with 15
-   of them served by their D-57 v2 rows in 1018-1032, 1023/1028/1029 shipped by D-70)
+   plus 1017 genie_silver_metadata and the workspace_cleanup fork (D-58 1033, served by
+   its Task 19 v2 1325), with 15 of them served by their D-57 v2 rows in 1018-1032,
+   1023/1028/1029 shipped by D-70)
    or a recorded no-fork with a reason (NO_FORK); the union equals the outline
    exactly.
 G2 served source: a genie-code session gets every FORK_ID row; a non-genie session
@@ -23,7 +24,7 @@ G5 the hybrid / ui-driven execution classes stay as shipped.
 G6 (D-57) each shipped v2 row in 1018-1032 is its v1 fork once the added root block + state-file
    definition is removed and `<ARTIFACT_ROOT>/docs/` -> `docs/`, `<STATE_FILE>` ->
    `.vibecoding-state.md` are reversed (the 1017-vs-114 pattern); v1 stays active.
-G7 every row that uses `<STATE_FILE>` (the v2 rows and 1033) defines it with the one
+G7 every row that uses `<STATE_FILE>` (the v2 rows, 1033 and 1325) defines it with the one
    fixed sentence.
 S3 with v1 and v2 both active, the genie-code resolver serves v2 (DISTINCT ON ...
    version DESC) and the shared help fields still come from the Default row.
@@ -82,7 +83,8 @@ FORK_ID = {
     "ontology_routing": 1032,
     "redeploy_test": 1002,
     "genie_silver_metadata": 1017,
-    "workspace_cleanup": 1033,
+    # Task 19: the v2 fork 1325 (Autoscaling-only cleanup) supersedes the D-58 fork 1033.
+    "workspace_cleanup": 1325,
 }
 # D-57: section_tag -> the v1 fork each v2 row above supersedes (v1 stays in the seed).
 V1_ID = {
@@ -455,7 +457,8 @@ def test_g7_v2_defines_state_file():
     # 320/1320: the v2 Insights copies of gaccel_activation (insights_activation); 321/1321: insights_alerts, given the same preamble (D-139).
     # D-168: their v1 rows 300/1300/305/1305 hold main 2.6.0's text, which has no <STATE_FILE>.
     # 1124: the D-144 v3 of 1030 (ontology_domain), which keeps 1030's preamble byte-for-byte.
-    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"]} | {320, 1320, 321, 1321} | {SERVED_ID["ontology_domain"]}
+    # 1033: the D-58 v1 workspace_cleanup fork that Task 19's v2 1325 supersedes (v1 stays active).
+    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"], 1033} | {320, 1320, 321, 1321} | {SERVED_ID["ontology_domain"]}
     for pk, row in users.items():
         body = row["input_template"]
         assert body.count(STATE_FILE_DEFINITION) == 1, f"{pk} does not define <STATE_FILE> exactly once"

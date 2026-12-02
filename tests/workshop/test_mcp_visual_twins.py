@@ -484,6 +484,7 @@ def test_fence_detection_uses_strip():
 # from ``_web_digest`` for every seed section tag, default and genie-code.
 # iterate_enhance re-captured for its v3 row 1322 (Task 5: the Your app block).
 # sync_from_lakebase re-captured for its v2 row 1323 (Task 18: verified Autoscaling create-catalog).
+# workspace_cleanup re-captured for its v2 rows 1324/1325 (Task 19: Autoscaling only, delete-catalog).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -654,8 +655,8 @@ WEB_GOLDEN = {
     "wire_ui_agent|genie-code": "bb1a0257283355af9251d229d0d138b331b595fb223f318bf55d74cddca2632f",
     "wire_ui_lakebase|default": "ad0963ea1579c4ee287c876b005472bbfc9f29c635a5f682ca5c7c134ede19fe",
     "wire_ui_lakebase|genie-code": "643d61e5e5672d47f2c3782c381b46430e559905a54458b0fa5525529fec9268",
-    "workspace_cleanup|default": "47d8fa4e6fe56c871d6bf72e9d3c94a545a9c35f0a3a0adfaee77aa95949584a",
-    "workspace_cleanup|genie-code": "c2463c8b4d2c1223268b7cb27ee4cc15846b65e512c161b2b4e6cccec178d6a1",
+    "workspace_cleanup|default": "6416dd377d83f3a5506664cf9d7310d536f5fb4c114c4b8fe369380de11f5828",
+    "workspace_cleanup|genie-code": "4e19bcd530493055e53502d0b51b384c1f930a2041fba6be6832f9656af19dd0",
     "workspace_setup_deploy|default": "7ce6999d85648b1c5fc2d6291e69754891ec65e47826518c7c0029cb6af72d2b",
     "workspace_setup_deploy|genie-code": "bf4c5216656eab9290b24999161e08a598c74f8e262d5a57e55aa0d2668a2bb8",
     # Main's Insights sections (merged into integration): web output at the merge head.

@@ -76,7 +76,8 @@ FORK_ID = {
     "workspace_setup_deploy": 1001,
     "redeploy_test": 1002,
     "optimize_genie": 1003,
-    "workspace_cleanup": 1033,
+    # Task 19: the v2 fork 1325 (Autoscaling-only cleanup) supersedes the D-58 fork 1033.
+    "workspace_cleanup": 1325,
 }
 # The recorded no-fork judgments (plan table): project_setup is virtual; prd_generation
 # is LLM over the default; bronze_table_metadata is already client-aware (D-41);

@@ -79,7 +79,8 @@ FORK_ID = {
     "mlflow_gateway_and_deployment": 920,
     "mlflow_production_monitoring_and_debugging": 921,
     "redeploy_test": 1002,
-    "workspace_cleanup": 1033,
+    # Task 19: the v2 fork 1325 (Autoscaling-only cleanup) supersedes the D-58 fork 1033.
+    "workspace_cleanup": 1325,
 }
 A_FORKS = {
     "agent_spec_design": 1007,
