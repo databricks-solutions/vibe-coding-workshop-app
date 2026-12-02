@@ -239,7 +239,7 @@ def test_c5_catalog_unregister_is_gated_by_the_catalog_rule():
     assert "classified ONLY by `is_my_lakebase_catalog(name, owner)` (the catalog rule)" in body
     # Task 19: the catalog is unregistered (delete-catalog REST), never dropped.
     unregisters = [line.strip() for line in body.splitlines() if re.search(r'"DELETE", "/api/2.0/postgres/catalogs/', line)]
-    assert unregisters == ['wait_operation(w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name))']
+    assert unregisters == ['op = w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)']
     assert stop < body.index(unregisters[0])
     # Fix 1: the operation is polled to done with a deadline; an error fails it; a failed
     # unregister blocks that project's delete.
@@ -248,10 +248,22 @@ def test_c5_catalog_unregister_is_gated_by_the_catalog_rule():
     for part in ("deadline = time.monotonic() + LRO_TIMEOUT_S", 'while not op.get("done"):', "raise TimeoutError(",
                  'op = w.api_client.do("GET", "/api/2.0/postgres/" + op["name"])', 'if op.get("error"):', "raise RuntimeError("):
         assert part in poll, part
+    # Task 19b: a NotFound on the operation poll fails closed (it is not "already unregistered").
+    assert "except NotFound as err:" in poll and 'raise RuntimeError("operation " + str(op.get("name")) + " not found while polling")' in poll
+    assert poll.index('op = w.api_client.do("GET"') < poll.index("except NotFound as err:")
     loop = body[body.index('for c in mine["Lakebase UC catalog"]:'):body.index('for a in mine["App"]:')]
     assert 'blocked[CATALOG_PROJECT[c.name]] = "skipped: catalog "' in loop
+    # Task 19b: NotFound is caught around the DELETE alone; the poll sits in its own try whose
+    # failure (any exception) blocks the project delete.
+    delete_try = loop[loop.index("    try:\n"):loop.index("    except NotFound:\n")]
+    assert [line.strip() for line in delete_try.strip().splitlines()] == ["try:", 'op = w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)']
+    assert loop.count("except NotFound") == 1
+    after = loop[loop.index("    except NotFound:\n"):]
+    assert after.index("continue  # skipped (not found)") < after.index("        wait_operation(op)\n")
+    poll_try = after[after.rindex("    try:\n", 0, after.index("        wait_operation(op)\n")):]
+    assert poll_try.index("wait_operation(op)") < poll_try.index("    except Exception as err:") < poll_try.index("blocked[CATALOG_PROJECT[c.name]]")
     skip, delete = loop.index("if lp.id in blocked:"), loop.index('w.api_client.do("DELETE", "/api/2.0/postgres/projects/" + lp.id)')
-    assert loop.index('for lp in mine["Lakebase project"]:') < skip < loop.index("continue") < delete
+    assert loop.index('for lp in mine["Lakebase project"]:') < skip < loop.index("continue", skip) < delete
     assert [line for line in body.splitlines() if re.search(r"\bDROP\s+CATALOG\s+IF\b", line)] == []
 
 

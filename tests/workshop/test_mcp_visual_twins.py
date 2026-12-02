@@ -483,8 +483,10 @@ def test_fence_detection_uses_strip():
 # Golden web output at base de70b96: sha256 of json.dumps(result, sort_keys=True)
 # from ``_web_digest`` for every seed section tag, default and genie-code.
 # iterate_enhance re-captured for its v3 row 1322 (Task 5: the Your app block).
-# sync_from_lakebase re-captured for its v2 row 1323 (Task 18: verified Autoscaling create-catalog).
-# workspace_cleanup re-captured for its v2 rows 1324/1325 (Task 19: Autoscaling only, delete-catalog).
+# sync_from_lakebase re-captured for its v2 row 1323 (Task 18: verified Autoscaling create-catalog;
+# Task 19b: get-catalog checks status.branch before skipping).
+# workspace_cleanup re-captured for its v2 rows 1324/1325 (Task 19: Autoscaling only, delete-catalog;
+# 19b: the poll fails closed on a not-found operation).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -635,8 +637,8 @@ WEB_GOLDEN = {
     "skill_define_strategy|genie-code": "207d5bcd5708c51d6ed53f7b17af7815d2b24d9ca99c0993a11a54540119a9a2",
     "skill_install_explore|default": "4e0683ce682e4c957a75386255f3d381c07c8a29ce6303448caf3433ef076a6e",
     "skill_install_explore|genie-code": "5b2ef7620ee977f2e663895b4949d09654d13312cb3f424ca5379fc928e3ca96",
-    "sync_from_lakebase|default": "e8be33cbd35790787fe0e75cc346a88b3dd47fb446558b4030cd089674a7b338",
-    "sync_from_lakebase|genie-code": "3d05a4bcb670aa19d7449902541da9f0730d487b5ab78daa9ac4dcf8b9932d30",
+    "sync_from_lakebase|default": "b3b08a06f59a8c3eedff9eefe8d4734a5c2627409eebb6e57dba150858df052c",
+    "sync_from_lakebase|genie-code": "20b64b09c3604a20ffd36121b7e111d6d5b49165e1fe211c3f6402683c96bab9",
     "track_a_agent_app_clone_framework|default": "e100a9c6d48b92a4b115b9d07e34ba609cb90b59e5148d6958b1b4a342027739",
     "track_a_agent_app_clone_framework|genie-code": "57e536a72e9d196d9fe4f2ce3c1448b8500eec3a3a0323626b51e3f823c2754e",
     "track_a_agent_auth_memory|default": "c577c438bd768a9d7319befdadaacb839f93a2cd76cda8282db972c0c431f2d4",
@@ -656,7 +658,7 @@ WEB_GOLDEN = {
     "wire_ui_lakebase|default": "ad0963ea1579c4ee287c876b005472bbfc9f29c635a5f682ca5c7c134ede19fe",
     "wire_ui_lakebase|genie-code": "643d61e5e5672d47f2c3782c381b46430e559905a54458b0fa5525529fec9268",
     "workspace_cleanup|default": "4dc94b78f0d621fc04f017970e73dbfc084db50e7c768f3d8dae8070350bceea",
-    "workspace_cleanup|genie-code": "c814c9b38c3d203684070d717d46a5d0ac38ca9259df9301dd6bf5ddaf0e1daf",
+    "workspace_cleanup|genie-code": "1246272bfabba25376d543a00f81bec5e902c2954ee35143386a5e5c85058add",
     "workspace_setup_deploy|default": "7ce6999d85648b1c5fc2d6291e69754891ec65e47826518c7c0029cb6af72d2b",
     "workspace_setup_deploy|genie-code": "bf4c5216656eab9290b24999161e08a598c74f8e262d5a57e55aa0d2668a2bb8",
     # Main's Insights sections (merged into integration): web output at the merge head.
