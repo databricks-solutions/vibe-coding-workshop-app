@@ -158,6 +158,7 @@ def test_read_tool_errors_are_typed_results():
         "TRACK_SWITCH_BLOCKED",
         "INVALID_NAME",
         "IDENTITY_UNKNOWN",
+        "SESSION_NOT_SAVED",
     }
     results = mcp_server.contract_error_results_for_tests()
     assert expected.issubset(results)
