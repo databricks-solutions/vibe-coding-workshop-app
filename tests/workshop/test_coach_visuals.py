@@ -271,8 +271,9 @@ def test_builders_snapshot_app_only():
         "| Kind | Needs | Status |\n|---|---|---|\n| Previous step | PRD Generation | Done |",
         "table", "1 of 1 needs met.",
     ))
+    # Iterate & Enhance consumes prd_document (Task 5), so the data chain skips UI Design / Deploy App.
     _check(cv._downstream(req("prd_generation")), (
-        _chain("PRD Generation", "UI Design", "Deploy App", "Iterate & Enhance", "Redeploy & Test"),
+        _chain("PRD Generation", "Iterate & Enhance", "Redeploy & Test"),
         "diagram", f"{CAPTION} Steps that build on PRD Generation.",
     ))
     _check(cv._downstream(req("iterate_enhance")), (

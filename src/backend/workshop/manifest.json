@@ -178,7 +178,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "deploy_databricks_app",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -392,7 +394,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "workspace_setup_deploy",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -648,7 +652,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "deploy_lakehouse_assets",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -989,7 +995,9 @@
                   "why": null,
                   "gate": null,
                   "requiresGate": "deploy_lakehouse_assets",
-                  "consumes": [],
+                  "consumes": [
+                    "prd_document"
+                  ],
                   "produces": "iteration_plan",
                   "execution": "agent-doable",
                   "surfaces": [
@@ -1385,7 +1393,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "agent_framework",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -1859,7 +1869,9 @@
                   "why": null,
                   "gate": null,
                   "requiresGate": "wire_ui_agent",
-                  "consumes": [],
+                  "consumes": [
+                    "prd_document"
+                  ],
                   "produces": "iteration_plan",
                   "execution": "agent-doable",
                   "surfaces": [
@@ -2385,7 +2397,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "wire_ui_agent",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -2843,7 +2857,9 @@
                   "why": null,
                   "gate": null,
                   "requiresGate": "activation_deploy_validate",
-                  "consumes": [],
+                  "consumes": [
+                    "prd_document"
+                  ],
                   "produces": "iteration_plan",
                   "execution": "agent-doable",
                   "surfaces": [
@@ -3239,7 +3255,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "agent_framework",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -3856,7 +3874,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "ontology_routing",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -4112,7 +4132,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "deploy_lakehouse_assets",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -4878,7 +4900,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "mlflow_production_monitoring_and_debugging",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -5134,7 +5158,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "deploy_lakehouse_assets",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -5528,7 +5554,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "agent_framework",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -5940,7 +5968,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "activation_reverse_sync",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [
@@ -6448,7 +6478,9 @@
               "why": null,
               "gate": null,
               "requiresGate": "activation_deploy_validate",
-              "consumes": [],
+              "consumes": [
+                "prd_document"
+              ],
               "produces": "iteration_plan",
               "execution": "agent-doable",
               "surfaces": [

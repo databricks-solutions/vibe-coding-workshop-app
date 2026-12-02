@@ -221,9 +221,16 @@ QUALIFYING = [
 ]
 
 
+# iterate_enhance consumes prd_document on every track with a PRD step (Task 5); a
+# session past that step has it captured, so its prefetch input is final.
+PRD = {"prd_document": "# PRD\nPages: Orders, Customers"}
+
+
 @pytest.mark.parametrize("track,current,use_case", QUALIFYING)
 def test_prefetch_then_complete_makes_no_second_call(env, track, current, use_case):
-    nxt = _seed(env, track, current, **({"use_case": use_case} if use_case else {}))
+    has_prd = any(s.sectionTag == "prd_generation" for s in _steps(track))
+    kwargs = {"use_case": use_case} if use_case else {}
+    nxt = _seed(env, track, current, outputs=PRD if has_prd else None, **kwargs)
     assert nxt in ("prd_generation", "iterate_enhance")
 
     payload = mcp_server.vibe_get_step(SESSION_ID)
@@ -243,6 +250,15 @@ def test_prefetch_then_complete_makes_no_second_call(env, track, current, use_ca
     read = [i for t, th, i in env.assembled if t == nxt and th != "step-prompt-prefetch"]
     assert prefetch and read and set(prefetch) == set(read)
     assert mcp_server._STEP_PROMPT_CACHE[_key(env, nxt)] == f"GEN {nxt}"
+
+
+def test_iterate_consumes_prd_only_where_a_prd_step_exists():
+    """skills-accelerator has no prd_generation: a prd_document consume there would
+    never be captured and the iterate_enhance prefetch would always skip."""
+    step = next(s for s in _steps("app-only") if s.sectionTag == "iterate_enhance")
+    assert step.consumes == ["prd_document"]
+    skills = next(s for s in _steps("skills-accelerator") if s.sectionTag == "iterate_enhance")
+    assert skills.consumes == []
 
 
 def test_complete_joins_an_in_flight_prefetch(env):

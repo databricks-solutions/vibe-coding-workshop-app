@@ -482,6 +482,7 @@ def test_fence_detection_uses_strip():
 
 # Golden web output at base de70b96: sha256 of json.dumps(result, sort_keys=True)
 # from ``_web_digest`` for every seed section tag, default and genie-code.
+# iterate_enhance re-captured for its v3 row 1322 (Task 5: the Your app block).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -563,8 +564,8 @@ WEB_GOLDEN = {
     "gold_layer_design|genie-code": "cb897eb741d956fa63b1a19c4b4f79b140de6d72ec5624fd3756e429ea572e2c",
     "gold_layer_pipeline|default": "32d60b687e708ce8e0999e55bf97932ccb742573daadbcb425b56dacaffbd2a4",
     "gold_layer_pipeline|genie-code": "65466f463e6a4c458970c738cce9924ac0d1e9ef1501eefac3eaf914bd835745",
-    "iterate_enhance|default": "7fbf6f9d81e6adee4835d0ff6e80233716ddef1f4d945a7a8a571cddb41794b1",
-    "iterate_enhance|genie-code": "7fbf6f9d81e6adee4835d0ff6e80233716ddef1f4d945a7a8a571cddb41794b1",
+    "iterate_enhance|default": "8d9fff149b3b96e157b09b401ed20c70f8519ac1b5cde4376f27ab7ed2b6b6c5",
+    "iterate_enhance|genie-code": "8d9fff149b3b96e157b09b401ed20c70f8519ac1b5cde4376f27ab7ed2b6b6c5",
     "knowledge_assistant_create|default": "5c29146575365f4ae86b5514b54d422b0c18cf8fefb5685ed3f305cd3ea39e11",
     "knowledge_assistant_create|genie-code": "0a5188476f89384657d3cd9ed7d49034c986f93131a5f319fcdacf56576796f0",
     "mlflow_agent_tracing_uc|default": "987a8786f1b3c4f0f19862d403f798de4bde9c200706de1bd1be3287d4b91d0c",

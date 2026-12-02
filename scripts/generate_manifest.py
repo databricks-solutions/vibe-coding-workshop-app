@@ -212,6 +212,7 @@ CHAINING_LITERAL_REFERENCES: dict[int, dict[str, int]] = {
     17: {"usecase_plan": 15},
     18: {"prd_document": 3, "gold_layer_design": 11},
     19: {"agent_framework": 18},
+    20: {"prd_document": 3},
     21: {"iteration_plan": 20},
     27: {"exploration_findings": 26},
     28: {"skill_strategy": 27},
@@ -513,6 +514,11 @@ def _chaining_references(track_id: str) -> dict[int, dict[str, int]]:
         references.update(GENIE_CHAINING_LITERAL_OVERRIDES)
     if track_id == "agents-accelerator":
         references[17] = {"prd_document": 3, "table_metadata": 10}
+    if track_id == "skills-accelerator":
+        # No prd_generation on this track (the App never has stepPrompts[3] here, so
+        # step 20 gets no previousOutputs): a prd_document consume would never be
+        # captured and the MCP prefetch would always skip iterate_enhance.
+        references.pop(20, None)
     return references
 
 

@@ -320,8 +320,9 @@ def test_split_parity_on_seed_files(seed_file, transformed):
     ours, theirs = snr.split_statements(content), _shell_splitter()(content)
     assert ours == theirs
     # +12: main's Insights rows; +1: the D-144 ontology_domain genie-code v3 row 1124;
-    # +4: the D-168 v2 Insights rows 320/321/1320/1321; +1: the D-223 v2 row 1125.
-    assert len(ours) == {F01: 48 + 3, F02: 173 + 12 + 1 + 4 + 1}[seed_file]
+    # +4: the D-168 v2 Insights rows 320/321/1320/1321; +1: the D-223 v2 row 1125;
+    # +1: the Task 5 iterate_enhance v3 row 1322.
+    assert len(ours) == {F01: 48 + 3, F02: 173 + 12 + 1 + 4 + 1 + 1}[seed_file]
 
 
 ADVERSARIAL = [
@@ -496,9 +497,11 @@ D144_V3_IDS = [1124]
 D168_V2_IDS = [320, 321, 1320, 1321]
 # D-223 adds the skill_apply_contracts genie-code v2 row 1125 (below max 1321: the sequence never moves for it).
 D223_V2_IDS = [1125]
+# Task 5 adds the iterate_enhance v3 row 1322 (new max 1322).
+T5_V3_IDS = [1322]
 POST_BASELINE_SIP = (
     set(range(1001, 1018)) | set(D57_V2_IDS) | {1033} | set(D77_V2_IDS) | set(MAIN_INSIGHTS_IDS) | set(D144_V3_IDS)
-    | set(D168_V2_IDS) | set(D223_V2_IDS)
+    | set(D168_V2_IDS) | set(D223_V2_IDS) | set(T5_V3_IDS)
 )
 
 
@@ -510,13 +513,14 @@ def test_populated_today_seed_files_insert_only_the_post_baseline_rows():
     assert _seed_inserts(db, UC) == []
     # D-56 fills 1009, the gap D-51 left; D-57 adds the v2 forks 1018-1032 (D-70
     # ships the three D-61 held); D-58 adds 1033; D-77 adds 1034-1036; D-144 adds 1124;
-    # D-168 adds 320/321/1320/1321; D-223 adds 1125.
+    # D-168 adds 320/321/1320/1321; D-223 adds 1125; Task 5 adds 1322.
     assert db.ledger == {(SIP, input_id) for input_id in POST_BASELINE_SIP}
-    # Only section_input_prompts' sequence moves: raised to max 1321 + 1 (1305 + 1 before D-168).
-    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1322)]
+    # Only section_input_prompts' sequence moves: raised to max 1322 + 1 (1321 + 1 before Task 5).
+    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1323)]
     assert f"    {UC}: 0 inserted / 0 warnings" in log
-    # 48 before D-144; +1 for its v3 row 1124; +4 for the D-168 v2 rows; +1 for the D-223 v2 row.
-    assert f"    {SIP}: 54 inserted / 0 warnings" in log
+    # 48 before D-144; +1 for its v3 row 1124; +4 for the D-168 v2 rows; +1 for the D-223 v2 row;
+    # +1 for the Task 5 v3 row.
+    assert f"    {SIP}: 55 inserted / 0 warnings" in log
 
 
 def test_populated_release_with_1009_inserts_only_1009_and_keeps_the_sequence():
@@ -528,8 +532,8 @@ def test_populated_release_with_1009_inserts_only_1009_and_keeps_the_sequence():
         ledger={(SIP, input_id) for input_id in applied},
         seqs={
             "usecase_descriptions_config_id_seq": [max(BASELINE[UC]), True, 1],
-            # D-168: the applied rows now reach max 1321 (1305 before).
-            "section_input_prompts_input_id_seq": [1321, True, 1],
+            # Task 5: the applied rows now reach max 1322 (1321 before; 1305 before D-168).
+            "section_input_prompts_input_id_seq": [1322, True, 1],
         },
     )
     db.tables[SIP] |= applied
@@ -538,22 +542,22 @@ def test_populated_release_with_1009_inserts_only_1009_and_keeps_the_sequence():
     assert (SIP, 1009) in db.ledger and 1009 in db.tables[SIP]
     assert db.setvals == []
     assert f"    {SIP}: 1 inserted / 0 warnings" in log
-    # D-168: 1322 / 1321 (1306 / 1305 before its v2 rows).
-    assert f"    {SIP}.input_id sequence kept at 1322 (max input_id 1321)" in log
+    # Task 5: 1323 / 1322 (1322 / 1321 before; 1306 / 1305 before D-168).
+    assert f"    {SIP}.input_id sequence kept at 1323 (max input_id 1322)" in log
     assert not any("sequence raised" in line for line in log), log
 
 
 def test_populated_release_with_d144_inserts_only_1124_and_keeps_the_sequence():
     """The D-144 release on the live install: every earlier post-baseline row is applied
-    and ledgered and the sequence sits at 1322 (1306 before D-168), so another additive run inserts the
+    and ledgered and the sequence sits at 1323 (1322 before Task 5, 1306 before D-168), so another additive run inserts the
     ontology_domain genie-code v3 row 1124 alone and the sequence stays (1124 is below it)."""
     applied = POST_BASELINE_SIP - set(D144_V3_IDS)
     db = _populated(
         ledger={(SIP, input_id) for input_id in applied},
         seqs={
             "usecase_descriptions_config_id_seq": [max(BASELINE[UC]), True, 1],
-            # D-168: the applied rows now reach max 1321 (1305 before).
-            "section_input_prompts_input_id_seq": [1321, True, 1],
+            # Task 5: the applied rows now reach max 1322 (1321 before; 1305 before D-168).
+            "section_input_prompts_input_id_seq": [1322, True, 1],
         },
     )
     db.tables[SIP] |= applied
@@ -562,21 +566,21 @@ def test_populated_release_with_d144_inserts_only_1124_and_keeps_the_sequence():
     assert (SIP, 1124) in db.ledger and 1124 in db.tables[SIP]
     assert db.setvals == []
     assert f"    {SIP}: 1 inserted / 0 warnings" in log
-    # D-168: 1322 / 1321 (1306 / 1305 before its v2 rows).
-    assert f"    {SIP}.input_id sequence kept at 1322 (max input_id 1321)" in log
+    # Task 5: 1323 / 1322 (1322 / 1321 before; 1306 / 1305 before D-168).
+    assert f"    {SIP}.input_id sequence kept at 1323 (max input_id 1322)" in log
     assert not [s for s in db.executed if DESTRUCTIVE.match(s)]
 
 
 def test_populated_release_with_d223_inserts_only_1125_and_keeps_the_sequence():
     """The D-223 release on the live install: every earlier post-baseline row is applied
-    and ledgered and the sequence sits at 1322, so an additive run inserts the
+    and ledgered and the sequence sits at 1323, so an additive run inserts the
     skill_apply_contracts genie-code v2 row 1125 alone and the sequence stays (1125 is below it)."""
     applied = POST_BASELINE_SIP - set(D223_V2_IDS)
     db = _populated(
         ledger={(SIP, input_id) for input_id in applied},
         seqs={
             "usecase_descriptions_config_id_seq": [max(BASELINE[UC]), True, 1],
-            "section_input_prompts_input_id_seq": [1321, True, 1],
+            "section_input_prompts_input_id_seq": [1322, True, 1],
         },
     )
     db.tables[SIP] |= applied
@@ -585,7 +589,7 @@ def test_populated_release_with_d223_inserts_only_1125_and_keeps_the_sequence():
     assert (SIP, 1125) in db.ledger and 1125 in db.tables[SIP]
     assert db.setvals == []
     assert f"    {SIP}: 1 inserted / 0 warnings" in log
-    assert f"    {SIP}.input_id sequence kept at 1322 (max input_id 1321)" in log
+    assert f"    {SIP}.input_id sequence kept at 1323 (max input_id 1322)" in log
     assert not [s for s in db.executed if DESTRUCTIVE.match(s)]
 
 
@@ -605,14 +609,15 @@ def test_populated_release_with_d57_inserts_the_15_v2_rows_and_raises_the_sequen
     log = _run_create(db, DML_SEED)
     inserted = [int(re.search(r"VALUES\s*\((\d+),", s).group(1)) for s in _seed_inserts(db, SIP)]
     assert sorted(inserted) == sorted(
-        D57_V2_IDS + [1033] + D77_V2_IDS + MAIN_INSIGHTS_IDS + D144_V3_IDS + D168_V2_IDS + D223_V2_IDS
+        D57_V2_IDS + [1033] + D77_V2_IDS + MAIN_INSIGHTS_IDS + D144_V3_IDS + D168_V2_IDS + D223_V2_IDS + T5_V3_IDS
     )
     assert db.ledger == {(SIP, input_id) for input_id in POST_BASELINE_SIP}
-    # D-168: max input_id 1321 + 1 (1306 before its v2 rows).
-    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1322)]
-    # 31 before D-144; +1 for its v3 row 1124; +4 for the D-168 v2 rows; +1 for the D-223 v2 row.
-    assert f"    {SIP}: 37 inserted / 0 warnings" in log
-    assert f"    {SIP}.input_id sequence raised 1018 -> 1322" in log
+    # Task 5: max input_id 1322 + 1 (1321 + 1 before its v3 row; 1306 before D-168).
+    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1323)]
+    # 31 before D-144; +1 for its v3 row 1124; +4 for the D-168 v2 rows; +1 for the D-223 v2 row;
+    # +1 for the Task 5 v3 row.
+    assert f"    {SIP}: 38 inserted / 0 warnings" in log
+    assert f"    {SIP}.input_id sequence raised 1018 -> 1323" in log
 
 
 def _active_index_keys(seed_file):

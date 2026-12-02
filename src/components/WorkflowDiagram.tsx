@@ -2398,6 +2398,7 @@ export function WorkflowDiagram({
                     stepNumber={20}
                     onPromptGenerated={onStepPromptGenerated}
                     initialPrompt={stepPrompts[20]}
+                    previousOutputs={stepPrompts[3] ? { prd_document: stepPrompts[3] } : undefined}
                     isPreviousStepComplete={isPreviousStepComplete(20)}
                     isExpanded={expandedStep === 20}
                     onToggleExpand={() => toggleExpand(20)}
