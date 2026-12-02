@@ -72,7 +72,8 @@ FORK_ID = {
     "activation_build_wire": 927,
     "activation_wire_lakebase": 928,
     "activation_deploy_validate": 929,
-    "wire_ui_agent": 930,
+    # Task 21: the v2 fork 1331 (model-serving scope; app_status/compute_status) supersedes 930.
+    "wire_ui_agent": 1331,
     "sync_from_lakebase": 931,
     "workspace_setup_deploy": 1001,
     "redeploy_test": 1002,

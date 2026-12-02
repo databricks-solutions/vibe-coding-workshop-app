@@ -6497,6 +6497,224 @@ $ curl -s -X POST "${APP_URL}/api/serving/invoke" \
 **Browser:** The app shows a streaming chat interface where user messages get progressive responses from the agent.',
 true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
+-- wire_ui_agent v3: real status keys (`.state.ready` expects "READY"; `apps get` reads `.app_status.state` RUNNING + `.compute_status.state` ACTIVE — there is no `.status.state`); the app must declare the `model-serving` user scope (supersedes input_id 113) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1330, 'wire_ui_agent',
+'## Your Task
+
+Wire the deployed agent endpoint from Step 16 into the existing AppKit application using the Serving plugin.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` — it contains the serving endpoint name and UC model name from Step 16 (Build & Deploy Agent).
+
+**Workspace:** `{workspace_url}`
+
+**Working directory:** Run all commands from the **repo root**. The scaffolded AppKit app lives in its own top-level directory `$APP_ROOT/` (= `<app_name>/` at the repo root, a sibling of `apps_lakebase/` — NOT nested inside it). `$APP_ROOT` is recorded in `.vibecoding-state.md` from the **Scaffold, Build & Test** step; if running standalone, set `APP_ROOT="$APP_NAME"`.
+
+**Prerequisite:** Step 16 completed — the agent endpoint is deployed on Databricks Model Serving and in `READY` state. The AppKit app is already deployed with Lakebase wiring (from Step 19).
+
+**Prerequisite — OAuth scope:** the app must declare the `model-serving` user scope (`user_api_scopes: [model-serving]`, skill 06 Step 2c). The serving routes run on behalf of the signed-in user, and the `CAN_QUERY` resource alone is not enough. Without the scope, every invoke fails with `Invalid scope, required scopes: model-serving, model-serving-inference` even though the endpoint is READY.
+
+---
+
+### Step 1: Verify Endpoint
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (resolved channel in `## Environment Capabilities`; SDK `w.apps.deploy(...)` fallback per `genie-code-environment`).
+
+```bash
+ENDPOINT_NAME="<FROM_STEP_16_OR_VIBECODING_STATE>"
+databricks serving-endpoints get $ENDPOINT_NAME --profile $PROFILE --output json | jq ''.state.ready''
+```
+
+Expect `"READY"`. If it is not READY, wait and re-check before wiring the UI.
+
+---
+
+### Step 2: Register the Serving Plugin
+
+Read and follow `@apps_lakebase/skills/04-appkit-plugin-add/SKILL.md` with `@apps_lakebase/skills/04-appkit-plugin-add/references/plugin-serving.md` to add the Serving plugin to the existing AppKit project.
+
+The skill covers: importing `serving` in `server/server.ts`, adding the serving endpoint as an app resource with `CAN_QUERY`, and configuring `app.yaml`.
+
+**Before importing `serving`**, run the plugin availability check from `@apps_lakebase/skills/04-appkit-plugin-add/SKILL.md` Step 1b. If `serving` is `undefined` in your installed AppKit version, stop and follow `@apps_lakebase/skills/06-appkit-serving-wiring/references/custom-proxy-fallback.md` instead of Step 3 below.
+
+> **Critical gotcha — env var name mismatch:** The platform injects `SERVING_ENDPOINT=<name>` via the resource binding, but the AppKit Serving plugin reads `DATABRICKS_SERVING_ENDPOINT_NAME`. You MUST use the name `DATABRICKS_SERVING_ENDPOINT_NAME` with `valueFrom: serving-endpoint` in `app.yaml`.
+
+---
+
+### Step 3: Wire Frontend and Deploy
+
+Read `@apps_lakebase/skills/06-appkit-serving-wiring/SKILL.md` starting at **Step 4** for the streaming chat pattern. Also read `@apps_lakebase/skills/06-appkit-serving-wiring/references/chat-ui-patterns.md` for conversation state management.
+
+The skill covers:
+
+- **Step 4** — Streaming chat: `useServingStream` hook, conversation state in `useState`, `onComplete` handler, `reset()` between turns
+- **Step 5** — Invoke (optional): `useServingInvoke` for single-shot queries
+- **Step 6** — Server-side proxy (optional): `server.extend()` for post-processing agent responses
+- **Step 8** — Build gate: `npm run build` must pass (do NOT run `npm run dev` — env vars not set yet)
+- **Step 9** — Deploy and test: `databricks apps deploy`, verify `/api/serving/invoke`, check frontend
+
+---
+
+### Build Gate
+
+```bash
+cd $APP_ROOT
+npm run build
+```
+
+> **Do NOT run `npm run dev`.** The Serving plugin throws `ConfigurationError` when `DATABRICKS_SERVING_ENDPOINT_NAME` is not set. This env var is injected by the platform after deploy.
+
+---
+
+### Deploy
+
+Before `databricks apps deploy`, read `@apps_lakebase/skills/03-appkit-deploy/SKILL.md` Prerequisites — in particular the `package-lock.json` rule in `@apps_lakebase/skills/03-appkit-deploy/references/lockfile-and-recreation.md`. Do NOT run `rm -f package-lock.json && npm install` locally before deploying.
+
+Deploy using the `03-appkit-deploy` skill pattern:
+
+```bash
+cd $APP_ROOT
+databricks apps deploy --profile $PROFILE
+```
+
+If deployment fails, check logs with `databricks apps logs $APP_NAME --tail-lines 100 --profile $PROFILE` and match against the Gotchas table in the `06-appkit-serving-wiring` skill. Fix and redeploy up to 3 times.
+
+---
+
+### Checklist
+
+- [ ] Plugin export verified via `node -e` one-liner BEFORE importing (skill 04 Step 1b)
+- [ ] If `serving` is undefined, Step 6c custom proxy used (not a guessed import)
+- [ ] Custom proxy (if used) calls `config.authenticate(headers)` — NOT `config.getToken()` (skill 06 Step 6c)
+- [ ] Custom proxy (if used) transforms `messages` → `input` before forwarding (skill 06 Step 6c)
+- [ ] Frontend parser handles BOTH Responses API and OpenAI chunk formats (skill 06 Step 4c)
+- [ ] `databricks.yml` serving_endpoint resource uses `name:` NOT `endpoint_name:` (skill 04 references/plugin-serving.md)
+- [ ] Domain question (e.g., "what are top bookings?") returns real data, not just a greeting (skill 06 Step 9d)
+- [ ] Serving plugin registered in `server/server.ts` (skill 04 plugin-add)
+- [ ] `DATABRICKS_SERVING_ENDPOINT_NAME` in `app.yaml` with `valueFrom: serving-endpoint`
+- [ ] App declares the `model-serving` user scope (`user_api_scopes: [model-serving]`, skill 06 Step 2c)
+- [ ] Streaming chat component renders in the UI (skill 06 Step 4)
+- [ ] `npm run build` passes with zero errors (skill 06 Step 8)
+- [ ] `package-lock.json` not regenerated locally before deploy (skill 03 references/lockfile-and-recreation.md)
+- [ ] App redeployed and in RUNNING state (skill 06 Step 9)
+- [ ] `/api/serving/invoke` returns a valid agent response
+- [ ] Multi-turn conversation works (second message includes first exchange)
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, append to `$APP_ROOT/.vibecoding-state.md`:
+- Step name (`## Wire Agent to AppKit UI (Step 17)`)
+- Serving plugin registered in `server/server.ts`
+- `DATABRICKS_SERVING_ENDPOINT_NAME` bound in `app.yaml`
+- Chat component added to UI
+- Streaming responses verified
+- Agent endpoint name (from Step 16)
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "wire_ui_agent"`, `require_prior_gate: {prompt_id: "agent_framework", gate: "Agent endpoint READY"}`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code. This is an app-track prompt, so `state_file_root` resolves to `app_root` (`<artifact_root>/<app_name>` = `$APP_ROOT`) and state is written to `$APP_ROOT/.vibecoding-state.md`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "wire_ui_agent"`, `gate: "Agent wired to UI"`, `captured: {serving_endpoint_name, app_name}`.
+
+**Gate:** `Agent wired to UI` — the app build passes, the app is RUNNING, and the serving-invoke route returns a valid agent response.',
+'You are a senior AppKit engineer wiring a Databricks Model Serving endpoint into an existing AppKit application. You use the AppKit Serving plugin — not custom API routes, not direct fetch calls, not FastAPI middleware.
+
+Key requirements:
+
+- Use the `06-appkit-serving-wiring` skill for all wiring patterns
+- Use the `04-appkit-plugin-add` skill to register the Serving plugin
+- Do NOT improvise npm lifecycle hooks, platform-detection conditionals, or workarounds that skip the platform''s build pipeline
+- Use `npm run build` as the build gate — do NOT run `npm run dev` before the first deploy with the Serving plugin (env vars won''t be set)
+- Run from the repo root; the app lives at `$APP_ROOT/` (top-level app dir)
+
+> **When in doubt, consult these authoritative sources before improvising:**
+> - Serving plugin docs: https://databricks.github.io/appkit/docs/plugins/serving
+> - AppKit deploy docs: https://databricks.github.io/appkit/docs/app-management
+> - In-terminal: `npx @databricks/appkit docs "serving"`
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Wire Agent to AppKit UI',
+'Connect the deployed Model Serving agent endpoint to the existing AppKit application using the Serving plugin with streaming chat hooks',
+17,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, replace the placeholders, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A deployed agent endpoint in **READY** state (from **Build the Agent**) — its name is in `.vibecoding-state.md`
+- ✅ A deployed AppKit app to extend
+- ✅ The app declares the `model-serving` user scope (`user_api_scopes: [model-serving]`) — without it, every chat request fails with `Invalid scope, required scopes: model-serving, model-serving-inference`
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant adds the Serving plugin and a streaming chat UI wired to the agent endpoint
+**Step 4:** Redeploy and confirm the chat streams answers from the agent
+
+---
+
+## 2️⃣ What Are We Building?
+
+A **chat interface** inside the already-deployed app, wired to the agent endpoint — users ask questions in natural language and watch the answer **stream** back token by token.
+
+```mermaid
+flowchart LR
+  ui["Chat UI"] -->|"message"| serving["Serving plugin"]
+  serving --> ep["Agent endpoint"]
+  ep -->|"streamed tokens"| ui
+```
+
+The **Serving plugin** calls the agent endpoint the same way it would call any model, so the app doesn''t need to know how the agent works internally — only its endpoint. Streaming makes long answers feel responsive.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Principle | Why it matters |
+|-----------|----------------|
+| **The Serving plugin abstracts the endpoint** | The app calls the agent like any model endpoint — swap the agent without touching the UI |
+| **Streaming UX** | Progressive token-by-token responses feel fast, even for long answers |
+| **Extend, don''t rebuild** | Adding a plugin and redeploying reuses the app you already shipped |
+| **Endpoint must be READY first** | A healthy agent endpoint is a precondition, so the chat has something live to call |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **The assistant reads the agent endpoint name** captured in the prior step.
+2. **It registers the Serving plugin** in the app.
+3. **It wires a streaming chat UI** that sends messages to the endpoint and renders the streamed reply.
+4. **It builds, redeploys, and verifies** the app, confirming the agent chat works end to end.',
+'## Expected Output
+
+**App redeployed with agent chat:**
+
+```
+$ databricks apps get $APP_NAME --output json --profile $PROFILE | jq ''{app: .app_status.state, compute: .compute_status.state}''
+{
+  "app": "RUNNING",
+  "compute": "ACTIVE"
+}
+```
+
+**Agent endpoint responds via AppKit:**
+
+```
+$ TOKEN=$(databricks auth token --profile $PROFILE | jq -r ''.access_token'')
+$ curl -s -X POST "${APP_URL}/api/serving/invoke" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $TOKEN" \
+    -d ''{"messages": [{"role": "user", "content": "What were total sales last month?"}]}'' | jq .
+```
+
+If the invoke returns `Invalid scope, required scopes: model-serving, model-serving-inference`, the app is missing the `model-serving` user scope (see the prerequisite).
+
+**Browser:** The app shows a streaming chat interface where user messages get progressive responses from the agent.',
+true, 3, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Iterate & Enhance App
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, version, is_active, inserted_at, updated_at, created_by)
@@ -20879,6 +21097,206 @@ Run via `executeCode` against warm compute. **DO NOT** rely on `databricks apps 
 **🛑 STOP — do not work around a blocked redeploy.** If the SDK SNAPSHOT redeploy or the OAuth verification fails, STOP and report the exact error and which path (CLI vs SDK) was attempted. Do NOT hand-create the app, do NOT fabricate a URL, and do NOT skip verification. Only take an alternate path if the user explicitly authorizes it.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- wire_ui_agent (genie-code fork) v2: declare the `model-serving` user scope next to the CAN_QUERY resource (else invoke fails with "Invalid scope"); verify `app_status.state` RUNNING + `compute_status.state` ACTIVE via the SDK (supersedes input_id 930); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1331, 'wire_ui_agent', 'genie-code',
+'Wire a deployed Model Serving / Agent endpoint into the existing AppKit app and redeploy. Before this step the app has no agent chat; after it, the Serving plugin is registered, the endpoint resource is bound, a streaming chat UI is authored, and the redeployed app''s chat is confirmed live.
+
+This will involve the following steps:
+
+- **Confirm context** — `APP_NAME`, `<APP_ROOT>`, and that the endpoint is READY (read-only).
+- **Load the skills** — full `skill_ref_root`-prefixed paths.
+- **Register the Serving plugin** — bind the endpoint resource and declare the `model-serving` user scope.
+- **Author the streaming chat UI** — files only, no server.
+- **Static gate and redeploy** — scan, then redeploy via the SDK SNAPSHOT path and verify the deployed chat.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook for wiring a deployed Model Serving / Agent endpoint into the existing AppKit app and redeploying it. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions. This step registers the AppKit **Serving plugin** in `server.ts`, authors a streaming chat UI, redeploys the AppKit app via the SDK SNAPSHOT call, and verifies the agent chat against the DEPLOYED URL. There is no local Node toolchain: the build runs server-side at redeploy, not via a local `npm run build`. The app is anchored to `<APP_ROOT>`; every skill is named by its full `skill_ref_root`-prefixed path.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER** run `npm run build` / `npm run dev` locally or open `http://localhost:8000` — Genie Code is serverless with **no local Node toolchain** (`genie-code-environment` "AppKit/Node reality"). The IDE''s `npm run build` gate has **no Genie equivalent**; build correctness is proven server-side by the redeploy''s SNAPSHOT build, where any error is read from `databricks apps logs <APP_NAME>` / `<app-url>/logz` (not from compute). Also do NOT run `npm run dev` — the `serving()` plugin throws `ConfigurationError` when `DATABRICKS_SERVING_ENDPOINT_NAME` is unset (the platform injects it only after deploy).
+
+🔑 **Canonical plugin import — import `serving` from `@databricks/appkit`, NOT from `@databricks/serving` or any driver package.** `import { createApp, server, serving } from "@databricks/appkit";`. The Serving plugin **auto-registers** its HTTP routes (`/api/serving/invoke` + `/api/serving/stream`) through the plugin lifecycle — so, unlike Lakebase wiring, you do **NOT** need `onPluginsReady` or `server.extend()` for the basic invoke/stream path. Use `server.extend()` only for an optional custom proxy (Step 3 fallback / post-processing).
+
+🔴 **Verify the `serving` export before importing it.** On Genie Code there is no local `node_modules`/`node -e` check — instead confirm `serving` exists in the AppKit docs (WebFetch `https://databricks.github.io/appkit/docs/plugins/serving`) and treat the server-side build logs as authoritative. If `serving` is **undefined** in the installed AppKit version, do NOT write `import { serving }` (the bundler accepts it silently and the redeploy fails) — use the custom-proxy fallback in Step 3.
+
+✅ The CLI you run here is **read-only** identity/endpoint inspection via `runDatabricksCli` (`databricks current-user me`, `databricks serving-endpoints get …`). You are pre-authenticated — do **NOT** run `databricks auth login`, and do **NOT** use `databricks auth token` + a raw `Authorization: Bearer` `curl` (the Apps OAuth gate rejects it). File writes + the SDK redeploy go through `executeCode` against warm compute.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "wire_ui_agent"` and `require_prior_gate: {prompt_id: "agent_framework", gate: "Agent endpoint READY"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `app_root` = `<artifact_root>/<app_name>` — the self-contained AppKit app project (a TOP-LEVEL sibling of any `{use_case_slug}_dab` bundle, NOT under `apps_lakebase/`). Referred to below as `<APP_ROOT>`; `<APP_ROOT>/.vibecoding-state.md`, `app.yaml`, `databricks.yml`, `server/`, and `client/` all live here.
+- `app_deploy.verb` = `apps deploy` — the gated deploy verb; on Genie Code it resolves to the SDK SNAPSHOT call (CLI deploy is the IDE path).
+
+**First:** read `<APP_ROOT>/.vibecoding-state.md` (full `<artifact_root>`-anchored path — NOT a bare `@…` mention) for `APP_NAME` and the prior app state. The agent serving endpoint name comes from the `agent_framework` step''s `exit` capture (`agent_serving_endpoint`) — read it from state, do **NOT** re-derive it.
+
+**Precondition (from `agent_framework`, gate `Agent endpoint READY`):** the agent is deployed on Databricks Model Serving and READY, and the AppKit app from earlier chapters is already scaffolded/deployed under `<APP_ROOT>`. If `enter` reports the prior gate is unmet, STOP — finish the **Build & Deploy Agent** step first.
+
+### Step 1 — Confirm `APP_NAME`, `<APP_ROOT>`, and the endpoint is READY (read-only)
+
+You are pre-authenticated — do **NOT** run `databricks auth login`:
+
+```bash
+databricks current-user me --output json
+```
+
+- `APP_NAME` = `<FIRSTNAME>-<LASTINITIAL>-{use_case_slug}` (must match earlier steps); `<APP_ROOT>` = `<artifact_root>/<APP_NAME>`.
+- `ENDPOINT_NAME` = `agent_serving_endpoint` from `<APP_ROOT>/.vibecoding-state.md`.
+
+Confirm the endpoint is reachable and READY via `runDatabricksCli` (read-tier, omit `--profile`):
+
+```bash
+databricks serving-endpoints get <ENDPOINT_NAME> --output json
+```
+
+Expect `.state.ready == "READY"`. Optionally run a domain-specific smoke test through the pre-authenticated SDK via `executeCode` — `w.serving_endpoints.query(name="<ENDPOINT_NAME>", inputs={"input":[{"role":"user","content":"<domain-specific data question>"}]})` (the same OBO probe the agent step used). Do NOT use `databricks auth token` + `curl`.
+
+> Workspace target: `{workspace_url}`. The session profile placeholder `{databricks_cli_profile}` is **inert on Genie Code** — runDatabricksCli/SDK are pre-authenticated, so omit `--profile`. **Host of record is the runtime, not the template** — derive it from `w.config.host`; if `databricks.yml`''s `host:` disagrees with `{workspace_url}`, trust the runtime host.
+
+### Step 2 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` — NEVER a bare `@…` mention, NEVER a repo-relative path. **The root-level `skills/` come FIRST as the highest-priority guardrails.** Read them in ONE batched `readSkillFile` turn:
+
+1. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/04-appkit-plugin-add/SKILL.md")` + `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/04-appkit-plugin-add/references/plugin-serving.md")` — plugin registration, the `app.yaml` env mapping, and the `databricks.yml` serving-endpoint resource (with the `name` vs `endpoint_name` trap).
+2. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06-appkit-serving-wiring/SKILL.md")` — Step 4 streaming chat, conversation state, and the dual-format chunk parser; plus `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06-appkit-serving-wiring/references/chat-ui-patterns.md")` and `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06-appkit-serving-wiring/references/sse-format-patterns.md")`.
+
+When either skill names further mandatory references, load EACH the same way (repo-relative path prefixed with `skill_ref_root`). The skills'' `npm run build` gates and `databricks apps validate` are the IDE path; on Genie Code substitute the deploy-time server-side build in Step 6.
+
+**🔴 Preflight acknowledgement (hard gate).** Echo a one-line acknowledgement of the dual-format SSE rule (Responses API vs OpenAI chunk shapes) before authoring the chat UI. If you cannot state it, you have not read `sse-format-patterns.md` — read it first.
+
+### Step 3 — Register the Serving plugin + bind the endpoint resource
+
+Edit `<APP_ROOT>/server/server.ts` to add the plugin to the `plugins` array (no `onPluginsReady`, no `server.extend()` for the happy path — the plugin owns the routes):
+
+```typescript
+import { createApp, server, serving } from "@databricks/appkit";
+
+await createApp({
+  plugins: [server(), serving()],
+});
+```
+
+With no config the plugin reads `DATABRICKS_SERVING_ENDPOINT_NAME` and registers the `default` alias at `/api/serving/invoke` + `/api/serving/stream`.
+
+Bind the endpoint so the app''s service principal can query it:
+
+- `<APP_ROOT>/app.yaml` — add the env var the plugin reads, mapped from the resource:
+
+```yaml
+env:
+  - name: DATABRICKS_SERVING_ENDPOINT_NAME
+    valueFrom: serving-endpoint
+```
+
+  🔴 **Env-var name trap:** the platform injects `SERVING_ENDPOINT=<name>` via the resource binding, but the plugin reads `DATABRICKS_SERVING_ENDPOINT_NAME`. You MUST declare the longer name explicitly with `valueFrom: serving-endpoint`.
+
+- `<APP_ROOT>/databricks.yml` — declare the serving-endpoint resource with `CAN_QUERY`. 🔴 **The field is `name`, NOT `endpoint_name`** (using `endpoint_name` fails validation):
+
+```yaml
+resources:
+  apps:
+    <APP_NAME>:
+      resources:
+        - name: serving-endpoint
+          serving_endpoint:
+            name: <ENDPOINT_NAME>
+            permission: CAN_QUERY
+      user_api_scopes:
+        - model-serving
+```
+
+  🔴 **OAuth scope trap:** the serving routes run on behalf of the signed-in user, so the app MUST declare the `model-serving` user scope (`user_api_scopes: [model-serving]`) in addition to the `CAN_QUERY` resource. Without it, every invoke fails with `Invalid scope, required scopes: model-serving, model-serving-inference` even though the endpoint is READY. Keep any scopes the app already declares (for example `sql`, `genie`) in the same list (serving-wiring skill Step 2c).
+
+**Custom-proxy fallback (ONLY if `serving` is undefined in the installed AppKit version).** Replace the plugin with a `server.extend()` proxy (per `06`''s `references/custom-proxy-fallback.md`) that mirrors the plugin''s route surface so the Step 4 hooks work unchanged. The three pieces agents most commonly get wrong:
+
+- **Auth:** use `await config.authenticate(headers)` from `getExecutionContext().client.config` — NOT `config.getToken()` (does not exist), and NOT `process.env.DATABRICKS_HOST` (may lack `https://`; use `config.host`).
+- **Payload:** transform `{ messages }` → `{ input }` before forwarding — Agent endpoints expect `input` at top level (sending `messages` yields `400: Model is missing inputs [''input'']`).
+- **Routes:** expose `/api/serving/invoke` + `/api/serving/stream` (SSE passthrough), and use `server({ autoStart: false })` + `AppKit.server.start()` after `extend()`.
+
+### Step 4 — Author the streaming chat UI (files only — no server)
+
+Author the chat under `<APP_ROOT>/client/` using `useServingStream` (recommended for agents). It is **stateless** — manage conversation history in `useState<Message[]>`, pass the FULL history on every call, append the assistant turn **in `onComplete`**, then `reset()`:
+
+```tsx
+import { useServingStream } from "@databricks/appkit-ui/react";
+// messages: useState<{ role: string; content: string }[]>
+// onComplete(finalChunks): join extractDelta(c) -> append {user},{assistant} -> reset()
+```
+
+🔴 **Dual-format SSE parser (must-keep correctness rule).** Databricks emits chunks in two shapes depending on how the endpoint was deployed; a parser that reads only `choices[0].delta.content` produces silent empty output against a Responses-API endpoint:
+
+```typescript
+function extractDelta(chunk: any): string {
+  if (chunk.type === "response.output_text.delta") return chunk.delta ?? "";
+  return chunk.choices?.[0]?.delta?.content ?? "";
+}
+```
+
+Write files via `executeCode` `open(path,"w").write(...)` against warm compute (warm up once with a trivial `print("ready")` to absorb the serverless cold start; keep `timeoutMinutes` generous). 🔴 **Write literal characters — do not over-escape**; prefer Python triple-quoted raw strings (`r"""…"""`) and write the real `''`/`"`, never `\uXXXX`. 🔴 **Preserve the scaffold''s import specifiers verbatim** (`@databricks/appkit-ui/react`, `@import "@databricks/appkit-ui/styles.css";`) — edit `App.tsx`/`index.css` incrementally, never regenerate them from memory, and keep the scaffold''s `client/src/ErrorBoundary.tsx`.
+
+### Step 5 — Static gate (the only local check) + deploy-time build
+
+There is **no local `tsc`/`npm`** on Genie Code, so the build is validated server-side by the redeploy''s SNAPSHOT build; surface any error via `databricks apps logs <APP_NAME>` / `<app-url>/logz`. Before redeploying, run the serving-specific static scan with `executeCode` (read the file in Python + regex — do NOT depend on the IDE''s shell `grep`):
+
+```python
+import re, pathlib
+srv = pathlib.Path("<APP_ROOT>/server/server.ts").read_text()
+bad = []
+# wrong plugin import: the serving PLUGIN comes from @databricks/appkit, not a driver pkg
+if re.search(r''import\s*\{[^}]*\bserving\b[^}]*\}\s*from\s*["\''](?!@databricks/appkit["\''])'', srv):
+    bad.append("serving plugin not imported from ''@databricks/appkit'' -> fix the import specifier")
+# app.yaml env mapping the plugin actually reads
+appyaml = pathlib.Path("<APP_ROOT>/app.yaml")
+ay = appyaml.read_text() if appyaml.exists() else ""
+if "DATABRICKS_SERVING_ENDPOINT_NAME" not in ay or "valueFrom: serving-endpoint" not in ay:
+    bad.append("app.yaml missing DATABRICKS_SERVING_ENDPOINT_NAME with valueFrom: serving-endpoint")
+# client-side build/runtime killers (over-escape + escaped attribute quote)
+for f in pathlib.Path("<APP_ROOT>/client/src").rglob("*"):
+    if f.suffix in {".ts", ".tsx", ".css"}:
+        t = f.read_text()
+        if re.search(r''\\u00[0-9a-fA-F]{2}'', t):
+            bad.append(f"{f}: literal \\uXXXX escape -> write the real character")
+        if re.search(r"=\s*''[^'']*\\''", t):
+            bad.append(f"{f}: escaped single-quote in attribute -> use double quotes or {{\"...\"}}")
+        if re.search(r''from\s+["\'']@databricks/appkit-ui["\'']'', t):
+            bad.append(f"{f}: bare ''@databricks/appkit-ui'' -> use ''/react''")
+print("BLOCKING:\n" + ("\n".join(bad) or "OK"))
+```
+
+Fix every **BLOCKING** hit before redeploying. `BLOCKING: OK` clears you to Step 6.
+
+### Step 6 — Redeploy via the SDK SNAPSHOT path, then verify the DEPLOYED chat
+
+Run via `executeCode` against warm compute. **DO NOT** rely on `databricks apps deploy` via `runDatabricksCli` — it is page-dependent (hard-blocked on dashboard/file-editor pages) and CWD-defeated. *blocked ≠ impossible — fall through to the SDK path.* 🛑 **NEVER delete or regenerate `<APP_ROOT>/package-lock.json`** — a missing lockfile hard-fails the source-export phase in ~10s.
+
+1. Ensure the app exists — `w.apps.get(APP_NAME)`; confirm the `serving-endpoint` resource is bound (Step 3) so the redeployed app boots straight to `RUNNING`, and that `w.apps.get(APP_NAME).user_api_scopes` includes `model-serving`.
+2. Redeploy source directly (the Node/Vite build runs server-side): `w.apps.deploy(APP_NAME, AppDeployment(source_code_path="<APP_ROOT>", mode=AppDeploymentMode.SNAPSHOT))`.
+3. Poll the returned deployment until `SUCCEEDED`; then confirm the app is running — `w.apps.get(APP_NAME).app_status.state` is `RUNNING` and `.compute_status.state` is `ACTIVE`. A `SUCCEEDED` deployment alone does not mean the app is running.
+
+**On `FAILED` → `/logz`-human escalation (build logs are NOT readable from compute).** `databricks apps logs <APP_NAME>` returns an OAuth-token error and raw `/logz` hits PKCE/401; the only place the exact error appears is `<app-url>/logz` in a browser. Print `f"{w.apps.get(APP_NAME).url}/logz"`, have the operator paste the failing `file(line,col): error TS####` line, fix it, and redeploy. No-browser fallback: the 2–3-file batch ladder (revert to last `SUCCEEDED`, re-apply 2–3 files at a time, redeploy ~50s each, bisect the batch that flips green→`FAILED`).
+
+**Verify the DEPLOYED app (not localhost).** A deployed App sits behind the Apps OAuth gate — a raw Bearer token is rejected (`/api/health` → 401). Verify one of two ways (`genie-code-environment` §7):
+
+- **Browser (required for the render check)** — print `w.apps.get(APP_NAME).url`, have the operator open it (OAuth establishes the session) and confirm the chat UI renders, streams progressively, and — critically — **a domain-specific data question returns real data, not just a greeting** (a greeting can pass while the tool-calling path is broken). For deeper errors open `<app-url>/logz` in the same browser.
+- **Programmatic** — replay the **3-hop Apps OAuth handshake in one `requests.Session()`** (CSRF cookie persists through the PKCE callback), then POST to `/api/serving/invoke`. Reusable snippet: `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/references/app-verification.md")`.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "wire_ui_agent"`, `gate: "Agent wired to UI"`, `captured: {serving_endpoint_name, app_name}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Agent wired to UI` — `<APP_ROOT>/server/server.ts` registers `serving()` from `@databricks/appkit`, `app.yaml` carries `DATABRICKS_SERVING_ENDPOINT_NAME` (`valueFrom: serving-endpoint`) with the endpoint bound `CAN_QUERY`, `user_api_scopes` includes `model-serving`, the static scan prints `BLOCKING: OK`, `w.apps.get(APP_NAME)` reports `app_status.state: "RUNNING"` and `compute_status.state: "ACTIVE"` with the latest deployment `SUCCEEDED`, and the deployed `/api/serving/invoke` (or the chat UI) returned a valid agent response — a domain-data answer, not just a greeting — reached through the OAuth session. Verification used the DEPLOYED URL — NO `http://localhost:8000` check and NO hand-created UI assets as a workaround.
+
+**🛑 STOP — do not work around a blocked redeploy.** If the SDK SNAPSHOT redeploy or the OAuth verification fails, STOP and report the exact error and which path (CLI vs SDK) was attempted. Do NOT hand-create the app, do NOT fabricate a URL, and do NOT skip verification. Only take an alternate path if the user explicitly authorizes it.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 56 / order 56: Phase 4 / Operate in Production - Monitoring + Agent-as-Judge Debugging
 -- Split from live DDL row 149 (Skill 07 Production Monitoring + Track A
