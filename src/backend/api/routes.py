@@ -4552,7 +4552,7 @@ async def get_workshop_parameters(response: Response) -> List[WorkshopParameter]
                 param_key="lakebase_mode",
                 param_label="Lakebase Mode",
                 param_value=os.getenv('LAKEBASE_MODE', 'autoscaling'),
-                param_description="The Lakebase operating mode: autoscaling (default) or provisioned.",
+                param_description="The Lakebase operating mode: autoscaling (Provisioned Lakebase is retired).",
                 param_type="text",
                 display_order=12,
                 is_required=True,
