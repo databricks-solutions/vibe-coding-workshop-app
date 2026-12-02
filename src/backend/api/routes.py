@@ -5720,6 +5720,12 @@ class UpdateStepPromptRequest(BaseModel):
     step_number: int = Field(..., ge=1, le=30, description="Step number (1-30)")
     prompt_text: str = Field(..., description="Generated prompt text")
     workshop_level: Optional[str] = Field(None, description="Workshop level to save with this update")
+    truncated: Optional[bool] = Field(None, description="Whether this output was cut off at the token limit (recorded for the steps in TRUNCATION_FLAG_STEPS; absent leaves the stored flag untouched)")
+
+
+# Steps whose "output was cut off at the token limit" flag is persisted with the
+# prompt, as session_parameters[<key>]. Step 20 (Iterate & Enhance) feeds step 21.
+TRUNCATION_FLAG_STEPS: Dict[int, str] = {20: "truncated_step_20"}
 
 
 class SessionListItem(BaseModel):
@@ -6261,6 +6267,20 @@ async def update_step_prompt_endpoint(request_body: UpdateStepPromptRequest) -> 
             workshop_level=request_body.workshop_level,
         )
         
+        flag_key = TRUNCATION_FLAG_STEPS.get(request_body.step_number)
+        # An emptied prompt (e.g. cleared by an idea update) is no longer truncated.
+        truncated = False if not request_body.prompt_text else request_body.truncated
+        if success and flag_key and truncated is not None:
+            if not execute_insert(
+                _session_param_update_sql(get_schema(), False),
+                (json.dumps({flag_key: truncated}), request_body.session_id),
+            ):
+                logger.warning(
+                    f"[Session API] Saved step {request_body.step_number} for session {request_body.session_id} "
+                    f"but not its truncation flag"
+                )
+                return {"success": False, "message": f"Step {request_body.step_number} prompt saved, but its truncation flag could not be saved"}
+
         if success:
             logger.info(f"[Session API] Updated step {request_body.step_number} for session {request_body.session_id}")
             return {"success": True, "message": f"Step {request_body.step_number} prompt saved"}
