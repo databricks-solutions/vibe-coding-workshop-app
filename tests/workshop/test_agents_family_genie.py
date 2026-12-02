@@ -72,7 +72,8 @@ FORK_ID = {
     "knowledge_assistant_create": 913,
     "track_a_agent_app_clone_framework": 914,
     "track_a_agent_ka_genie_tools": 915,
-    "track_a_agent_auth_memory": 916,
+    # Task 22: the v2 fork 1334 (`lakebase_project`, the template state key) supersedes 916.
+    "track_a_agent_auth_memory": 1334,
     "track_a_agent_eval_deploy": 917,
     "appkit_agent_app_proxy_chat": 918,
     "appkit_chat_feedback_mlflow": 919,

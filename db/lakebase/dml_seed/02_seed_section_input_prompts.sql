@@ -16637,6 +16637,181 @@ Model route (always applicable):
 - [ ] The selected model endpoint is exposed to the Agent App as the `llm_endpoint` key in `config.yml` / `ModelConfig`, again populated from the scalar value (not the YAML path).',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- track_a_agent_ka_genie_tools v2: the Lakebase Memory row of the how_to_apply table names the agent-filled `{lakebase_project}` (was `{lakebase_instance}`), matching the template state schema's `lakebase_project` key; Lakebase is Autoscaling-only (supersedes input_id 204) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1332, 'track_a_agent_ka_genie_tools',
+'Wire the **selected** tools and MCP servers from `docs/agent_tool_plan.yaml` into the cloned **{use_case_slug}** agent app as `@function_tool` definitions, and emit the matching `databricks.yml` + `app.yaml` resource grants. Selected families may include any combination of Knowledge Assistant (only if KA was created in step 42), Genie (bring your own `genie_space_id`), SQL MCP (bring your own catalog/schema/warehouse/allowed tables), Vector Search (bring your own endpoint/index), UC Functions (bring your own fully qualified function names), and external MCP servers (bring your own UC connection or registry-backed candidate). Today the cloned `{agent_app_name}` agent has zero tool surface; after this prompt runs, every entry in `docs/agent_tool_plan.yaml.selected_tools[]` is materialized as a `@function_tool`, families absent from the plan are skipped (not failed), the bundle declares the right `CAN_QUERY` / `CAN_RUN` / `CAN_USE` grants, and MLflow shows TOOL spans for each tool the agent calls.
+
+This will involve the following steps:
+
+- **Wire each managed tool** — generate one `@function_tool` per entry in `selected_tools[]` (KA, Genie, SQL MCP against `{default_warehouse}`, UC Functions, Vector Search) using the IDs captured by upstream prompts
+- **Declare resource grants in `databricks.yml`** — declare serving endpoints, Genie space, SQL warehouse, UC functions, and UC connections with the correct permissions so DAB applies them once
+- **Wire `app.yaml` `valueFrom` refs** — point `app.yaml` resources at the bundle entries and add the OAuth scopes the SDK requires at runtime
+- **Pin the SQL read-only guardrails** — every SQL tool enforces `SELECT/DESCRIBE/EXPLAIN` only and requires fully-qualified `catalog.schema.table` names from `selected_tools[].guardrails`
+- **Skip cleanly when a family is not selected** — KA, Genie, or external MCPs absent from `selected_tools[]` are recorded as skipped (not failed) so the gate stays clean
+- **Smoke-test every tool** — exercise each tool in the local dev server and verify TOOL spans appear in MLflow before producing the gate
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "track_a_agent_ka_genie_tools"`, `require_prior_gate: {prompt_id: "track_a_agent_app_clone_framework", gate: "Agent framework live"}`.
+2. @genai-agents/tracks/A-custom-agent-apps/03-tools-and-mcp/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `agent_spec_ref: "docs/agent_spec.yaml"`
+   - `agent_tool_plan_ref: "docs/agent_tool_plan.yaml"`
+   - `selected_tools: "docs/agent_tool_plan.yaml.selected_tools"`
+   - `selected_mcp_servers: "docs/agent_tool_plan.yaml.selected_mcp_servers"`
+   - `resource_grants: "docs/agent_tool_plan.yaml.resource_grants"`
+   - `runtime_model_ref: "docs/agent_tool_plan.yaml.runtime_config.llm"`
+   - `model_grant_policy: "Read the SCALAR value at docs/agent_tool_plan.yaml.runtime_config.llm.endpoint (e.g. ''databricks-claude-sonnet-4-6'') and grant CAN_QUERY on THAT endpoint name when runtime_config.llm.provider == ''databricks''. NEVER grant on the literal YAML path string ''docs/agent_tool_plan.yaml.runtime_config.llm.endpoint'' or ''docs/agent_spec.yaml.agent.model'' — those are paths, not endpoint names. If the resolved value is empty or still wrapped in {...}, STOP and re-run prompt 39 (agent_tool_selection). Skip Gateway provisioning when provider == ''ai_gateway''."`
+   - `ka_endpoint_name`: read from state captured by `knowledge_assistant_create` (input_id 202) when `docs/agent_tool_plan.yaml.knowledge_assistant.selected == true`; otherwise `"n/a"`. KA is the only tool family whose ID flows through workshop state — every other family below is bring-your-own from the Tool Plan.
+   - `genie_space_id`: read from `docs/agent_tool_plan.yaml.selected_tools[? type == "genie"].meta.genie_space_id` when Genie was selected; otherwise `"n/a"`. Do NOT consume `{genie_space_id}` from a rendered global — Genie is bring-your-own at this point and no upstream Agents Accelerator step provisions it.
+   - Vector Search: read endpoint + index from `docs/agent_tool_plan.yaml.selected_tools[? type == "vector_search"].meta` (`endpoint`, `index`) when selected; otherwise skip the Vector Search tool family.
+   - UC Functions: read fully qualified function names from `docs/agent_tool_plan.yaml.selected_tools[? type == "uc_function"].target` when selected; otherwise skip.
+   - External MCP: read UC connection name and registry-backed candidate from `docs/agent_tool_plan.yaml.selected_mcp_servers[? type == "external"]` when selected; otherwise skip.
+   - If a required BYO field for a selected family is blank, missing, or still wrapped in `{...}`, STOP and ask the user — do not proceed with placeholder literals.
+   - `warehouse_id: "{default_warehouse}"`
+   - SQL MCP wiring uses `selected_mcp_servers[].meta.warehouse_id` and the read-only guardrails from `selected_tools[].guardrails`. Default policy: `readonly: true`; allowed statements `SELECT, DESCRIBE, EXPLAIN`; require fully qualified `catalog.schema.table` names; `CAN_USE` on the warehouse plus `USE_CATALOG`, `USE_SCHEMA`, and `SELECT` on each table in `selected_mcp_servers[].scope.allowed_tables`. Tool families not present in `selected_tools[]` (e.g. KA when `knowledge_assistant.selected: false`, Genie when not selected) are skipped, not failed.
+   - The configured model route is also a runtime resource. Include the entries from `docs/agent_tool_plan.yaml.resource_grants.databricks_yml.serving_endpoints[]` verbatim — those entries already carry the scalar endpoint name (e.g. `name: "databricks-claude-sonnet-4-6"`, `permission: "CAN_QUERY"`). Do NOT substitute the YAML-path string `docs/agent_spec.yaml.agent.model` or `docs/agent_tool_plan.yaml.runtime_config.llm.endpoint` for the endpoint name; those are file paths, not Databricks serving-endpoint names. The model route must be exposed to the app runtime through `config.yml` / `ModelConfig` keys (`llm_endpoint`, `llm_api_base_url`, `llm_api_mode`), again populated from the SCALAR `runtime_config.llm.endpoint` value, not by hardcoding the endpoint or base URL in Python.
+3. `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_ka_genie_tools"`, `gate: "Tools wired"`.
+
+**Gate:** `Tools wired` - MLflow traces show TOOL spans for every selected tool in `docs/agent_tool_plan.yaml.selected_tools[]`; skipped tool families are marked skipped, not failed; SQL MCP smoke tests use read-only queries with fully qualified table names.
+
+If a PRD exists at @docs/design_prd.md, reference it for business requirements, user personas, and workflows.',
+'',
+'Phase 2 / Agent Build - Wire Selected Tools and MCP',
+'Wire the tools selected in docs/agent_tool_plan.yaml, including optional KA, Genie, Vector Search, SQL MCP, UC Functions, and external MCPs',
+45,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. The AI invokes `03-tools-and-mcp` which reads `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, and `$APP_ROOT/.vibecoding-state.md` (AppKit + Lakebase context from steps 04-07) to materialize every tool declared in the Tool Plan. `state://DataSpec` is optional — only consulted when the Lakehouse track has produced one and is not a prerequisite for this prompt.
+
+### Selected Backend Sources
+
+This row is the **integration handshake**. Each tool family is wired only when the user explicitly selected it in `docs/agent_tool_plan.yaml.selected_tools[]`. Tool families that are absent are recorded as skipped, not failed. The agent never assumes a fixed KA + Genie path — every backend below is conditional and bring-your-own where applicable.
+
+| Tool Family | Source / Provisioning | State Keys Consumed | Grant |
+|---|---|---|---|
+| Knowledge Assistant | `knowledge_assistant_create` (input_id 202) — runs only when `docs/agent_tool_plan.yaml.knowledge_assistant.selected == true` | `{ka_endpoint_name}`, `{knowledge_assistant_id}`, `{doc_qa_backend} = "knowledge_assistant"` | `CAN_QUERY` on the KA serving endpoint |
+| Genie | Bring your own `genie_space_id` declared in `docs/agent_tool_plan.yaml.selected_tools[]`; if absent, the Genie tool is skipped (no Bronze/Genie pipeline is required) | `{genie_space_id}` from the Tool Plan | `CAN_RUN` on the Genie Space |
+| SQL MCP | Bring your own catalog, schema, warehouse, and table allowlist declared in `docs/agent_tool_plan.yaml.selected_mcp_servers[]` (read-only guardrails: `SELECT, DESCRIBE, EXPLAIN`; fully qualified `catalog.schema.table` names) | `{agent_sql_catalog}`, `{agent_sql_schema}`, `{warehouse_id}`, allowed tables | `CAN_USE` on the warehouse + `USE_CATALOG`, `USE_SCHEMA`, `SELECT` on each allowed table |
+| Vector Search | Bring your own endpoint + index name declared in `docs/agent_tool_plan.yaml.selected_tools[]`; if absent, skipped | `{vs_endpoint}`, `{vs_index}` | `CAN_USE` on the Vector Search endpoint |
+| UC Functions | Bring your own fully qualified function names declared in `docs/agent_tool_plan.yaml.selected_tools[]` (the agent schema grant from `uc_resources_foundation` covers `EXECUTE`) | `selected_tools[? type == "uc_function"].target` paths | `EXECUTE` on each UC function |
+| External MCP | Bring your own UC connection or registry-backed candidate declared in `docs/agent_tool_plan.yaml.selected_mcp_servers[]`; if absent, skipped | UC connection name + scopes | `CAN_USE` on the UC connection |
+| Lakebase Memory | Earlier Lakebase prompts (steps 06-07) | `{lakebase_host}`, `{lakebase_project}`, `{lakebase_database}` | `CAN_USE` on the SQL warehouse for tool queries |
+| SQL Warehouse | `workspace_setup_deploy` (input_id 4) | `{default_warehouse}` | `CAN_USE` (declared in `databricks.yml`) |
+
+Bronze tables, Bronze metadata, and Data Intelligence outputs are **not** required by this prompt. They can appear only as optional bring-your-own backends in the Tool Plan.
+
+### Prerequisite
+- `Agent framework live` gate captured in state
+- `docs/agent_tool_plan.yaml` exists with `selected_tools[]` populated. Entries that need BYO IDs — Genie (`meta.genie_space_id`), Vector Search (`meta.endpoint`, `meta.index`), SQL MCP (`scope.catalog`, `scope.schema`, `meta.warehouse_id`, `scope.allowed_tables`), UC Functions (`target`), External MCP (`selected_mcp_servers[].uc_connection`) — must carry those IDs inside the Tool Plan itself. Entries the user omitted are skipped, not failed.
+- `ka_endpoint_name` is captured in state ONLY when `knowledge_assistant_create` (input_id 202) ran (i.e. KA was selected); otherwise the KA tool family is skipped.
+- `warehouse_id` and `lakebase_host` captured in state from earlier prompts (`workspace_setup_deploy` and the Lakebase steps).
+- `docs/agent_spec.yaml` exists with `tool_recommendations` populated (loose recommendations from step 38; not a binding selection). Final binding selections live in `docs/agent_tool_plan.yaml.selected_tools[]` — that is the canonical source consumed by this prompt. `agent.tools[]` is NOT a required field of the Agent Spec; it is a state-projection field populated by `vibecoding-state.hydrate_from_files` from `tool_recommendations` overlaid by `selected_tools` (see `skills/vibecoding-state/SKILL.md` § *Operation: hydrate_from_files*).
+- BYO tool IDs (`genie_space_id`, Vector Search endpoint/index, UC Function names, external MCP UC connection) come from `docs/agent_tool_plan.yaml`, NOT from rendered globals like `{genie_space_id}`.
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI generates `tools/ka.py`, `tools/genie.py`, plus one file per UC-function tool, registers each as `@function_tool` on the canonical `Agent(...)`.
+3. AI patches `databricks.yml` and `app.yaml` with the three resource grants (KA `CAN_QUERY`, Genie `CAN_RUN`, warehouse `CAN_USE`).
+4. AI runs a smoke test against every tool declared in `docs/agent_tool_plan.yaml.selected_tools[]` (the canonical, binding tool list — `agent.tools[]` is a state-projection field, not the source of truth) in the local dev server and confirms TOOL spans show up in MLflow.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are wiring the agent''s **5 tool families** as `@function_tool`-decorated Python functions, each backed by a Databricks-managed resource. The grant chain (`databricks.yml` + `app.yaml`) is declared once and the App inherits it via `valueFrom`.
+
+```
+                        Agent (OpenAI Agents SDK)
+                                  │
+        ┌──────────┬──────────────┼──────────────┬──────────────┐
+        ▼          ▼              ▼              ▼              ▼
+   @function     @function    @function      @function      @function
+     _tool         _tool        _tool          _tool          _tool
+        │          │              │              │              │
+        ▼          ▼              ▼              ▼              ▼
+   KA endpoint  Genie Space  UC Function   SQL MCP       External MCP
+   (CAN_QUERY)  (CAN_RUN)   (EXECUTE)      (CAN_USE      (UC connection)
+                                            warehouse)
+        │          │              │              │              │
+        └──────────┴──────────────┼──────────────┴──────────────┘
+                                  ▼
+                    databricks.yml: serving_endpoints, genie_space,
+                    sql_warehouse, uc_functions, uc_connections
+                    app.yaml: valueFrom: <resource_name>
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **`@function_tool`** | OpenAI Agents SDK decorator that registers a Python function as a callable tool the agent can choose | One decorator per declared tool; the SDK handles JSON schema and dispatch |
+| **Resource grants in `databricks.yml`** | Bundle resources (`serving_endpoints`, `genie_space`, `sql_warehouse`, `uc_functions`, `uc_connections`) declared with permission (`CAN_QUERY`, `CAN_RUN`, `EXECUTE`, `CAN_USE`) | DAB applies the grants once; the App picks them up via `valueFrom` |
+| **`app.yaml` `valueFrom`** | Resource references in `app.yaml` that resolve at deploy time to the bundled grant | The agent code never embeds endpoint names or credentials — the platform injects them |
+| **SQL MCP read-only guardrails** | Each SQL MCP tool enforces `SELECT/DESCRIBE/EXPLAIN` only and requires fully-qualified `catalog.schema.table` references | An agent prompt cannot exfil-write or wander into the wrong namespace |
+| **Skipped vs. failed** | Tool families absent from `selected_tools[]` (e.g. KA when not selected) are explicitly marked skipped; the agent code conditionally registers tools | `Skipped — KA not selected` is a clean state the gate accepts |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **One `@function_tool` per declared tool** | Every entry in `docs/agent_tool_plan.yaml.selected_tools[]` (the canonical, binding tool list) materializes as a Python decorator the SDK can call. The 1:1 mapping makes it trivial to verify nothing is missing — count entries in `selected_tools[]`, count `@function_tool` definitions, count TOOL spans in the smoke run. `agent.tools[]` is a state-projection field populated by `vibecoding-state.hydrate_from_files`; do NOT count or smoke-test against it. |
+| **Resource grants live in `databricks.yml`** | Never inline-create resources from Python. The bundle declares `CAN_QUERY` / `CAN_RUN` / `CAN_USE` once and the app inherits via `valueFrom`. Permissions become part of the deploy contract, not a runtime side-effect. |
+| **Read-only SQL guardrails** | Every SQL MCP tool enforces `SELECT/DESCRIBE/EXPLAIN` only and requires fully-qualified `catalog.schema.table` references. Guardrails are pinned in `selected_tools[].guardrails`, so the wire-tools skill cannot accidentally relax them. |
+| **Skipped ≠ failed** | Tool families absent from `selected_tools[]` (e.g. KA when not selected) are explicitly marked skipped; the agent code conditionally registers tools so a missing KA never breaks startup. |
+| **Verify by trace** | TOOL spans for every wired tool must appear in MLflow before exiting the gate. The verification is end-to-end: if the trace is missing, the wiring failed even when no Python error was raised. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+The skill (`03-tools-and-mcp`) walks 6 ordered phases against `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, and the AppKit + Lakebase state from steps 04-07. `state://DataSpec` is optional — only consulted when the Lakehouse track has produced one:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | `vibecoding-state` op `enter` confirms `Agent framework live` | Build context |
+| **Phase 1** | Read `docs/agent_tool_plan.yaml` `selected_tools[]`, `selected_mcp_servers[]`, `resource_grants` | Tool list |
+| **Phase 2** | Generate `tools/{ka,genie,sql,uc_functions,external_mcp}.py` — one `@function_tool` per declared tool; conditional skip for unselected families | Tool modules |
+| **Phase 3** | Patch `databricks.yml`: declare `serving_endpoints` (KA + model `CAN_QUERY`), `genie_space` (`CAN_RUN`), `sql_warehouse` (`CAN_USE`), `uc_functions` (`EXECUTE`), `uc_connections` (external MCP) | Bundle resources |
+| **Phase 4** | Patch `app.yaml`: `valueFrom` references to each declared resource; OAuth scopes from `resource_grants.app_yaml_oauth_scopes` | App resource refs |
+| **Phase 5** | Smoke each tool in the local dev server (read-only SQL, KA query, Genie ask, UC function call) | Smoke pass |
+| **Phase 6** | Verify MLflow trace shows TOOL spans for every wired tool; skipped families recorded as skipped, not failed | TOOL spans visible |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Agent framework live` (from `track_a_agent_app_clone_framework`) | `Tools wired` (consumed by 45) | (no new state captured beyond the wired tool inventory in MLflow) |',
+'### Resources Created
+
+The bullets below are conditional — each one applies **only** when the matching family is present in `docs/agent_tool_plan.yaml`. Families that are absent (or whose `selected: false`) are recorded as skipped, not failed. The model-route bullets are unconditional because every agent has a model route.
+
+Always-applicable:
+- [ ] One `@function_tool` per entry in `docs/agent_tool_plan.yaml.selected_tools[]`; one tool module file per family that has at least one selected entry (e.g. `tools/genie.py` only when Genie was selected). Skipped families are recorded as skipped, not failed (no empty-stub modules).
+- [ ] `databricks.yml` carries the union of `docs/agent_tool_plan.yaml.resource_grants.databricks_yml.*` entries verbatim — no extra grants, no missing grants.
+- [ ] `app.yaml` references each declared bundle resource via `valueFrom` and includes the OAuth scopes from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes`.
+- [ ] MLflow traces show one TOOL span per wired tool family. The skipped-vs-failed distinction is observable: skipped families produce zero TOOL spans and are absent from the trace; failed families produce error spans.
+
+Conditional on Tool Plan selection:
+- [ ] **If `docs/agent_tool_plan.yaml.knowledge_assistant.selected == true`**: KA tool wired against the `ka_endpoint_name` captured by step 42; `databricks.yml` grants `CAN_QUERY` on that endpoint; KA TOOL span visible in the smoke trace.
+- [ ] **If any `selected_tools[].type == "genie"`**: Genie tool wired against the `meta.genie_space_id` declared in that entry; `databricks.yml` grants `CAN_RUN` on the Genie Space; Genie TOOL span visible.
+- [ ] **If any `selected_mcp_servers[].type == "sql"` or any `selected_tools[].type == "sql_mcp"`**: SQL MCP tool wired with read-only guardrails (`SELECT, DESCRIBE, EXPLAIN` only; fully qualified `catalog.schema.table` references); `databricks.yml` grants `CAN_USE` on the warehouse and `USE_CATALOG` / `USE_SCHEMA` / `SELECT` on each table in `selected_mcp_servers[].scope.allowed_tables`; SQL TOOL span visible.
+- [ ] **If any `selected_tools[].type == "vector_search"`**: Vector Search tool wired against `meta.endpoint` + `meta.index`; `databricks.yml` grants `CAN_USE` on the Vector Search endpoint; Vector Search TOOL span visible.
+- [ ] **If any `selected_tools[].type == "uc_function"`**: One `@function_tool` per declared UC function with `target` matching the fully qualified function name; `databricks.yml` grants `EXECUTE` on each (or relies on the agent-schema grant from step 40); UC Function TOOL spans visible.
+- [ ] **If any `selected_mcp_servers[].type == "external"`**: External MCP tool wired against the declared UC connection or registry-backed candidate; `databricks.yml` grants `CAN_USE` on the UC connection; external MCP TOOL span visible.
+
+Model route (always applicable):
+- [ ] `databricks.yml` declares one `serving_endpoints[]` entry whose `name` is the SCALAR value at `docs/agent_tool_plan.yaml.runtime_config.llm.endpoint` (e.g. `"databricks-claude-sonnet-4-6"`) with `permission: "CAN_QUERY"`. The endpoint name MUST NOT be the literal YAML-path string `docs/agent_spec.yaml.agent.model` or `docs/agent_tool_plan.yaml.runtime_config.llm.endpoint`.
+- [ ] The selected model endpoint is exposed to the Agent App as the `llm_endpoint` key in `config.yml` / `ModelConfig`, again populated from the scalar value (not the YAML path).',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- track_a_agent_ka_genie_tools (genie-code fork) — prescriptive paths; tools authored under <AGENT_APP_ROOT>; in-process TOOL-span smoke (no local dev server); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -16849,6 +17024,151 @@ Two skills run end-to-end (`04-authentication` then `05-lakebase-memory`) over 7
 - [ ] `lakebase_instance`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` captured in state',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- track_a_agent_auth_memory v2: placeholder `{lakebase_instance}` -> `{lakebase_project}` and captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key); Lakebase is Autoscaling-only, so there is no instance (supersedes input_id 205) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1333, 'track_a_agent_auth_memory',
+'Configure on-behalf-of (OBO) auth via `x-forwarded-access-token` plus persistent two-layer memory backed by `{lakebase_project}` / `{lakebase_database}` for the **{use_case_slug}** agent. Today the cloned `{agent_app_name}` runs as service-principal only with no per-request memory; after this prompt runs, OBO is wired inside the `@invoke`/`@stream` handlers (with SP fallback for background paths), `user_api_scopes` is declared in `app.yaml`, short-term memory keeps multi-turn coherence, and long-term memory recalls user-stated facts across new threads.
+
+This will involve the following steps:
+
+- **Wire OBO in the handlers** — call `get_user_workspace_client(http_request)` inside `@invoke` / `@stream` so each user request gets its own scoped Databricks client
+- **Declare `user_api_scopes`** — write the OAuth scopes the agent needs (`serving.serving-endpoints`, `sql`, `unity-catalog`, plus `dashboards.genie` / `catalog.connections` if selected) into `app.yaml`
+- **Provision short-term memory** — use `AsyncDatabricksSession` against `{lakebase_database}` keyed on `thread_id` for last-N message coherence
+- **Provision long-term memory** — use `LongTermMemory` with `databricks-gte-large-en` (1024 dims) keyed on `user_id` so facts recall across new threads
+- **Pre-LLM search + post-LLM persist** — search long-term memory before the LLM call and persist extracted facts after, so the agent never re-asks for facts the user already shared
+- **Smoke-test memory** — verify same-thread turn 2 references turn 1, and a fact stated in thread A is recalled in a fresh thread B for the same user
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "track_a_agent_auth_memory"`, `require_prior_gate: {prompt_id: "track_a_agent_ka_genie_tools", gate: "Tools wired"}`.
+2. @genai-agents/tracks/A-custom-agent-apps/04-authentication/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `app_level_auth: "service_principal"`
+   - `user_level_auth: "obo"`
+   - `obo_helper: "databricks_app.utils.get_user_workspace_client"` (called inside `@invoke` / `@stream` handlers)
+   - `user_api_scopes:` derived from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes`, with default fallback `["serving.serving-endpoints", "sql", "unity-catalog"]`. If Genie is selected, include `dashboards.genie`. If external MCP UC connections are selected, include `catalog.connections`.
+   - `reuse_detect_environment_helper: true`
+   - `verification: ["obo_local", "sp_local", "user_api_scopes_in_app_yaml"]`
+3. @genai-agents/tracks/A-custom-agent-apps/05-lakebase-memory/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `agent_spec_ref: "state://AgentSpec"`
+   - `lakebase_project: "{lakebase_project}"`
+   - `lakebase_database: "{lakebase_database}"`
+   - `pattern: "agent-openai-advanced"` (canonical: two-layer memory — `AsyncDatabricksSession` for short-term, `LongTermMemory` for long-term)
+   - `embedding_endpoint: "databricks-gte-large-en"`
+   - `embedding_dims: 1024`
+   - `obo_scoped: true` (sessions instantiated inside `@invoke` via `get_user_workspace_client(http_request)`)
+   - `thread_id_resolver: "request.custom_inputs.thread_id || request.conversation_id"`
+   - `pre_llm_search_long_term: true`
+   - `post_llm_persist_facts: true`
+   - `graceful_degradation: true`
+   - `verification: {memory_persists_across_turns: true, long_term_recall_after_new_thread: true}`
+4. `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_auth_memory"`, `gate: "Auth + Memory verified"`, `captured: {lakebase_project, lakebase_database, embedding_endpoint, thread_id_strategy}`.
+
+**Gate:** `Auth + Memory verified` — both OBO and SP flows pass the local verification probes; same-thread turn 2 references turn 1 (short-term); a fact stated in thread A is recalled when starting a fresh thread B for the same user (long-term).',
+'',
+'Phase 2 / Agent Build — Auth + Lakebase Memory',
+'Add SP + OBO auth and short-term + long-term Lakebase memory to the agent',
+46,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. The AI runs `04-authentication` then `05-lakebase-memory` end-to-end in one pass.
+
+### Prerequisite
+- `Tools wired` gate captured in state
+- Lakebase project + database already provisioned (earlier Lakebase prompt)
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. The AI implements OBO via `get_user_workspace_client(http_request)` inside `@invoke`/`@stream`, declares `user_api_scopes` in `app.yaml`, and verifies both OBO + SP locally.
+3. The AI then adds the two-layer Lakebase memory: short-term `AsyncDatabricksSession` per-thread + long-term `LongTermMemory` with `databricks-gte-large-en` embeddings.
+4. Runs a multi-turn local smoke test that proves persistence both within and across threads.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are wiring **on-behalf-of (OBO) authentication** so the agent acts as the calling user, with **service-principal (SP) fallback** for background paths — and adding **two-layer Lakebase memory** so multi-turn coherence and cross-thread recall both work.
+
+```
+HTTP request                                    Two-layer Lakebase memory
+┌─────────────────────────────┐                ┌──────────────────────────────┐
+│ x-forwarded-access-token    │                │ Short-term (per-thread)      │
+│   (OBO — end-user identity) │                │  AsyncDatabricksSession      │
+│                             │                │  Last N messages, current    │
+│ @invoke / @stream handler   │  ──────────►   │  chain-of-thought            │
+│   ↓                         │                │                              │
+│ get_user_workspace_client(  │                │ Long-term (cross-thread)     │
+│   http_request)             │                │  LongTermMemory              │
+│   ↓                         │                │  databricks-gte-large-en     │
+│ user_api_scopes (app.yaml): │                │  embeddings (1024 dims)      │
+│  serving.serving-endpoints, │                │  Recall by semantic search   │
+│  sql, unity-catalog,        │                │                              │
+│  dashboards.genie (if Genie)│                │ Both keyed on thread_id +    │
+└─────────────────────────────┘                │  user_id (OBO-derived)       │
+            │                                  └──────────────────────────────┘
+            ▼ falls back to                              ▲
+    Service-Principal (SP)                               │
+    (background tasks, no user)                          │
+                                                  Pre-LLM search +
+                                                  Post-LLM persist facts
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **OBO** | On-behalf-of auth — the agent uses `x-forwarded-access-token` to act as the calling end-user | Tools (KA, Genie, SQL) enforce the user''s UC permissions; the agent cannot escalate beyond them |
+| **SP fallback** | Module-level `WorkspaceClient` is service-principal-backed for non-user paths (background, healthcheck) | Module-level construction has no `http_request`; SP keeps non-user code paths working |
+| **`user_api_scopes`** | OAuth scopes declared in `app.yaml` (`serving.serving-endpoints`, `sql`, `unity-catalog`, optionally `dashboards.genie`, `catalog.connections`) | The platform issues a user token with exactly the scopes the agent needs |
+| **`AsyncDatabricksSession`** | Short-term memory primitive bound to `thread_id` — last N messages + current chain-of-thought | Same-thread turn 2 references turn 1; per-request OBO scoping means memory respects user identity |
+| **`LongTermMemory`** | Cross-thread store using `databricks-gte-large-en` embeddings (1024 dims), keyed on `user_id` | Recalls user-stated facts across new threads; pre-LLM search injects relevant memory into context, post-LLM persist writes new facts back |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **OBO inside handlers, SP at module level** | `get_user_workspace_client(http_request)` is called *inside* `@invoke` / `@stream` so each user request gets its own scoped client; module-level `WorkspaceClient` is SP-backed for non-user paths (background tasks, health probes). |
+| **Declared `user_api_scopes`** | Every OAuth scope the agent needs at user level is declared in `app.yaml` so the platform issues the right token. Genie selects `dashboards.genie`; external MCP UC connections add `catalog.connections`. |
+| **Two-layer memory by default** | Short-term gives turn-to-turn coherence; long-term gives cross-conversation recall. Both layers live in Lakebase, so identity, encryption, and backup come for free. |
+| **Pre-LLM search, post-LLM persist** | Long-term memory is searched *before* the LLM call (results inserted into context) and persisted *after* (extracted facts written back). The agent never re-asks for facts the user already shared. |
+| **Graceful degradation** | A Lakebase outage does not crash the agent; the memory layer logs the error and the agent continues with empty memory. Availability is preserved over recall. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+Two skills run end-to-end (`04-authentication` then `05-lakebase-memory`) over 7 phases:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | `vibecoding-state` op `enter` confirms `Tools wired` | Auth context |
+| **Phase 1** | Install `get_user_workspace_client(http_request)` helper inside `@invoke` / `@stream` | OBO helper wired |
+| **Phase 2** | Declare `user_api_scopes` in `app.yaml` from `agent_tool_plan.resource_grants.app_yaml_oauth_scopes` (default `["serving.serving-endpoints", "sql", "unity-catalog"]`; +`dashboards.genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected) | Scopes declared |
+| **Phase 3** | Verify both OBO + SP flows pass local probes (`obo_local`, `sp_local`, `user_api_scopes_in_app_yaml`) | Auth verified |
+| **Phase 4** | Wire short-term `AsyncDatabricksSession` per-thread; `thread_id_resolver: "request.custom_inputs.thread_id || request.conversation_id"` | Short-term store live |
+| **Phase 5** | Wire long-term `LongTermMemory` with `databricks-gte-large-en` (1024 dims); pre-LLM search, post-LLM persist; OBO-scoped sessions instantiated inside `@invoke` | Long-term store live |
+| **Phase 6** | Multi-turn smoke test (turn 2 references turn 1) + cross-thread recall test (fact stated in thread A is recalled in thread B for same user) | Memory verified |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Tools wired` (from `track_a_agent_ka_genie_tools`) | `Auth + Memory verified` (consumed by 46) | `lakebase_project`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` |',
+'### Resources Created
+- [ ] `user_api_scopes` declared in `app.yaml`
+- [ ] OBO + SP both verified locally
+- [ ] Short-term memory persists across turns within a thread
+- [ ] Long-term memory recalls user-stated facts across threads
+- [ ] `lakebase_project`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` captured in state',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- track_a_agent_auth_memory (genie-code fork) — prescriptive paths; OBO/SP + two-layer Lakebase memory authored under <AGENT_APP_ROOT>; in-process verification (no local dev server); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -16919,6 +17239,77 @@ Via `executeCode` (no server):
 **Gate:** `Auth + Memory verified` — OBO and SP probes both pass **in-process**; same-thread turn 2 references turn 1; a fact stated in thread A is recalled in fresh thread B for the same user. NO `http://localhost:8000` check was attempted.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- track_a_agent_auth_memory (genie-code fork) v2: placeholder `{lakebase_instance}` -> `{lakebase_project}`, captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key), "do NOT create instances" -> projects (supersedes input_id 916); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1334, 'track_a_agent_auth_memory', 'genie-code',
+'Add OBO/SP auth and the two-layer Lakebase memory to the agent app under `<AGENT_APP_ROOT>`. Before this step the agent is stateless and unauthenticated; after it, auth and memory are authored and verified by in-process probes.
+
+This will involve the following steps:
+
+- **Load the skills** — full `skill_ref_root`-prefixed paths.
+- **Author auth and memory** — under `<AGENT_APP_ROOT>` (write files only).
+- **Probe** — in-process OBO/SP and memory probes (not localhost).
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT start a local dev server. OBO/SP auth and the two-layer Lakebase memory are authored under `<AGENT_APP_ROOT>`; the OBO/SP + memory probes run IN-PROCESS via `executeCode`. This wires auth + memory for the **{use_case_slug}** agent.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER run `uv run dev` / open `http://localhost:8000`.** The `obo_local` / `sp_local` / memory probes run in-process via `executeCode`: construct a fake `http_request` carrying `x-forwarded-access-token` for the OBO path and a module-level SP `WorkspaceClient` for the fallback path, then call the handler logic directly. No server.
+
+❌ **NEVER hardcode the runtime token for OBO.** On serverless the SP runtime token is `w.config.authenticate()["Authorization"]` (NOT `w.config.token`, which is `None`) — see `genie-code-environment` §2 / `app-verification.md`. The OBO path uses the forwarded user token; the SP fallback uses the authenticated runtime token.
+
+✅ The things you run directly are (a) authoring auth + memory code and `app.yaml` scopes under `<AGENT_APP_ROOT>`, (b) in-process `executeCode` OBO/SP + multi-turn memory probes, and (c) read-only inspection. Lakebase (`{lakebase_project}` / `{lakebase_database}`) is already provisioned — do NOT create projects here.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "track_a_agent_auth_memory"` and `require_prior_gate: {prompt_id: "track_a_agent_ka_genie_tools", gate: "Tools wired"}`. Read these resolved values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `agent_app_root` = `<artifact_root>/{agent_app_name}` (the top-level Track A agent app dir). Referred to below as `<AGENT_APP_ROOT>`.
+- `lakebase_project` = `{lakebase_project}`; `lakebase_database` = `{lakebase_database}`
+- Workspace: `{workspace_url}`
+
+If `enter` reports the prior gate is unmet, STOP. If `enter` has not run in this thread, run it now.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` using its `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention. **The root-level `skills/` come FIRST as the highest-priority guardrails.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — §2 (runtime token = `w.config.authenticate()`) + §4 (no local server). Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-expert-agent/SKILL.md")` — extract IDs from state; never hardcode.
+3. `readSkillFile("skills/vibe-coding-workshop/genai-agents/tracks/A-custom-agent-apps/04-authentication/SKILL.md")` — OBO via `get_user_workspace_client(http_request)` inside `@invoke`/`@stream`, SP fallback, `user_api_scopes` in `app.yaml`. **Run its `obo_local`/`sp_local` probes in-process per Step 3 — not against a local server.**
+4. `readSkillFile("skills/vibe-coding-workshop/genai-agents/tracks/A-custom-agent-apps/05-lakebase-memory/SKILL.md")` — two-layer memory (`AsyncDatabricksSession` short-term, `LongTermMemory` long-term, `databricks-gte-large-en` 1024-dim).
+
+Load every further reference the skills name the same way (prefix with `skill_ref_root`). `AGENTS.md` root context does not carry across Genie Code threads.
+
+### Step 2 — Author auth + memory under `<AGENT_APP_ROOT>` (write files only)
+
+- Wire OBO: call `get_user_workspace_client(http_request)` INSIDE `@invoke`/`@stream`; keep the module-level SP `WorkspaceClient` for background paths.
+- Declare `user_api_scopes` in `<AGENT_APP_ROOT>/app.yaml` from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes` (default `["serving.serving-endpoints", "sql", "unity-catalog"]`; +`dashboards.genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected).
+- Short-term memory: `AsyncDatabricksSession` against `{lakebase_database}`, keyed `thread_id` (`request.custom_inputs.thread_id || request.conversation_id`).
+- Long-term memory: `LongTermMemory` with `databricks-gte-large-en` (1024 dims), keyed `user_id`; pre-LLM search + post-LLM persist; graceful degradation on Lakebase outage; sessions OBO-scoped inside `@invoke`.
+
+### Step 3 — In-process OBO/SP + memory probes (NOT localhost)
+
+Via `executeCode` (no server):
+- **`obo_local`** — call the handler with a fake `http_request` carrying a `x-forwarded-access-token`; confirm `get_user_workspace_client` returns a user-scoped client.
+- **`sp_local`** — call a background path with no `http_request`; confirm it falls back to the module-level SP client (runtime token via `w.config.authenticate()`).
+- **`user_api_scopes_in_app_yaml`** — assert the scopes are present in `<AGENT_APP_ROOT>/app.yaml`.
+- **Memory** — same-thread turn 2 references turn 1 (short-term); a fact stated in thread A is recalled in a fresh thread B for the same user (long-term).
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_auth_memory"`, `gate: "Auth + Memory verified"`, `captured: {lakebase_project, lakebase_database, embedding_endpoint, thread_id_strategy}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<agent_app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Auth + Memory verified` — OBO and SP probes both pass **in-process**; same-thread turn 2 references turn 1; a fact stated in thread A is recalled in fresh thread B for the same user. NO `http://localhost:8000` check was attempted.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 46 / order 46: Phase 2 / Agent Build - Smoke Eval + Deploy
 INSERT INTO ${catalog}.${schema}.section_input_prompts 

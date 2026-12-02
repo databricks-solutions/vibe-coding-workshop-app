@@ -237,7 +237,8 @@ def test_c4_no_other_row_changed(tmp_path):
     # deploy_di_assets): column comments live in the pipeline; TVF date params are STRING.
     # 1329: the Task 20 deploy_lakehouse_assets genie-code v2 fork (read-only column-comment check).
     # 1330/1331: the Task 21 wire_ui_agent v3 default and genie-code v2 fork (real status keys; model-serving scope).
-    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331}
+    # 1332/1333/1334: the Task 22 track_a rows (`lakebase_instance` -> `lakebase_project`).
+    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334}
     assert {pk: head[pk] for pk in base if pk not in {943, 944}} == {pk: s for pk, s in base.items() if pk not in {943, 944}}
     for v1, _, _ in V2.values():
         assert _row(head[v1])["is_active"] is True

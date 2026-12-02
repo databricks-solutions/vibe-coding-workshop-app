@@ -492,6 +492,8 @@ def test_fence_detection_uses_strip():
 # comments live in the pipeline; TVF date params are STRING; fix 1: operational tables excluded).
 # wire_ui_agent re-captured for its v3 default 1330 and genie-code v2 fork 1331 (Task 21: real
 # apps get / serving-endpoints get status keys; the model-serving user scope; fix 1: SDK create_update remedy).
+# track_a_agent_ka_genie_tools and track_a_agent_auth_memory re-captured for the v2 defaults 1332/1333 and the
+# auth_memory genie-code v2 fork 1334 (Task 22: `lakebase_instance` -> `lakebase_project`).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -646,12 +648,12 @@ WEB_GOLDEN = {
     "sync_from_lakebase|genie-code": "20b64b09c3604a20ffd36121b7e111d6d5b49165e1fe211c3f6402683c96bab9",
     "track_a_agent_app_clone_framework|default": "e100a9c6d48b92a4b115b9d07e34ba609cb90b59e5148d6958b1b4a342027739",
     "track_a_agent_app_clone_framework|genie-code": "57e536a72e9d196d9fe4f2ce3c1448b8500eec3a3a0323626b51e3f823c2754e",
-    "track_a_agent_auth_memory|default": "c577c438bd768a9d7319befdadaacb839f93a2cd76cda8282db972c0c431f2d4",
-    "track_a_agent_auth_memory|genie-code": "7e442fb2636689c6bfa0e6f5b892e2298dc9f12d7c86da3a9ba73b48ca89fa89",
+    "track_a_agent_auth_memory|default": "03efcb7e9875fd092718cdbcb855736f97163750eaada0b5ba1f4d61f6dcdc35",
+    "track_a_agent_auth_memory|genie-code": "bd86994014c70af5c2aa42bc8159924b90825114d3fdf9a2ceec10da3da45259",
     "track_a_agent_eval_deploy|default": "27841f771bdc8225e037af4067589eaea4b3475c847bc833335e1525bce19b02",
     "track_a_agent_eval_deploy|genie-code": "d37d1a30ebfd5169d2444c89e63bced34c026743baf97dcc95cc683a6264edae",
-    "track_a_agent_ka_genie_tools|default": "9dda20f13dad9acdfdb9ffbdb54a1e5d3d616b030b4f31bf1cfe46d855b40e65",
-    "track_a_agent_ka_genie_tools|genie-code": "0b4d69552b43e9fa87cb748a0b63b6c9c5de6655178527a5719529cb68df5d36",
+    "track_a_agent_ka_genie_tools|default": "d258744e38dd7ccb484522ac9d13a5ec9b4e50a4a4a36b2b8c4c1b3f811eb9fc",
+    "track_a_agent_ka_genie_tools|genie-code": "2802b995501489b313fc19ecbd708dfd9cee92ad048837a93f3d1f134706b229",
     "uc_resources_foundation|default": "517ba9575e0032b1650d132a8a5e518cc13ffa1bb5fa51114d092b1aadda51df",
     "uc_resources_foundation|genie-code": "c79a1a8f2c167422ebafaf1073455c902dd2bb7fae3186144680cc89ea08e00a",
     "use_case_selection|default": "1f849668d60b6c53757546c0b4e996b4a40ff361b5d6421f00393e723ec349ba",

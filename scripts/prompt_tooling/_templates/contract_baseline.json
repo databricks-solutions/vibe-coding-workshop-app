@@ -105,7 +105,7 @@
     "placeholders": [
       "{agent_app_name}",
       "{lakebase_database}",
-      "{lakebase_instance}",
+      "{lakebase_project}",
       "{use_case_slug}"
     ]
   },
@@ -916,7 +916,7 @@
     "placeholders": [
       "{agent_app_name}",
       "{lakebase_database}",
-      "{lakebase_instance}",
+      "{lakebase_project}",
       "{use_case_slug}",
       "{workspace_url}"
     ]
