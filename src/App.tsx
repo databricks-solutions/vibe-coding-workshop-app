@@ -34,6 +34,7 @@ import {
   FeedbackDialog, 
   SessionListDialog 
 } from './components/session';
+import { writeDidNotSave, storeUnavailable } from './api/saveOutcome';
 import { apiClient, FALLBACK_WORKSHOP_DEFAULTS, isPristineSession, newSessionMetadata, type WorkshopDefaults } from './api/client';
 import { Plus, Menu, Eye } from 'lucide-react';
 import { orderedSectionsForRead, WORKSHOP_LEVELS, getCumulativeOverrides, USE_CASE_LEVEL_LOCK, isForwardProgression, getDisabledTagsForAIModules, ALL_AI_MODULES, getDisabledTagsForMedallionLayers, normalizeMedallionLayers, ALL_MEDALLION_LAYERS, getDisabledTagsForLakehouse, getDisabledTagsForGenieOntology, computeChainContext, stepNumbersToGates, SECTION_TAG_TO_STEP_NUMBER, type WorkshopLevel, type WorkflowDirection, type AIAgentModule, type MedallionLayer, type ChainContext } from './constants/workflowSections';
@@ -404,7 +405,7 @@ export default function App() {
 
     // Is the session store usable? A failed probe is not itself a save problem.
     apiClient.getSessionLakebaseStatus()
-      .then(status => { if (status.configured === false || status.reachable === false) reportSaveProblem('unavailable'); })
+      .then(status => { if (storeUnavailable(status)) reportSaveProblem('unavailable'); })
       .catch(err => console.error('Error checking session storage:', err));
 
     // Fetch default catalog from workshop parameters
@@ -523,7 +524,7 @@ export default function App() {
         }
       }
     }
-  }, [readOnly, isSessionLoading, assistantConfigLoaded, codingAssistantExplicit, codingAssistant, defaultAssistantId, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopDefaults, codingAssistantsConfig, workshopLevel, sessionId, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline, reportSaveProblem]);
+  }, [readOnly, isSessionLoading, assistantConfigLoaded, codingAssistantExplicit, codingAssistant, defaultAssistantId, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopDefaults, codingAssistantsConfig, workshopLevel, sessionId, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline]);
 
   // The last stored session the UI was hydrated from, one string per sync group
   // (utils/sessionSync), and when it was last updated on the server.
@@ -868,7 +869,8 @@ export default function App() {
         step_number: stepNumber,
         prompt_text: promptText,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
-      }).catch(err => { console.error('Error updating step prompt:', err); reportSaveProblem('write'); });
+      }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
+        .catch(err => { console.error('Error updating step prompt:', err); reportSaveProblem('write'); });
     }
   }, [sessionId, workshopLevel, readOnly, reportSaveProblem]);
 
@@ -903,6 +905,7 @@ export default function App() {
         // fallback). Optimistic checkmarks already updated above.
         .then((res) => {
           lastServerGatesRef.current = applyGateWriteResult(lastServerGatesRef.current, sid, gateWrite, res.success);
+          if (writeDidNotSave(res)) reportSaveProblem('write');
           return fetchOutline(workshopLevel, sid);
         })
         .catch(err => { console.error('Error saving completed steps:', err); reportSaveProblem('write'); });
@@ -931,6 +934,7 @@ export default function App() {
       })
         .then((res) => {
           lastServerGatesRef.current = applyGateWriteResult(lastServerGatesRef.current, sid, gateWrite, res.success);
+          if (writeDidNotSave(res)) reportSaveProblem('write');
         })
         .catch(err => { console.error('Error saving skipped steps:', err); reportSaveProblem('write'); });
     }
@@ -947,7 +951,8 @@ export default function App() {
         session_id: sessionId,
         prerequisites_completed: true,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
-      }).catch(err => { console.error('Error saving prerequisites:', err); reportSaveProblem('write'); });
+      }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
+        .catch(err => { console.error('Error saving prerequisites:', err); reportSaveProblem('write'); });
     }
   }, [sessionId, workshopLevel, readOnly, reportSaveProblem]);
 
@@ -1000,7 +1005,8 @@ export default function App() {
       apiClient.updateSessionMetadata({
         session_id: sessionId,
         coding_assistant: assistantId,
-      }).catch(err => { console.error('Error saving coding assistant:', err); reportSaveProblem('write'); });
+      }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
+        .catch(err => { console.error('Error saving coding assistant:', err); reportSaveProblem('write'); });
     }
   }, [sessionId, readOnly, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopLevel, chainContext, workshopDefaults, codingAssistantsConfig, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline, reportSaveProblem]);
 
