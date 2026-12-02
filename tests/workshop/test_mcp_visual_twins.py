@@ -494,6 +494,8 @@ def test_fence_detection_uses_strip():
 # apps get / serving-endpoints get status keys; the model-serving user scope; fix 1: SDK create_update remedy).
 # track_a_agent_ka_genie_tools and track_a_agent_auth_memory re-captured for the v2 defaults 1332/1333 and the
 # auth_memory genie-code v2 fork 1334 (Task 22: `lakebase_instance` -> `lakebase_project`).
+# activation_table_design (default), activation_reverse_sync and insights_reverse_sync re-captured for the
+# Task 22 fix-1 v2 rows 1335-1339 (Provisioned Lakebase is named as retired).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -501,9 +503,9 @@ WEB_GOLDEN = {
     "activation_build_wire|genie-code": "1e9c37b0bf4fdf8154f15d2a28c55cdacf69cd2d213a2a9c6ebf3f0d214b6c04",
     "activation_deploy_validate|default": "57da5e1ae1c46619e8a92dea2e27caa19c2d7d3e2490885d25f701193def049f",
     "activation_deploy_validate|genie-code": "8100f92149bbf72e3318a1ae581252d4f8a54d79f89b9fdb91dad7bfdcd15982",
-    "activation_reverse_sync|default": "ce47b58ae1dc142dddfb5b4ea355025d4e569aa44faf274ed6524a487ad32795",
-    "activation_reverse_sync|genie-code": "f8c5f5f6315701215cdaae5319b6bba8d739547c87c20b146ac509686c8632d2",
-    "activation_table_design|default": "3cc22dfc5da9a8fe4ee29ad8a0c1811606e88b5d11e1b7d4a6ead8a33be1691c",
+    "activation_reverse_sync|default": "a68c6c8bfff641beb7f67fdedf15fc92c70b444fdfa655dcbcd1548a3568d3e3",
+    "activation_reverse_sync|genie-code": "4fbccf47fe60d06b38ba5c58e987b1639f886357f918754ab3aad1f1f5b480e6",
+    "activation_table_design|default": "f9eb492a21fef640f2ec46076e5fb1125d1b9207bd30a1eabd1d316210cb06fd",
     "activation_table_design|genie-code": "0c0062078098cf13cc4950975ece0da9c5a2789fd3c2dfe2713edcd6b888d1b5",
     "activation_wire_genie|default": "a4a21bf9efa493f4dec0131feba826a2a8a7ed103d00e405f79f6e22919f3bd8",
     "activation_wire_genie|genie-code": "32fd016d9bfbcb0d51317882e18e5df2197599294dd81432e74d9ac7359c4994",
@@ -677,8 +679,8 @@ WEB_GOLDEN = {
     "insights_app_deploy|genie-code": "afe948c9d73061daedfa3119a9e10f01fa0c3953062b7acb60cfd8f631256f53",
     "insights_genie_in_app|default": "e63611de6b44cde03fe098862a711d72b5a88e7cffdf3bd7b205ebd448bddffc",
     "insights_genie_in_app|genie-code": "e7bd163c4f7cadd611ebec677676d462285cfd182844f5d3d51fc52800e6e3e3",
-    "insights_reverse_sync|default": "f1df749969508fb8bc20f5b616ee1012eab233d7a2924ebbba488569da12f281",
-    "insights_reverse_sync|genie-code": "74f81169b1d9e0677f08f955b387179b558875d9e3cbe44e8b161d397852815f",
+    "insights_reverse_sync|default": "14cdc6eb9519af058e2f81d3d709b63258fe837dca830f4a59147857bca32ea0",
+    "insights_reverse_sync|genie-code": "0083459df789c35a7cae60263dfb49bee16cdf1e0bde31f194ae9eca8006e2e0",
     "insights_table_design|default": "ed6a6591422d2ddd70655c40429ae96679612da3cf43b06b62f7168ba02feb82",
     "insights_table_design|genie-code": "3a9a21fb0713a7ffb754f18d3ab0e79ba1059ce02fa1b98050e218a0c1f7dbfc",
 }

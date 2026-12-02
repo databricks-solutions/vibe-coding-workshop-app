@@ -13562,6 +13562,226 @@ flowchart LR
 'Help me design which Gold tables to sync into Lakebase, including the keys, sync modes, and types.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- activation_table_design v2: Provisioned Lakebase is retired — the Autoscaling-only rule says so instead of naming Provisioned as a design alternative (supersedes input_id 141)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1335, 'activation_table_design',
+'## Your Task
+
+Plan which Gold layer assets to sync from the Lakehouse into Lakebase PostgreSQL using Databricks Synced Tables, then emit two design artifacts for every downstream reverse-ETL step: a shared reverse-ETL context document and a sync plan.
+
+- **Source:** `{lakehouse_default_catalog}.{user_schema_prefix}` (Gold)
+- **Target:** Lakebase Autoscaling project `{user_app_name}` (one project per student)
+- **Output artifacts (both required):**
+  - `@docs/reverse_etl.md` -- shared single source of truth for every downstream step
+  - `@docs/activation_sync_plan.md` -- per-candidate sync plan
+
+---
+
+### Mandatory Reads
+
+- `@docs/gold_layer_design.md` -- Gold tables, Metric Views, TVFs, and relationships **(Mode A input; optional when the user provides a direct table list — Mode B, see Step 3)**
+- `@docs/usecase_plan.md` -- which artifacts the app needs
+- `@docs/design_prd.md` -- personas and analytics use cases the app must serve
+
+---
+
+### Steps
+
+1. Write `@docs/reverse_etl.md` first so Steps 33-37 can read back a single, authoritative environment block. It must contain **exactly** these fields:
+
+   ```
+   workspace_url:            {workspace_url}
+   lakehouse_default_catalog: {lakehouse_default_catalog}
+   user_schema_prefix:       {user_schema_prefix}
+   user_app_name:            {user_app_name}    # also Lakebase project_id
+   lakebase_instance_name:   {lakebase_instance_name}
+   lakebase_postgres_database: databricks_postgres   # fixed Lakebase default DB
+   lakebase_postgres_schema: {user_schema_prefix}    # custom schema; NOT public, NOT _gold
+   lakebase_root_branch:     production               # root branch is always production
+   endpoint_name:            projects/{user_app_name}/branches/production/endpoints/primary
+   lakebase_mode:            autoscaling               # workshop is Autoscaling-only
+
+   # Cost controls (workshop defaults; every later step MUST respect these)
+   autoscaling_limit_min_cu:     0.5                   # floor compute; allows scale-to-zero
+   autoscaling_limit_max_cu:     2.0                   # ceiling compute; do NOT raise during workshop
+   suspend_timeout_duration:     1800s                 # idle -> suspend after 30 minutes (long enough that a student reading docs or stepping away does NOT trigger mid-workshop cold starts)
+   endpoint_type:                ENDPOINT_TYPE_READ_WRITE
+   sync_mode_allowlist:          ["SNAPSHOT", "TRIGGERED"]   # CONTINUOUS is banned for cost reasons
+   triggered_min_cron_interval:  24h                   # TRIGGERED cadence floor
+   ```
+
+2. **Ensure the Lakebase project exists with cost-optimized sizing** (idempotent; safe to re-run):
+
+   > **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated; resolved channel in `## Environment Capabilities`). See `genie-code-environment`.
+
+   ```bash
+   # Create the per-student project if it does not already exist (ignore "already exists")
+   databricks postgres create-project {user_app_name} --json ''''{"spec": {"display_name": "{user_app_name}"}}''''
+
+   # Apply or re-apply the cost-control settings on the primary endpoint
+   databricks postgres update-endpoint projects/{user_app_name}/branches/production/endpoints/primary "spec" --json ''''{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_WRITE", "autoscaling_limit_min_cu": 0.5, "autoscaling_limit_max_cu": 2.0, "suspend_timeout_duration": "1800s"}}''''
+
+   # Verify the settings round-trip
+   databricks postgres get-endpoint projects/{user_app_name}/branches/production/endpoints/primary --output json
+   ```
+
+   If `get-endpoint` comes back with `autoscaling_limit_max_cu > 2.0`, `suspend_timeout_duration` unset, or `suspend_timeout_duration < 1800s` or `> 1800s`, re-run `update-endpoint` -- do not proceed to Step 3 until the endpoint reports the workshop defaults (including the 30-minute suspend window). Record the actual host (`status.hosts.host`) into `@docs/reverse_etl.md` as `lakebase_host`.
+
+3. Inventory sync candidates from ONE of two input modes -- record which mode at the top of `@docs/activation_sync_plan.md`:
+   - **Mode A -- Gold design (default):** inventory from `@docs/gold_layer_design.md`, using the Gold model for PKs, relationships (dependency order), and column types.
+   - **Mode B -- direct table list:** the user provides an explicit list of fully-qualified Unity Catalog tables (`<catalog>.<schema>.<table>`) -- no Gold design to lean on. Introspect each FQN live (read-only) to reconstruct the same fields: `DESCRIBE TABLE <fqn>` for columns/types, `DESCRIBE DETAIL <fqn>` for `format` (Delta -> CDF-eligible / TRIGGERED allowed; non-Delta -> SNAPSHOT only), and `<catalog>.information_schema.table_constraints` joined to `key_column_usage` for the PK. If UC declares no PK, the user MUST supply `primary_key_columns` (synced tables require a non-null unique key; use a `timeseries_key` when duplicates are possible). If the user gave neither a list nor a Gold design, STOP and ask for one.
+
+   **Valid synced-table sources are Delta tables, Iceberg tables, and standard views / materialized views only** (both modes). Table-Valued Functions (TVFs) and metric views are **not** syncable -- resolve any analytics need served by a TVF or metric view to its **underlying Gold table(s)** or a standard view over them before adding it to the plan. In either mode, map each candidate to a stable primary key, and **capture the full column list (each column name + its Unity Catalog type)** so the app-design/build/wire steps have a concrete schema contract to author against.
+4. Choose a sync mode per candidate -- **SNAPSHOT or TRIGGERED only** (see Technical Guardrails; CONTINUOUS is banned as a cost control).
+5. Flag columns that need type mitigation (ARRAY/MAP/STRUCT -> JSONB; GEOGRAPHY/GEOMETRY/VARIANT/OBJECT unsupported -- drop or cast).
+6. Order the candidates so dependencies (dims) are created before dependents (facts).
+7. Save the plan to `@docs/activation_sync_plan.md`. Reference `@docs/reverse_etl.md` for the environment block instead of re-inlining values. Include a candidate table (source object, synced name, PK, mode, column list [name + UC type], type notes), creation order, and CDF enablement notes per candidate. Every TRIGGERED candidate must cite a cron expression `>= 24h`.
+
+---
+
+### Technical Guardrails (IDE agent cannot guess these)
+
+- **Autoscaling-only workshop.** Students each own one Lakebase project identified by `project_id = {user_app_name}`; the root branch is `production`. Provisioned Lakebase is retired; do not design around it, resource links, or PGPASSWORD flows.
+- **Target Postgres schema is `{user_schema_prefix}`** (no `_gold` suffix, not `public`). Lakebase creates a default `public` schema per database but this workshop uses a custom schema; record this in `@docs/reverse_etl.md` and reference it from every later step.
+- **Synced table names MUST differ from source** -- append a `_synced` suffix (e.g., `fact_flights` -> `fact_flights_synced`). Names must be `[A-Za-z0-9_]+` only.
+- **TVFs and metric views are not valid sources.** A TVF is a function and a metric view is a semantic object -- neither can back a synced table. Resolve them to their underlying Gold Delta/Iceberg tables (or a standard view) before adding them to the plan.
+- **Non-Delta sources default to SNAPSHOT.** Iceberg tables and materialized views ARE valid sources; without write-time Change Data Feed they sync as SNAPSHOT. Automatic Change Data Feed (Public Preview) can enable TRIGGERED for Iceberg / materialized views, but this workshop defaults them to SNAPSHOT. Add a one-line note "SNAPSHOT (no write-time CDF)" so Step 33 does not attempt `ALTER TABLE ... enableChangeDataFeed` on a non-Delta source.
+- **TRIGGERED** for Delta tables that change on a known cadence (write-time CDF required on the source Delta table).
+- Type map and unsupported types are in this step''s "How to Apply" reference -- use it, do not guess.
+
+---
+
+### Cost Controls (workshop hard limits -- the IDE agent MUST enforce these)
+
+- **CONTINUOUS sync mode is banned.** It incurs streaming compute 24/7 and blows the workshop budget in hours. If any candidate is marked CONTINUOUS in the Gold design, convert it to SNAPSHOT (or TRIGGERED with >=24h cron for Delta sources) and note the conversion in the sync plan. No exceptions.
+- **Endpoint sizing is capped.** `autoscaling_limit_min_cu = 0.5`, `autoscaling_limit_max_cu = 2.0`. Do NOT call `update-endpoint` with a higher `max_cu` at any point in Steps 32-37, and do not disable autoscaling. If a student reports slow queries, document it -- do not raise the ceiling in the workshop.
+- **Scale-to-zero must stay on, but must not trigger mid-workshop.** `suspend_timeout_duration = 1800s` (30 minutes). This window is intentionally long enough that a student reading docs, watching a demo video, or stepping away briefly will NOT hit a cold start in the middle of their workshop -- a 5-minute window would cause repeated mid-session cold-starts and is not acceptable. It is still short enough that a forgotten endpoint suspends within half an hour of true idle. Never set it to `0s` / `never` / any value other than `1800s`. A suspended Lakebase project costs $0 compute; a non-suspending one can idle-bill the whole workshop.
+- **TRIGGERED cron floor is 24h.** Sub-daily schedules multiply sync compute and Lakebase write cost.
+- **One project per student.** Do not create additional projects/branches/endpoints beyond the required `production` branch + `primary` endpoint -- each extra endpoint is independently billable.
+- **Bin-pack synced tables into one pipeline.** Each synced table can spawn its own Lakeflow sync pipeline (compute). In Step 33, create the first table with the default pipeline, then reuse its `pipeline_id` via `existing_pipeline_id` for the rest so the workshop runs one sync pipeline, not one per table.
+
+---
+
+### Done When
+
+- `@docs/reverse_etl.md` exists with all fields listed above, including the cost-control block and the actual `lakebase_host` from `get-endpoint`.
+- The Lakebase project `{user_app_name}` exists and `get-endpoint` returns `autoscaling_limit_min_cu=0.5`, `autoscaling_limit_max_cu=2.0`, `suspend_timeout_duration=1800s` (30 minutes).
+- `@docs/activation_sync_plan.md` exists with: candidate table, per-candidate PK + sync mode + type notes, creation order, and per-candidate CDF notes (including explicit "SNAPSHOT (no write-time CDF)" rows for Iceberg / materialized-view sources). No TVF or metric view is listed as a source -- each is resolved to an underlying Gold table or standard view.
+- Every synced name uses the `_synced` suffix.
+- No candidate is marked CONTINUOUS. Every TRIGGERED candidate cites a `>=24h` cron.
+- STOP after saving -- do not create synced tables in this step.
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "activation_table_design"`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_table_design"`, `gate: "Synced tables planned"`, `captured: {user_app_name, endpoint_name}`.
+
+**Gate:** `Synced tables planned` — the reverse-ETL and synced-table plan checklists are complete and the Lakebase project and endpoint are identified.',
+'You are a data architect planning reverse ETL sync from Databricks Lakehouse to Lakebase PostgreSQL using Synced Tables.
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Design & Provision Synced Tables',
+'Design which Gold assets to sync into Lakebase via Synced Tables, including keys, modes, and types',
+32,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0).
+
+Ensure you have:
+- ✅ Completed Gold layer design, use-case plan, and PRD
+- ✅ **Materialized Gold tables** — the Gold pipeline has run and `{lakehouse_default_catalog}.{user_schema_prefix}` holds populated Delta/Iceberg tables (synced tables replicate real rows, not the `gold_layer_design.md` design doc)
+- ✅ Access to your `{lakehouse_default_catalog}.{user_schema_prefix}` Gold schema
+- ✅ Permission to create a Lakebase project (one per student, `{user_app_name}`)
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant reads the Gold design, use-case plan, and PRD, then inventories sync candidates (PKs + modes)
+**Step 4:** It writes `reverse_etl.md` (the shared environment block) and `activation_sync_plan.md` (the per-candidate plan)
+**Step 5:** It ensures the **cost-capped** Lakebase project + endpoint exist, then **STOPS** (no synced tables yet)
+**Step 6:** Review the plan against your actual Gold schema before proceeding
+
+> **Client note — same plan + same cost caps, different provisioning mechanism:**
+> - **IDE (Cursor/Copilot):** creates and sizes the Lakebase project imperatively with the Databricks CLI.
+> - **Genie Code:** declares the Lakebase project as a **Databricks Asset Bundle** resource and lets the bundle deploy create it — so the cost caps live in version-controlled config rather than a one-off command.
+
+---
+
+## 2️⃣ What Are We Building?
+
+Two design artifacts plus a **cost-capped Lakebase project** to receive the synced tables. `reverse_etl.md` is the single source of truth every downstream step reads back; `activation_sync_plan.md` lists exactly what to sync, how, and in what order.
+
+```mermaid
+flowchart LR
+  gold["gold_layer_design.md"] --> plan
+  uc["usecase_plan.md"] --> plan
+  prd["design_prd.md"] --> plan
+  plan["Plan: reverse_etl.md + activation_sync_plan.md"] --> prov["Provision Lakebase project + endpoint (cost-capped)"]
+  prov --> next["Step 33: Create Synced Tables"]
+```
+
+**Sync modes** — choose one per candidate:
+
+| Mode | Use for | Cadence | CDF on source |
+|------|---------|---------|---------------|
+| **SNAPSHOT** | Iceberg / materialized views / any source without write-time CDF; full refresh | full copy on demand/schedule | not required |
+| **TRIGGERED** | Delta tables that change on a known cadence | cron **≥ 24h** | write-time CDF (or Automatic CDF, preview) |
+| ~~**CONTINUOUS**~~ | **Banned** — 24/7 streaming compute blows the budget | — | — |
+
+> **The plan also captures two practical rules:** complex Lakehouse types (arrays, maps, structs, geospatial) get a mapping note for Postgres, and every synced table gets a `_synced` suffix (`fact_flights` → `fact_flights_synced`) so it never collides with its source.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Cost caps enforced** | A capped compute ceiling plus scale-to-zero — Lakebase suspends when idle (costing nothing) and never scales beyond the workshop budget |
+| **CONTINUOUS banned** | Streaming compute runs 24/7 — every candidate is SNAPSHOT or TRIGGERED (≥24h cron) instead |
+| **Plan before sync** | `reverse_etl.md` + `activation_sync_plan.md` are authored and reviewed before any table is created, so Steps 33-37 read them back instead of re-deriving |
+| **Declarative provisioning** (Genie) | Lakebase lives as bundle resources under source control — caps are reviewable, and `bundle destroy` cleans up; a hand-created project has no versioned trail |
+| **One project per student** | A single `production` branch + `primary` endpoint — every extra endpoint is independently billable |
+| **Dependency ordering** | Dimensions are created before facts so foreign-key targets exist first |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Inputs read** — the assistant reads the Gold design, use-case plan, and PRD to find sync candidates.
+2. **Candidates inventoried** — each gets a stable primary key, a sync mode (SNAPSHOT/TRIGGERED), and type-mitigation notes; CONTINUOUS candidates are converted.
+3. **Docs written** — `reverse_etl.md` (environment + cost-control block) and `activation_sync_plan.md` (ordered candidate table) are saved.
+4. **Project ensured** — the cost-capped Lakebase project + `primary` endpoint are created (IDE: `postgres` CLI; Genie: `bundle deploy` of the resource YAML).
+5. **Caps verified** — a read-only check confirms the cost caps held, and the resolved connection details are recorded into `reverse_etl.md` for the downstream steps.',
+'## Expected Output
+
+- `@docs/reverse_etl.md` with:
+  - [ ] Workspace, catalog, schema, app name, and Lakebase instance fields from the environment block
+  - [ ] `lakebase_postgres_database: databricks_postgres` and `lakebase_postgres_schema: {user_schema_prefix}`
+  - [ ] `endpoint_name: projects/{user_app_name}/branches/production/endpoints/primary`
+  - [ ] `lakebase_mode: autoscaling`
+  - [ ] Cost-control block: `autoscaling_limit_min_cu: 0.5`, `autoscaling_limit_max_cu: 2.0`, `suspend_timeout_duration: 1800s` (30 min so students don''t cold-start mid-workshop), `triggered_min_cron_interval: 24h`, `sync_mode_allowlist: ["SNAPSHOT","TRIGGERED"]`
+  - [ ] `lakebase_host` recorded from `databricks postgres get-endpoint`
+
+- Lakebase project `{user_app_name}` exists with `get-endpoint` reporting min_cu=0.5, max_cu=2.0, suspend_timeout=1800s (30 minutes)
+
+- `@docs/activation_sync_plan.md` with:
+  - [ ] List of Gold Delta/Iceberg tables and standard/materialized views targeted for sync (TVFs and metric views resolved to underlying tables)
+  - [ ] Primary key strategy per synced object
+  - [ ] Sync mode (SNAPSHOT / TRIGGERED) per object — no CONTINUOUS (hard cost control)
+  - [ ] SNAPSHOT default for Iceberg / materialized-view sources (no write-time CDF); TVFs and metric views excluded as sources
+  - [ ] Each TRIGGERED entry cites a `>=24h` cron
+  - [ ] Data type mapping notes and mitigations
+  - [ ] Ordered creation checklist',
+'Help me design which Gold tables to sync into Lakebase, including the keys, sync modes, and types.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Create Synced Tables
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -13775,6 +13995,220 @@ After initial sync, Snapshot and Triggered modes need explicit triggers via REST
 - [ ] Row counts verified in Lakebase',
 'Create the Synced Tables from my Gold layer into Lakebase.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- activation_reverse_sync v2: `DatabaseInstancesAPI` is named as the retired Provisioned `database` API; use the `postgres` REST endpoints (supersedes input_id 142)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1336, 'activation_reverse_sync',
+'## Your Task
+
+Create Synced Tables in Lakebase by calling the Databricks Postgres REST API for each candidate in Step 32''s sync plan, then poll each to a healthy state and verify row counts.
+
+Environment values (workspace, project, root branch, endpoint, Postgres database/schema, source schema) come from `@docs/reverse_etl.md`. Candidate list, PKs, sync modes, and dependency order come from `@docs/activation_sync_plan.md`. Do not restate them here -- read them back from those docs at runtime.
+
+---
+
+### Mandatory Reads
+
+- `@docs/reverse_etl.md` -- authoritative environment block (workspace, catalog, schema, project, branch, endpoint, mode)
+- `@docs/activation_sync_plan.md` -- the source of truth for which objects to sync, PKs, and modes
+- `@docs/gold_layer_design.md` -- confirm source table names and columns, then confirm the tables are **materialized** in `{lakehouse_default_catalog}.{user_schema_prefix}` (query the real UC tables, not just the design doc). If a source is missing or empty, STOP and finish the Gold pipeline first -- synced tables copy live rows, not the design
+
+---
+
+### Steps
+
+1. Authenticate to Databricks (`databricks auth login --host {workspace_url}`) and fetch a bearer token for API calls via `databricks auth token`.
+2. For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed on the source Delta table (`ALTER TABLE ... SET TBLPROPERTIES (delta.enableChangeDataFeed = true)`). Skip for SNAPSHOT, and skip for any non-Delta source (Iceberg / materialized view) -- those sync as SNAPSHOT here per Step 32 (Automatic CDF is the preview path for non-Delta TRIGGERED and is out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32.
+3. In dependency order (dims before facts), create one synced table per candidate by POSTing to the synced tables endpoint (see API Contract below). Create the **first** table with the default pipeline, capture its `pipeline_id`, and pass `existing_pipeline_id` for the rest (see Pipeline bin-packing).
+4. After each create, poll the returned long-running operation to `done: true`, then read the synced table''s `status.detailed_state` for a terminal healthy value (`SYNCED_TABLE_ONLINE` / `SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE` / `SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE` / `SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE`). Treat `SYNCED_TABLE_OFFLINE_FAILED` / `SYNCED_TABLE_ONLINE_PIPELINE_FAILED` as failures. Cap the wait at 15 minutes per table; if still not healthy, DELETE and recreate or surface the `status` payload for troubleshooting.
+5. Query each synced table in Lakebase Postgres (`SELECT count(*) FROM {user_schema_prefix}.<synced_table>`) and confirm rows match expectations from the Gold source.
+6. If a definition is wrong, DELETE the synced table and recreate -- do not edit in place.
+
+---
+
+### Technical Guardrails (IDE agent cannot guess these)
+
+**SDK pitfalls -- do NOT use these:**
+- `databricks.sdk.service.postgres` -- manages Lakebase infrastructure (projects/branches), NOT synced tables.
+- `databricks.sdk.service.database.DatabaseInstancesAPI` -- the retired Provisioned `database` API (Provisioned Lakebase is retired); use the `postgres` REST endpoints below.
+- Use the `requests` library directly (pre-installed on Databricks) with the bearer token from `databricks auth token`.
+
+**API contract (the non-obvious bits):**
+- Method + endpoint: `POST {workspace_url}/api/2.0/postgres/synced_tables` (underscores in path, not hyphens).
+- `synced_table_id` is a **query parameter**, not a body field. Value shape: `{lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced`.
+- Request body is `{"spec": {...}}` at the root. Do NOT nest under `"synced_table"`.
+- Required `spec` fields (Autoscaling, one project per student):
+  - `source_table_full_name` -- three-level UC name of the Gold source
+  - `branch` -- `projects/{user_app_name}/branches/production` (encodes the project; root branch is always `production` for Autoscaling; there is no separate `project` spec field)
+  - `primary_key_columns` -- list. PK columns are non-nullable in the synced table: **rows with a NULL in any PK column are silently excluded from the sync**, and **duplicate PKs in the source fail the sync** unless you set `timeseries_key` (below). Pick a key with no NULLs and no dupes, or add a `timeseries_key`.
+  - `scheduling_policy` -- `SNAPSHOT` or `TRIGGERED` (no `CONTINUOUS`). Must match `@docs/activation_sync_plan.md`.
+  - `postgres_database` -- `databricks_postgres` (Lakebase''s default database)
+  - `create_database_objects_if_missing` -- `true`
+  - `timeseries_key` (optional) -- only if the source can have **duplicate** `primary_key_columns`. Set it to the column that decides "latest wins" (e.g. an updated-at timestamp); the synced table then keeps only the newest row per PK. Adds a dedupe cost, so omit it when PKs are already unique.
+- There is **no** `postgres_schema` spec field. The Postgres schema is taken from the **middle component of `synced_table_id`** (`{lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced` -> Postgres schema `{user_schema_prefix}`, NOT `public`, NOT `_gold`). Control the schema by setting that middle component, not a spec field.
+- GET status: `GET {workspace_url}/api/2.0/postgres/synced_tables/{synced_table_id}` -- read `status.detailed_state`.
+- DELETE: `DELETE {workspace_url}/api/2.0/postgres/synced_tables/{synced_table_id}`.
+
+**Pipeline bin-packing (cost):** do not spawn one Lakeflow pipeline per synced table. Create the FIRST candidate with the default pipeline (omit `existing_pipeline_id`), read its top-level `pipeline_id` from the GET response once healthy, then add `"existing_pipeline_id": "<pid>"` to `spec` for every remaining candidate so all synced tables share one pipeline. (Do not also set `new_pipeline_spec` when `existing_pipeline_id` is set -- at most one of the two.)
+
+**Polling pattern (required):** the create POST returns a long-running `Operation` (`{"name": "operations/{id}", "done": bool}`). Poll it to `done`, then read the synced table''s `detailed_state`. (`create_url` = `{workspace_url}/api/2.0/postgres/synced_tables`; `auth` = the bearer header; `synced_table_id` and `body` are as defined in the API contract above.)
+```
+import time, requests
+op = requests.post(create_url, headers=auth,
+                   params={"synced_table_id": synced_table_id}, json=body).json()
+op_name = op.get("name")                     # "operations/{id}"
+deadline = time.time() + 900                 # 15 minutes
+while time.time() < deadline:
+    if requests.get(f"{workspace_url}/api/2.0/{op_name}", headers=auth).json().get("done"):
+        break
+    time.sleep(10)
+st = requests.get(f"{workspace_url}/api/2.0/postgres/synced_tables/{synced_table_id}", headers=auth).json()
+state = st.get("status", {}).get("detailed_state", "")
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+if state in FAILED:
+    raise RuntimeError(state)
+assert state in HEALTHY, f"not healthy: {state}"
+```
+
+**Workshop overrides (override the sync plan if it conflicts):**
+- Synced table names must differ from source and end in `_synced`.
+- Limits: up to 16 Lakebase connections per synced table; **16 TB total logical data across all synced tables**; up to **20 synced tables per source** table; a full refresh temporarily double-counts the old + new copies toward the 16 TB quota until it completes; schema evolution is additive-only for TRIGGERED.
+- **Write-time CDF is Delta-only.** Never attempt `ALTER TABLE ... SET TBLPROPERTIES (delta.enableChangeDataFeed = true)` on an Iceberg table, materialized view, TVF, or metric view -- it will fail. Iceberg / materialized views sync as SNAPSHOT here (Automatic CDF, preview, is the non-Delta TRIGGERED path and is out of scope); TVFs and metric views are not valid sources at all and must have been resolved to underlying tables in Step 32.
+
+**Cost Controls (hard limits -- re-checked here in case Step 32 was skipped):**
+- **CONTINUOUS sync mode is banned** (per `@docs/reverse_etl.md` `sync_mode_allowlist`). If a candidate in `@docs/activation_sync_plan.md` says CONTINUOUS, convert it to SNAPSHOT (or TRIGGERED with a cron at the `triggered_min_cron_interval` floor from `@docs/reverse_etl.md` for a Delta source) and update the plan before calling the API. Do NOT POST a synced table with `scheduling_policy: "CONTINUOUS"`.
+- **Honor the TRIGGERED cron floor** from `@docs/reverse_etl.md`. Reject any cron tighter than that floor -- even a single sub-floor TRIGGERED sync can dominate workshop cost.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only. Any API call that would spawn an additional branch/endpoint is a cost regression and is not allowed in the workshop.
+- **Do NOT call `update-endpoint`** to change sizing in this step. Endpoint sizing was set in Step 32 and must stay at the values recorded in `@docs/reverse_etl.md`.
+- Before the first POST, re-run `databricks postgres get-endpoint projects/{user_app_name}/branches/production/endpoints/primary --output json` and confirm the sizing matches `@docs/reverse_etl.md`. If it has drifted, stop and re-apply from Step 32 before creating synced tables.
+
+**CLI sandbox note:** run `databricks auth login`, `databricks auth token`, and any `databricks apps ...` commands outside the IDE sandbox to avoid SSL/TLS certificate errors.
+
+**Docs:**
+- Lakebase projects (Autoscaling): https://docs.databricks.com/aws/en/oltp/projects/manage-projects
+- Synced Tables: https://docs.databricks.com/aws/en/oltp/projects/sync-tables
+- createSyncedTable REST API: https://docs.databricks.com/api/workspace/postgres/createsyncedtable
+
+---
+
+### Done When
+
+- Pre-flight `get-endpoint` confirms `min_cu=0.5`, `max_cu=2.0`, `suspend_timeout=1800s` (matches `@docs/reverse_etl.md`).
+- CDF is enabled on every Delta source that a TRIGGERED candidate points at; no CDF attempts were made on non-Delta sources.
+- No synced table was created with `scheduling_policy: "CONTINUOUS"`; every TRIGGERED entry uses a `>=24h` cron.
+- Every candidate in `@docs/activation_sync_plan.md` has been created via the REST API contract above, with `spec.branch = projects/{user_app_name}/branches/production` (which encodes the project), in dependency order.
+- Polling shows a healthy `detailed_state` for each synced table within the 15-minute cap.
+- `SELECT count(*) FROM {user_schema_prefix}.<synced_table>` returns non-zero row counts consistent with the Gold source.
+- STOP after verification -- analytics app design is the next step.
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "activation_reverse_sync"`, `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`.
+
+**Gate:** `Synced tables live` — every candidate table is synced with a healthy state and non-zero row counts.',
+'You are a Databricks engineer implementing Synced Tables for reverse ETL from the Lakehouse Gold layer into Lakebase PostgreSQL.
+
+CLI Best Practices:
+- Run CLI commands outside the IDE sandbox to avoid SSL/TLS certificate errors
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Create Synced Tables',
+'Create Synced Tables from Gold layer into Lakebase using the Databricks REST API',
+33,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+**Run this in your cloned Template Repository.**
+
+Ensure you have:
+- ✅ Completed **Design & Provision Synced Tables** (Step 32) — `reverse_etl.md` + `activation_sync_plan.md` exist and the Lakebase project is provisioned
+- ✅ **Materialized Gold tables** — the Gold pipeline has run and the `{user_schema_prefix}` Gold tables referenced in `activation_sync_plan.md` hold real rows (synced tables copy live data, not `gold_layer_design.md`)
+- ✅ The cost-capped `primary` endpoint reachable (sizing unchanged from Step 32)
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant reads the sync plan + Gold design and enables CDF where needed
+**Step 4:** It creates one synced table per candidate (in dependency order), then **polls** each to a healthy state
+**Step 5:** It **verifies** row counts in Lakebase and stops
+
+> **Client note — same outcome (synced tables created and healthy), different auth plumbing:**
+> - **IDE (Cursor/Copilot):** you authenticate to the workspace, then the assistant drives the Databricks API to create and poll each synced table.
+> - **Genie Code:** runs already authenticated inside the workspace, so it calls the same API directly — no login step.
+
+---
+
+## 2️⃣ What Are We Building?
+
+**Synced Tables** that replicate your Gold layer into Lakebase PostgreSQL so the operational app can read low-latency rows. Each candidate is created, polled to health, and verified — in dependency order so dimensions exist before facts.
+
+```mermaid
+flowchart LR
+  plan["activation_sync_plan.md (candidates, PKs, modes)"] --> cdf["Enable CDF on Delta TRIGGERED sources only"]
+  cdf --> create["Create synced tables (dims → facts)"]
+  create --> poll["Poll until healthy (≤ 15 min)"]
+  poll -->|healthy| verify["Verify row counts in Lakebase"]
+  poll -->|failed| recreate["Delete + recreate (never edit in place)"]
+  recreate --> create
+```
+
+A synced table is **healthy** once its state reaches a terminal "online" value — the first load has finished and the table is ready to serve reads.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Write-time CDF only where valid** | Write-time Change Data Feed is enabled only on Delta sources backing TRIGGERED candidates — never on Iceberg, materialized views, TVFs, or metric views (it fails there); non-Delta sources sync as SNAPSHOT |
+| **DELETE + recreate** | A wrong definition is deleted and recreated, never edited in place, so state stays consistent |
+| **Cost re-checks** | CONTINUOUS stays banned, the ≥24h cron floor is honored, and no new branch/endpoint is created — re-enforced here in case Step 32 was skipped |
+| **Dependency ordering** | Dims sync before facts so foreign-key targets land first |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Pre-flight** — the assistant reads the plan docs and confirms the endpoint caps did not drift from `reverse_etl.md`.
+2. **CDF gate** — it turns on Change Data Feed for each Delta source behind a TRIGGERED candidate (skipping non-Delta sources, where it doesn''t apply).
+3. **Create** — it creates one synced table per candidate in dependency order, so dimensions land before the facts that reference them.
+4. **Poll** — it waits for each table to finish its first load and reach a healthy state (≤15 min), deleting and recreating any that fail.
+5. **Verify** — it confirms each table landed a non-zero row count in Lakebase before handing off.
+
+### Reference: Capacity Constraints
+
+- Each synced table uses up to **16 connections** to the Lakebase database
+- Total logical data limit: **16 TB** across all synced tables (recommended <1 TB per table that needs refreshes)
+- Up to **20 synced tables per source** table
+- A **full refresh temporarily double-counts** the old + new copies toward the 16 TB quota until the new sync completes
+- Schema evolution: only **additive changes** for Triggered mode
+- Throughput: ~150 rows/sec/CU (Triggered), ~2,000 rows/sec/CU (Snapshot)
+
+### Reference: Scheduling Subsequent Syncs
+
+After initial sync, Snapshot and Triggered modes need explicit triggers via REST API or Lakeflow Jobs cron schedule.
+
+### Docs
+
+- [Synced Tables](https://docs.databricks.com/aws/en/oltp/projects/sync-tables)
+- [createSyncedTable REST API](https://docs.databricks.com/api/workspace/postgres/createsyncedtable)',
+'## Expected Output
+
+- [ ] CDF enabled on required source tables
+- [ ] All synced tables created in dependency order
+- [ ] Sync status confirmed healthy for each table
+- [ ] Row counts verified in Lakebase',
+'Create the Synced Tables from my Gold layer into Lakebase.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Design Analytics App
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -20341,6 +20775,194 @@ Confirm counts are non-zero and consistent with the Gold source row counts.
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- activation_reverse_sync (genie-code fork) v2: the Provisioned `database` API / `DatabaseInstancesAPI` is named as retired, not as a Provisioned-only option; use the `postgres` REST endpoints (supersedes input_id 925); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1337, 'activation_reverse_sync', 'genie-code',
+'Reverse-sync the gold Lakehouse tables into Lakebase as synced tables. Before this step Lakebase has no data; after it, each synced table is created in dependency order, healthy, and row-count-verified in Lakebase.
+
+This will involve the following steps:
+
+- **Read the plan docs** — `<artifact_root>`-anchored paths.
+- **Pre-flight** — confirm the endpoint caps did not drift (read-only).
+- **Enable CDF** — on Delta sources for TRIGGERED candidates only (gated).
+- **Create the synced tables** — via the REST client, in dependency order.
+- **Poll and verify** — poll each to a healthy state, then verify row counts in Lakebase.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT use the `postgres` SDK module, the retired Provisioned `database` API, or the `databricks postgres` CLI. Synced tables are created with the pre-authenticated REST client (`w.api_client.do`); you are already authenticated — never run `databricks auth login`.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create synced tables with `databricks.sdk.service.postgres` (**absent** in this runtime — SDK 0.67.0), `databricks.sdk.service.database.DatabaseInstancesAPI` (the **retired** Provisioned `database` API — Provisioned Lakebase is retired; use the `postgres` REST endpoints), or the `databricks postgres` CLI (**blocked** on Genie Code). ❌ **NEVER** run `databricks auth login` / `databricks auth token` — `runDatabricksCli` and the `w` client are already pre-authenticated to `{workspace_url}`.
+
+✅ Create / poll / verify synced tables with the pre-authenticated `WorkspaceClient` via `executeCode`: `w.api_client.do("POST" | "GET" | "DELETE", "/api/2.0/postgres/synced_tables…")`. ✅ Enabling Change Data Feed on a **source Delta table** with `spark.sql` IS allowed here — it is a source-table property, not a synced-table create (the bundle-only invariant from the data-layer forks does not apply to a one-off `ALTER TABLE` on an already-deployed Gold table).
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "activation_reverse_sync"` and `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop`
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the data-product bundle whose `.vibecoding-state.md` is the activation track''s live state file (the SAME one Step 32 wrote). Referred to below as `<DP_BUNDLE_ROOT>`.
+
+If `enter` reports the prior gate is not `Synced tables planned`, STOP — finish the **Design & Provision Synced Tables** step (32) first. If `enter` has not run in this thread, run it now. (Resilience: if that gate is absent yet `<artifact_root>/docs/reverse_etl.md` AND a provisioned `primary` endpoint both exist, provisioning already happened and the gate write was likely missed — reconcile by re-running Step 32''s `exit` to record it, rather than silently proceeding or re-provisioning.)
+
+**On resume after a context reset:** trust the live state file over any chat summary — a synced table already created and healthy is DONE; before recreating, GET it first (`/api/2.0/postgres/synced_tables/{synced_table_id}`) and skip if already `ONLINE`.
+
+### Step 1 — Read the plan docs (`<artifact_root>`-anchored paths, NOT `@docs/…`)
+
+Read these back at runtime; do NOT restate their values in the prompt:
+
+- `<artifact_root>/docs/reverse_etl.md` — authoritative environment block (workspace, catalog, `user_app_name`/project, `production` branch, endpoint, `databricks_postgres` database, `{user_schema_prefix}` Postgres schema, mode, and the cost-control block).
+- `<artifact_root>/docs/activation_sync_plan.md` — the source of truth for which objects to sync, PKs, sync modes, type notes, and dependency order.
+- `<artifact_root>/docs/gold_layer_design.md` — confirm the Gold source table names and columns, then confirm the tables are **materialized** in `{lakehouse_default_catalog}.{user_schema_prefix}` (the Gold pipeline has run and the tables hold real rows — synced tables copy live data, not the design doc). If a source table is missing or empty, STOP and finish the Gold pipeline first.
+
+### Step 2 — Pre-flight: confirm the endpoint caps did not drift (read-only)
+
+Before the first create, read-only GET the endpoint and confirm it still matches `reverse_etl.md`:
+
+```python
+ep = w.api_client.do(
+    "GET",
+    "/api/2.0/postgres/projects/<user_app_name>/branches/production/endpoints/primary",
+)
+# assert min_cu == 0.5, max_cu == 2.0, suspend_timeout_duration == "1800s"
+```
+
+If sizing has drifted, STOP and re-apply from Step 32 (re-run the **Design & Provision Synced Tables** provisioning step) — do NOT call `update-endpoint` here.
+
+### Step 3 — Enable CDF on Delta sources for TRIGGERED candidates only (gated)
+
+For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed. **Skip SNAPSHOT, and skip any non-Delta source** (Iceberg / materialized view) — those sync as SNAPSHOT here and `ALTER TABLE … delta.enableChangeDataFeed` fails on them (Automatic CDF is the preview path for non-Delta TRIGGERED, out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32. Gate each with a format check so you never attempt CDF on a non-Delta source:
+
+```python
+fmt = spark.sql("DESCRIBE DETAIL <cat>.<schema>.<source>").collect()[0].asDict().get("format")
+if fmt == "delta":
+    spark.sql("ALTER TABLE <cat>.<schema>.<source> SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+else:
+    print(f"skip CDF — <source> is {fmt}, not delta (SNAPSHOT only)")
+```
+
+If every candidate in `activation_sync_plan.md` is SNAPSHOT (the workshop default), Step 3 is a no-op — skip it entirely and go to Step 4.
+
+### Step 4 — Create each synced table via the REST client (dependency order)
+
+For each candidate in `activation_sync_plan.md`, in dependency order (dims before facts), POST with the **unwrapped `SyncedTable` body** and `synced_table_id` as a **query parameter** (the create-body shape pinned for the Autoscaling `/postgres/` route — the fields go directly under `spec`, NOT nested inside an extra `"synced_table"` wrapper):
+
+```python
+synced_table_id = "{lakehouse_default_catalog}.{user_schema_prefix}." + name + "_synced"
+body = {
+    "name": synced_table_id,
+    "spec": {
+        "source_table_full_name": "<cat>.<schema>.<gold_source>",
+        "branch": "projects/{user_app_name}/branches/production",   # Autoscaling target
+        "primary_key_columns": [ ... ],                              # from the sync plan
+        "scheduling_policy": "SNAPSHOT",   # or "TRIGGERED"; NEVER "CONTINUOUS"
+        "postgres_database": "databricks_postgres",
+        "create_database_objects_if_missing": True,
+    },
+}
+# NOTE: there is no `postgres_schema` field. The Postgres schema is taken from the
+# middle component of synced_table_id ({lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced
+# -> Postgres schema {user_schema_prefix}, NOT public, NOT _gold). Set it via that middle component.
+op = w.api_client.do(
+    "POST", "/api/2.0/postgres/synced_tables",
+    query={"synced_table_id": synced_table_id}, body=body,
+)
+```
+
+🔴 **Confirm field-exactness on the FIRST create.** The body shape is pinned from probing, but if the first POST returns a validation error, advance it (read the error, adjust the offending field) BEFORE looping the rest — do not blast the whole candidate list against an unverified body. Synced names MUST differ from source, end in `_synced`, and be `[A-Za-z0-9_]+` only.
+
+**Bin-pack into one pipeline (cost) — then trigger it ONCE:**
+1. Create the FIRST candidate WITHOUT `existing_pipeline_id` (default pipeline); poll it to healthy, then read `pid = st.get("pipeline_id")` (top-level field on the synced-table GET).
+2. Create every REMAINING candidate WITH `"existing_pipeline_id": pid` in `spec` (do NOT also set `new_pipeline_spec` — at most one of the two).
+3. 🔴 **A bin-packed table does NOT auto-run.** Once the first table finished, the shared pipeline is IDLE, so a table added via `existing_pipeline_id` stays `SYNCED_TABLE_OFFLINE` forever if you only wait (this is the 15-minute stall). After the LAST create, trigger the shared pipeline exactly ONCE, THEN poll the rest to healthy:
+
+```python
+w.api_client.do("POST", f"/api/2.0/pipelines/{pid}/updates", body={"full_refresh": False})
+```
+
+(This POST is permitted by the executeCode action-safety checker — it is a pipeline run, not a `postgres` project/endpoint mutation.)
+
+### Step 5 — Poll the long-running operation to a healthy state
+
+Poll the synced table''s OWN `status.detailed_state` until a terminal healthy `SYNCED_TABLE_*` value — it is the source of truth on the Autoscaling `/postgres/` route. The create response also returns a long-running `Operation`, but `GET /api/2.0/{op_name}` MAY 404 on this route, so treat it as best-effort and gate on `detailed_state`, NOT on the operation. Cap at 15 minutes per table:
+
+```python
+import time
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+deadline = time.time() + 900
+state = ""
+while time.time() < deadline:
+    st = w.api_client.do("GET", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+    state = (st.get("status") or {}).get("detailed_state", "")   # authoritative signal
+    if state in HEALTHY or state in FAILED:
+        break
+    time.sleep(10)
+# (the create''s Operation name is best-effort only: GET /api/2.0/{op_name} MAY 404 on this route)
+# healthy terminal states: SYNCED_TABLE_ONLINE / SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE /
+#   SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE / SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE
+# failed states: SYNCED_TABLE_OFFLINE_FAILED / SYNCED_TABLE_ONLINE_PIPELINE_FAILED
+# (there is NO *_SNAPSHOT_UPDATED state — a completed SNAPSHOT lands in ONLINE_NO_PENDING_UPDATE)
+```
+
+If `detailed_state` reaches `SYNCED_TABLE_OFFLINE_FAILED` or `SYNCED_TABLE_ONLINE_PIPELINE_FAILED`, surface the full `status` payload, then DELETE and recreate — never edit in place:
+
+```python
+w.api_client.do("DELETE", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+```
+
+(The `Operation` path is best-effort and may 404 on the `/postgres/` route — `status.detailed_state` from the synced-table GET is authoritative; gate on it, not on the operation.)
+
+### Step 6 — Verify row counts in Lakebase
+
+Confirm each synced table landed rows. Prefer the no-connection paths; drop to Postgres only if you need a live read:
+
+1. **PRIMARY (authoritative, no DB connection):** read `status.synced_row_count` from the Step 5 GET and confirm it is non-zero and matches the Gold source `SELECT count(*)`.
+2. **FALLBACK (no DB connection):** Spark SQL on the synced UC object — `spark.sql("SELECT count(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced").collect()`.
+3. **Live Postgres read (`psycopg2`, pre-installed):** this DOES work from serverless, but the credentials response returns a token with **no username**, so you MUST supply the full recipe or it fails with a SASL auth error:
+
+```python
+cred = w.api_client.do(
+    "POST", "/api/2.0/postgres/credentials",
+    body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"},
+)
+import psycopg2
+conn = psycopg2.connect(
+    host=lakebase_host,                    # from reverse_etl.md
+    port=5432,
+    dbname="databricks_postgres",
+    user=w.current_user.me().user_name,    # NOT in the credential payload — you must supply it
+    password=cred.get("token"),
+    sslmode="require",
+)
+#   SELECT count(*) FROM {user_schema_prefix}.<table>_synced
+```
+
+Use path 3 only for a live Postgres read; for a row-count check, paths 1-2 are faster and cannot SASL-fail. (Do NOT conclude "psycopg2 does not work from serverless" — downstream steps, the app build and CDF discovery, use `psycopg2` with this exact recipe, so it must be correct, not avoided.)
+
+Confirm counts are non-zero and consistent with the Gold source row counts.
+
+### Cost re-checks (hard limits — re-enforced here in case Step 32 was skipped)
+
+- **CONTINUOUS sync mode is banned.** Never POST `scheduling_policy: "CONTINUOUS"`. Convert any CONTINUOUS candidate to SNAPSHOT (or TRIGGERED with a `>=24h` cron for a Delta source) and update the plan before calling the API.
+- **Honor the TRIGGERED cron floor** (`triggered_min_cron_interval` from `reverse_etl.md`, default 24h). Reject any cron tighter than the floor.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only — each extra endpoint is independently billable.
+- **Do NOT call `update-endpoint`** — endpoint sizing was set by Step 32''s bundle and must stay at the recorded values.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- activation_app_design (genie-code fork) — DESIGN-ONLY: author the analytics UI design doc over the SYNCED Lakebase tables; AppKit/<APP_ROOT> extend-vs-greenfield re-keyed; no scaffold/build/deploy; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -25847,6 +26469,280 @@ After initial sync, Snapshot and Triggered modes need explicit triggers via REST
 - [ ] Sync status confirmed healthy for each table
 - [ ] Row counts verified in Lakebase', true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- insights_reverse_sync (default, version 2)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1338, 'insights_reverse_sync', '> **Insights path.** This copy is used only by the Insights view. There is no Bronze/Silver/Gold bundle and no `gold_layer_design.md`; your governed Metric View, Genie space and dashboard came from the Genie Accelerator steps, and their base tables may live in any schema.
+
+Reverse-sync the gold Lakehouse tables into Lakebase as synced tables. Before this step Lakebase has no data; after it, each synced table is created in dependency order, healthy, and row-count-verified in Lakebase.
+
+This will involve the following steps:
+
+- **Read the plan docs** — `<artifact_root>`-anchored paths.
+- **Pre-flight** — confirm the endpoint caps did not drift (read-only).
+- **Enable CDF** — on Delta sources for TRIGGERED candidates only (gated).
+- **Create the synced tables** — via the REST client, in dependency order.
+- **Poll and verify** — poll each to a healthy state, then verify row counts in Lakebase.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT use the `postgres` SDK module, the retired Provisioned `database` API, or the `databricks postgres` CLI. Synced tables are created with the pre-authenticated REST client (`w.api_client.do`); you are already authenticated — never run `databricks auth login`.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create synced tables with `databricks.sdk.service.postgres` (**absent** in this runtime — SDK 0.67.0), `databricks.sdk.service.database.DatabaseInstancesAPI` (the **retired** Provisioned `database` API — Provisioned Lakebase is retired; use the `postgres` REST endpoints), or the `databricks postgres` CLI (**blocked** on Genie Code). ❌ **NEVER** run `databricks auth login` / `databricks auth token` — `runDatabricksCli` and the `w` client are already pre-authenticated to `{workspace_url}`.
+
+✅ Create / poll / verify synced tables with the pre-authenticated `WorkspaceClient` via `executeCode`: `w.api_client.do("POST" | "GET" | "DELETE", "/api/2.0/postgres/synced_tables…")`. ✅ Enabling Change Data Feed on a **source Delta table** with `spark.sql` IS allowed here — it is a source-table property, not a synced-table create (the bundle-only invariant from the data-layer forks does not apply to a one-off `ALTER TABLE` on an already-deployed Gold table).
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "activation_reverse_sync"` and `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop`
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the data-product bundle whose `.vibecoding-state.md` is the activation track''s live state file (the SAME one Step 32 wrote). Referred to below as `<DP_BUNDLE_ROOT>`.
+
+If `enter` reports the prior gate is not `Synced tables planned`, STOP — finish the **Design & Provision Synced Tables** step (32) first. If `enter` has not run in this thread, run it now. (Resilience: if that gate is absent yet `<artifact_root>/docs/reverse_etl.md` AND a provisioned `primary` endpoint both exist, provisioning already happened and the gate write was likely missed — reconcile by re-running Step 32''s `exit` to record it, rather than silently proceeding or re-provisioning.)
+
+**On resume after a context reset:** trust the live state file over any chat summary — a synced table already created and healthy is DONE; before recreating, GET it first (`/api/2.0/postgres/synced_tables/{synced_table_id}`) and skip if already `ONLINE`.
+
+### Step 1 — Read the plan docs (`<artifact_root>`-anchored paths, NOT `@docs/…`)
+
+Read these back at runtime; do NOT restate their values in the prompt:
+
+- `<artifact_root>/docs/reverse_etl.md` — authoritative environment block (workspace, catalog, `user_app_name`/project, `production` branch, endpoint, `databricks_postgres` database, `{user_schema_prefix}` Postgres schema, mode, and the cost-control block).
+- `<artifact_root>/docs/activation_sync_plan.md` — the source of truth for which objects to sync, PKs, sync modes, type notes, and dependency order.
+- The source tables listed in `activation_sync_plan.md` (fully qualified names, any schema) — confirm each one is **materialized** and holds real rows with a read-only `SELECT count(*)` (synced tables copy live data). If `<artifact_root>/docs/gold_layer_design.md` exists, also cross-check names and columns against it. If a source table is missing or empty, STOP and report it.
+- The UC schema the synced tables land in, `{lakehouse_default_catalog}.{user_schema_prefix}` — check it exists read-only (`w.schemas.get(...)`). If it does not, create just that schema (`CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{user_schema_prefix}`). Never create a catalog.
+
+### Step 2 — Pre-flight: confirm the endpoint caps did not drift (read-only)
+
+Before the first create, read-only GET the endpoint and confirm it still matches `reverse_etl.md`:
+
+```python
+ep = w.api_client.do(
+    "GET",
+    "/api/2.0/postgres/projects/<user_app_name>/branches/production/endpoints/primary",
+)
+# assert min_cu == 0.5, max_cu == 2.0, suspend_timeout_duration == "1800s"
+```
+
+If sizing has drifted, STOP and re-apply from Step 32 (re-run the **Design & Provision Synced Tables** provisioning step) — do NOT call `update-endpoint` here.
+
+### Step 3 — Enable CDF on Delta sources for TRIGGERED candidates only (gated)
+
+For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed. **Skip SNAPSHOT, and skip any non-Delta source** (Iceberg / materialized view) — those sync as SNAPSHOT here and `ALTER TABLE … delta.enableChangeDataFeed` fails on them (Automatic CDF is the preview path for non-Delta TRIGGERED, out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32. Gate each with a format check so you never attempt CDF on a non-Delta source:
+
+```python
+fmt = spark.sql("DESCRIBE DETAIL <cat>.<schema>.<source>").collect()[0].asDict().get("format")
+if fmt == "delta":
+    spark.sql("ALTER TABLE <cat>.<schema>.<source> SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+else:
+    print(f"skip CDF — <source> is {fmt}, not delta (SNAPSHOT only)")
+```
+
+If every candidate in `activation_sync_plan.md` is SNAPSHOT (the workshop default), Step 3 is a no-op — skip it entirely and go to Step 4.
+
+### Step 4 — Create each synced table via the REST client (dependency order)
+
+For each candidate in `activation_sync_plan.md`, in dependency order (dims before facts), POST with the **unwrapped `SyncedTable` body** and `synced_table_id` as a **query parameter** (the create-body shape pinned for the Autoscaling `/postgres/` route — the fields go directly under `spec`, NOT nested inside an extra `"synced_table"` wrapper):
+
+```python
+synced_table_id = "{lakehouse_default_catalog}.{user_schema_prefix}." + name + "_synced"
+body = {
+    "name": synced_table_id,
+    "spec": {
+        "source_table_full_name": "<cat>.<schema>.<gold_source>",
+        "branch": "projects/{user_app_name}/branches/production",   # Autoscaling target
+        "primary_key_columns": [ ... ],                              # from the sync plan
+        "scheduling_policy": "SNAPSHOT",   # or "TRIGGERED"; NEVER "CONTINUOUS"
+        "postgres_database": "databricks_postgres",
+        "create_database_objects_if_missing": True,
+    },
+}
+# NOTE: there is no `postgres_schema` field. The Postgres schema is taken from the
+# middle component of synced_table_id ({lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced
+# -> Postgres schema {user_schema_prefix}, NOT public, NOT _gold). Set it via that middle component.
+op = w.api_client.do(
+    "POST", "/api/2.0/postgres/synced_tables",
+    query={"synced_table_id": synced_table_id}, body=body,
+)
+```
+
+🔴 **Confirm field-exactness on the FIRST create.** The body shape is pinned from probing, but if the first POST returns a validation error, advance it (read the error, adjust the offending field) BEFORE looping the rest — do not blast the whole candidate list against an unverified body. Synced names MUST differ from source, end in `_synced`, and be `[A-Za-z0-9_]+` only.
+
+**Bin-pack into one pipeline (cost) — then trigger it ONCE:**
+1. Create the FIRST candidate WITHOUT `existing_pipeline_id` (default pipeline); poll it to healthy, then read `pid = st.get("pipeline_id")` (top-level field on the synced-table GET).
+2. Create every REMAINING candidate WITH `"existing_pipeline_id": pid` in `spec` (do NOT also set `new_pipeline_spec` — at most one of the two).
+3. 🔴 **A bin-packed table does NOT auto-run.** Once the first table finished, the shared pipeline is IDLE, so a table added via `existing_pipeline_id` stays `SYNCED_TABLE_OFFLINE` forever if you only wait (this is the 15-minute stall). After the LAST create, trigger the shared pipeline exactly ONCE, THEN poll the rest to healthy:
+
+```python
+w.api_client.do("POST", f"/api/2.0/pipelines/{pid}/updates", body={"full_refresh": False})
+```
+
+(This POST is permitted by the executeCode action-safety checker — it is a pipeline run, not a `postgres` project/endpoint mutation.)
+
+### Step 5 — Poll the long-running operation to a healthy state
+
+Poll the synced table''s OWN `status.detailed_state` until a terminal healthy `SYNCED_TABLE_*` value — it is the source of truth on the Autoscaling `/postgres/` route. The create response also returns a long-running `Operation`, but `GET /api/2.0/{op_name}` MAY 404 on this route, so treat it as best-effort and gate on `detailed_state`, NOT on the operation. Cap at 15 minutes per table:
+
+```python
+import time
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+deadline = time.time() + 900
+state = ""
+while time.time() < deadline:
+    st = w.api_client.do("GET", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+    state = (st.get("status") or {}).get("detailed_state", "")   # authoritative signal
+    if state in HEALTHY or state in FAILED:
+        break
+    time.sleep(10)
+# (the create''s Operation name is best-effort only: GET /api/2.0/{op_name} MAY 404 on this route)
+# healthy terminal states: SYNCED_TABLE_ONLINE / SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE /
+#   SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE / SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE
+# failed states: SYNCED_TABLE_OFFLINE_FAILED / SYNCED_TABLE_ONLINE_PIPELINE_FAILED
+# (there is NO *_SNAPSHOT_UPDATED state — a completed SNAPSHOT lands in ONLINE_NO_PENDING_UPDATE)
+```
+
+If `detailed_state` reaches `SYNCED_TABLE_OFFLINE_FAILED` or `SYNCED_TABLE_ONLINE_PIPELINE_FAILED`, surface the full `status` payload, then DELETE and recreate — never edit in place:
+
+```python
+w.api_client.do("DELETE", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+```
+
+(The `Operation` path is best-effort and may 404 on the `/postgres/` route — `status.detailed_state` from the synced-table GET is authoritative; gate on it, not on the operation.)
+
+### Step 6 — Verify row counts in Lakebase
+
+Confirm each synced table landed rows. Prefer the no-connection paths; drop to Postgres only if you need a live read:
+
+1. **PRIMARY (authoritative, no DB connection):** read `status.synced_row_count` from the Step 5 GET and confirm it is non-zero and matches the Gold source `SELECT count(*)`.
+2. **FALLBACK (no DB connection):** Spark SQL on the synced UC object — `spark.sql("SELECT count(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced").collect()`.
+3. **Live Postgres read (`psycopg2`, pre-installed):** this DOES work from serverless, but the credentials response returns a token with **no username**, so you MUST supply the full recipe or it fails with a SASL auth error:
+
+```python
+cred = w.api_client.do(
+    "POST", "/api/2.0/postgres/credentials",
+    body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"},
+)
+import psycopg2
+conn = psycopg2.connect(
+    host=lakebase_host,                    # from reverse_etl.md
+    port=5432,
+    dbname="databricks_postgres",
+    user=w.current_user.me().user_name,    # NOT in the credential payload — you must supply it
+    password=cred.get("token"),
+    sslmode="require",
+)
+#   SELECT count(*) FROM {user_schema_prefix}.<table>_synced
+```
+
+Use path 3 only for a live Postgres read; for a row-count check, paths 1-2 are faster and cannot SASL-fail. (Do NOT conclude "psycopg2 does not work from serverless" — downstream steps, the app build and CDF discovery, use `psycopg2` with this exact recipe, so it must be correct, not avoided.)
+
+Confirm counts are non-zero and consistent with the Gold source row counts.
+
+### Cost re-checks (hard limits — re-enforced here in case Step 32 was skipped)
+
+- **CONTINUOUS sync mode is banned.** Never POST `scheduling_policy: "CONTINUOUS"`. Convert any CONTINUOUS candidate to SNAPSHOT (or TRIGGERED with a `>=24h` cron for a Delta source) and update the plan before calling the API.
+- **Honor the TRIGGERED cron floor** (`triggered_min_cron_interval` from `reverse_etl.md`, default 24h). Reject any cron tighter than the floor.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only — each extra endpoint is independently billable.
+- **Do NOT call `update-endpoint`** — endpoint sizing was set by Step 32''s bundle and must stay at the recorded values.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.', '', 'Copy the Data for the App (Insights)', 'Insights copy of Create Synced Tables: sources come from the sync plan by fully qualified name, with no Gold design required.', 33, '> **Insights path.** This copy is used only by the Insights view. There is no Bronze/Silver/Gold bundle and no `gold_layer_design.md`; your governed Metric View, Genie space and dashboard came from the Genie Accelerator steps, and their base tables may live in any schema.
+
+## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+**Run this in your cloned Template Repository.**
+
+Ensure you have:
+- ✅ Completed **Design & Provision Synced Tables** (Step 32) — `reverse_etl.md` + `activation_sync_plan.md` exist and the Lakebase project is provisioned
+- ✅ **Materialized Gold tables** — the Gold pipeline has run and the `{user_schema_prefix}` Gold tables referenced in `activation_sync_plan.md` hold real rows (synced tables copy live data, not `gold_layer_design.md`)
+- ✅ The cost-capped `primary` endpoint reachable (sizing unchanged from Step 32)
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant reads the sync plan + Gold design and enables CDF where needed
+**Step 4:** It creates one synced table per candidate (in dependency order), then **polls** each to a healthy state
+**Step 5:** It **verifies** row counts in Lakebase and stops
+
+> **Client note — same outcome (synced tables created and healthy), different auth plumbing:**
+> - **IDE (Cursor/Copilot):** you authenticate to the workspace, then the assistant drives the Databricks API to create and poll each synced table.
+> - **Genie Code:** runs already authenticated inside the workspace, so it calls the same API directly — no login step.
+
+---
+
+## 2️⃣ What Are We Building?
+
+**Synced Tables** that replicate your Gold layer into Lakebase PostgreSQL so the operational app can read low-latency rows. Each candidate is created, polled to health, and verified — in dependency order so dimensions exist before facts.
+
+```mermaid
+flowchart LR
+  plan["activation_sync_plan.md (candidates, PKs, modes)"] --> cdf["Enable CDF on Delta TRIGGERED sources only"]
+  cdf --> create["Create synced tables (dims → facts)"]
+  create --> poll["Poll until healthy (≤ 15 min)"]
+  poll -->|healthy| verify["Verify row counts in Lakebase"]
+  poll -->|failed| recreate["Delete + recreate (never edit in place)"]
+  recreate --> create
+```
+
+A synced table is **healthy** once its state reaches a terminal "online" value — the first load has finished and the table is ready to serve reads.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Write-time CDF only where valid** | Write-time Change Data Feed is enabled only on Delta sources backing TRIGGERED candidates — never on Iceberg, materialized views, TVFs, or metric views (it fails there); non-Delta sources sync as SNAPSHOT |
+| **DELETE + recreate** | A wrong definition is deleted and recreated, never edited in place, so state stays consistent |
+| **Cost re-checks** | CONTINUOUS stays banned, the ≥24h cron floor is honored, and no new branch/endpoint is created — re-enforced here in case Step 32 was skipped |
+| **Dependency ordering** | Dims sync before facts so foreign-key targets land first |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Pre-flight** — the assistant reads the plan docs and confirms the endpoint caps did not drift from `reverse_etl.md`.
+2. **CDF gate** — it turns on Change Data Feed for each Delta source behind a TRIGGERED candidate (skipping non-Delta sources, where it doesn''t apply).
+3. **Create** — it creates one synced table per candidate in dependency order, so dimensions land before the facts that reference them.
+4. **Poll** — it waits for each table to finish its first load and reach a healthy state (≤15 min), deleting and recreating any that fail.
+5. **Verify** — it confirms each table landed a non-zero row count in Lakebase before handing off.
+
+### Reference: Capacity Constraints
+
+- Each synced table uses up to **16 connections** to the Lakebase database
+- Total logical data limit: **16 TB** across all synced tables (recommended <1 TB per table that needs refreshes)
+- Up to **20 synced tables per source** table
+- A **full refresh temporarily double-counts** the old + new copies toward the 16 TB quota until the new sync completes
+- Schema evolution: only **additive changes** for Triggered mode
+- Throughput: ~150 rows/sec/CU (Triggered), ~2,000 rows/sec/CU (Snapshot)
+
+### Reference: Scheduling Subsequent Syncs
+
+After initial sync, Snapshot and Triggered modes need explicit triggers via REST API or Lakeflow Jobs cron schedule.
+
+### Docs
+
+- [Synced Tables](https://docs.databricks.com/aws/en/oltp/projects/sync-tables)
+- [createSyncedTable REST API](https://docs.databricks.com/api/workspace/postgres/createsyncedtable)', '## Expected Output
+
+- [ ] CDF enabled on required source tables
+- [ ] All synced tables created in dependency order
+- [ ] Sync status confirmed healthy for each table
+- [ ] Row counts verified in Lakebase', true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- insights_reverse_sync (genie-code fork)
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -26033,6 +26929,193 @@ Confirm counts are non-zero and consistent with the Gold source row counts.
 **State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
 
 **Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.', '', true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- insights_reverse_sync (genie-code fork, version 2)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1339, 'insights_reverse_sync', 'genie-code', '> **Insights path.** This copy is used only by the Insights view. There is no Bronze/Silver/Gold bundle and no `gold_layer_design.md`; your governed Metric View, Genie space and dashboard came from the Genie Accelerator steps, and their base tables may live in any schema.
+
+Reverse-sync the gold Lakehouse tables into Lakebase as synced tables. Before this step Lakebase has no data; after it, each synced table is created in dependency order, healthy, and row-count-verified in Lakebase.
+
+This will involve the following steps:
+
+- **Read the plan docs** — `<artifact_root>`-anchored paths.
+- **Pre-flight** — confirm the endpoint caps did not drift (read-only).
+- **Enable CDF** — on Delta sources for TRIGGERED candidates only (gated).
+- **Create the synced tables** — via the REST client, in dependency order.
+- **Poll and verify** — poll each to a healthy state, then verify row counts in Lakebase.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT use the `postgres` SDK module, the retired Provisioned `database` API, or the `databricks postgres` CLI. Synced tables are created with the pre-authenticated REST client (`w.api_client.do`); you are already authenticated — never run `databricks auth login`.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create synced tables with `databricks.sdk.service.postgres` (**absent** in this runtime — SDK 0.67.0), `databricks.sdk.service.database.DatabaseInstancesAPI` (the **retired** Provisioned `database` API — Provisioned Lakebase is retired; use the `postgres` REST endpoints), or the `databricks postgres` CLI (**blocked** on Genie Code). ❌ **NEVER** run `databricks auth login` / `databricks auth token` — `runDatabricksCli` and the `w` client are already pre-authenticated to `{workspace_url}`.
+
+✅ Create / poll / verify synced tables with the pre-authenticated `WorkspaceClient` via `executeCode`: `w.api_client.do("POST" | "GET" | "DELETE", "/api/2.0/postgres/synced_tables…")`. ✅ Enabling Change Data Feed on a **source Delta table** with `spark.sql` IS allowed here — it is a source-table property, not a synced-table create (the bundle-only invariant from the data-layer forks does not apply to a one-off `ALTER TABLE` on an already-deployed Gold table).
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "activation_reverse_sync"` and `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop`
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the data-product bundle whose `.vibecoding-state.md` is the activation track''s live state file (the SAME one Step 32 wrote). Referred to below as `<DP_BUNDLE_ROOT>`.
+
+If `enter` reports the prior gate is not `Synced tables planned`, STOP — finish the **Design & Provision Synced Tables** step (32) first. If `enter` has not run in this thread, run it now. (Resilience: if that gate is absent yet `<artifact_root>/docs/reverse_etl.md` AND a provisioned `primary` endpoint both exist, provisioning already happened and the gate write was likely missed — reconcile by re-running Step 32''s `exit` to record it, rather than silently proceeding or re-provisioning.)
+
+**On resume after a context reset:** trust the live state file over any chat summary — a synced table already created and healthy is DONE; before recreating, GET it first (`/api/2.0/postgres/synced_tables/{synced_table_id}`) and skip if already `ONLINE`.
+
+### Step 1 — Read the plan docs (`<artifact_root>`-anchored paths, NOT `@docs/…`)
+
+Read these back at runtime; do NOT restate their values in the prompt:
+
+- `<artifact_root>/docs/reverse_etl.md` — authoritative environment block (workspace, catalog, `user_app_name`/project, `production` branch, endpoint, `databricks_postgres` database, `{user_schema_prefix}` Postgres schema, mode, and the cost-control block).
+- `<artifact_root>/docs/activation_sync_plan.md` — the source of truth for which objects to sync, PKs, sync modes, type notes, and dependency order.
+- The source tables listed in `activation_sync_plan.md` (fully qualified names, any schema) — confirm each one is **materialized** and holds real rows with a read-only `SELECT count(*)` (synced tables copy live data). If `<artifact_root>/docs/gold_layer_design.md` exists, also cross-check names and columns against it. If a source table is missing or empty, STOP and report it.
+- The UC schema the synced tables land in, `{lakehouse_default_catalog}.{user_schema_prefix}` — check it exists read-only (`w.schemas.get(...)`). If it does not, create just that schema (`CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{user_schema_prefix}`). Never create a catalog.
+
+### Step 2 — Pre-flight: confirm the endpoint caps did not drift (read-only)
+
+Before the first create, read-only GET the endpoint and confirm it still matches `reverse_etl.md`:
+
+```python
+ep = w.api_client.do(
+    "GET",
+    "/api/2.0/postgres/projects/<user_app_name>/branches/production/endpoints/primary",
+)
+# assert min_cu == 0.5, max_cu == 2.0, suspend_timeout_duration == "1800s"
+```
+
+If sizing has drifted, STOP and re-apply from Step 32 (re-run the **Design & Provision Synced Tables** provisioning step) — do NOT call `update-endpoint` here.
+
+### Step 3 — Enable CDF on Delta sources for TRIGGERED candidates only (gated)
+
+For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed. **Skip SNAPSHOT, and skip any non-Delta source** (Iceberg / materialized view) — those sync as SNAPSHOT here and `ALTER TABLE … delta.enableChangeDataFeed` fails on them (Automatic CDF is the preview path for non-Delta TRIGGERED, out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32. Gate each with a format check so you never attempt CDF on a non-Delta source:
+
+```python
+fmt = spark.sql("DESCRIBE DETAIL <cat>.<schema>.<source>").collect()[0].asDict().get("format")
+if fmt == "delta":
+    spark.sql("ALTER TABLE <cat>.<schema>.<source> SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+else:
+    print(f"skip CDF — <source> is {fmt}, not delta (SNAPSHOT only)")
+```
+
+If every candidate in `activation_sync_plan.md` is SNAPSHOT (the workshop default), Step 3 is a no-op — skip it entirely and go to Step 4.
+
+### Step 4 — Create each synced table via the REST client (dependency order)
+
+For each candidate in `activation_sync_plan.md`, in dependency order (dims before facts), POST with the **unwrapped `SyncedTable` body** and `synced_table_id` as a **query parameter** (the create-body shape pinned for the Autoscaling `/postgres/` route — the fields go directly under `spec`, NOT nested inside an extra `"synced_table"` wrapper):
+
+```python
+synced_table_id = "{lakehouse_default_catalog}.{user_schema_prefix}." + name + "_synced"
+body = {
+    "name": synced_table_id,
+    "spec": {
+        "source_table_full_name": "<cat>.<schema>.<gold_source>",
+        "branch": "projects/{user_app_name}/branches/production",   # Autoscaling target
+        "primary_key_columns": [ ... ],                              # from the sync plan
+        "scheduling_policy": "SNAPSHOT",   # or "TRIGGERED"; NEVER "CONTINUOUS"
+        "postgres_database": "databricks_postgres",
+        "create_database_objects_if_missing": True,
+    },
+}
+# NOTE: there is no `postgres_schema` field. The Postgres schema is taken from the
+# middle component of synced_table_id ({lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced
+# -> Postgres schema {user_schema_prefix}, NOT public, NOT _gold). Set it via that middle component.
+op = w.api_client.do(
+    "POST", "/api/2.0/postgres/synced_tables",
+    query={"synced_table_id": synced_table_id}, body=body,
+)
+```
+
+🔴 **Confirm field-exactness on the FIRST create.** The body shape is pinned from probing, but if the first POST returns a validation error, advance it (read the error, adjust the offending field) BEFORE looping the rest — do not blast the whole candidate list against an unverified body. Synced names MUST differ from source, end in `_synced`, and be `[A-Za-z0-9_]+` only.
+
+**Bin-pack into one pipeline (cost) — then trigger it ONCE:**
+1. Create the FIRST candidate WITHOUT `existing_pipeline_id` (default pipeline); poll it to healthy, then read `pid = st.get("pipeline_id")` (top-level field on the synced-table GET).
+2. Create every REMAINING candidate WITH `"existing_pipeline_id": pid` in `spec` (do NOT also set `new_pipeline_spec` — at most one of the two).
+3. 🔴 **A bin-packed table does NOT auto-run.** Once the first table finished, the shared pipeline is IDLE, so a table added via `existing_pipeline_id` stays `SYNCED_TABLE_OFFLINE` forever if you only wait (this is the 15-minute stall). After the LAST create, trigger the shared pipeline exactly ONCE, THEN poll the rest to healthy:
+
+```python
+w.api_client.do("POST", f"/api/2.0/pipelines/{pid}/updates", body={"full_refresh": False})
+```
+
+(This POST is permitted by the executeCode action-safety checker — it is a pipeline run, not a `postgres` project/endpoint mutation.)
+
+### Step 5 — Poll the long-running operation to a healthy state
+
+Poll the synced table''s OWN `status.detailed_state` until a terminal healthy `SYNCED_TABLE_*` value — it is the source of truth on the Autoscaling `/postgres/` route. The create response also returns a long-running `Operation`, but `GET /api/2.0/{op_name}` MAY 404 on this route, so treat it as best-effort and gate on `detailed_state`, NOT on the operation. Cap at 15 minutes per table:
+
+```python
+import time
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+deadline = time.time() + 900
+state = ""
+while time.time() < deadline:
+    st = w.api_client.do("GET", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+    state = (st.get("status") or {}).get("detailed_state", "")   # authoritative signal
+    if state in HEALTHY or state in FAILED:
+        break
+    time.sleep(10)
+# (the create''s Operation name is best-effort only: GET /api/2.0/{op_name} MAY 404 on this route)
+# healthy terminal states: SYNCED_TABLE_ONLINE / SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE /
+#   SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE / SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE
+# failed states: SYNCED_TABLE_OFFLINE_FAILED / SYNCED_TABLE_ONLINE_PIPELINE_FAILED
+# (there is NO *_SNAPSHOT_UPDATED state — a completed SNAPSHOT lands in ONLINE_NO_PENDING_UPDATE)
+```
+
+If `detailed_state` reaches `SYNCED_TABLE_OFFLINE_FAILED` or `SYNCED_TABLE_ONLINE_PIPELINE_FAILED`, surface the full `status` payload, then DELETE and recreate — never edit in place:
+
+```python
+w.api_client.do("DELETE", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+```
+
+(The `Operation` path is best-effort and may 404 on the `/postgres/` route — `status.detailed_state` from the synced-table GET is authoritative; gate on it, not on the operation.)
+
+### Step 6 — Verify row counts in Lakebase
+
+Confirm each synced table landed rows. Prefer the no-connection paths; drop to Postgres only if you need a live read:
+
+1. **PRIMARY (authoritative, no DB connection):** read `status.synced_row_count` from the Step 5 GET and confirm it is non-zero and matches the Gold source `SELECT count(*)`.
+2. **FALLBACK (no DB connection):** Spark SQL on the synced UC object — `spark.sql("SELECT count(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced").collect()`.
+3. **Live Postgres read (`psycopg2`, pre-installed):** this DOES work from serverless, but the credentials response returns a token with **no username**, so you MUST supply the full recipe or it fails with a SASL auth error:
+
+```python
+cred = w.api_client.do(
+    "POST", "/api/2.0/postgres/credentials",
+    body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"},
+)
+import psycopg2
+conn = psycopg2.connect(
+    host=lakebase_host,                    # from reverse_etl.md
+    port=5432,
+    dbname="databricks_postgres",
+    user=w.current_user.me().user_name,    # NOT in the credential payload — you must supply it
+    password=cred.get("token"),
+    sslmode="require",
+)
+#   SELECT count(*) FROM {user_schema_prefix}.<table>_synced
+```
+
+Use path 3 only for a live Postgres read; for a row-count check, paths 1-2 are faster and cannot SASL-fail. (Do NOT conclude "psycopg2 does not work from serverless" — downstream steps, the app build and CDF discovery, use `psycopg2` with this exact recipe, so it must be correct, not avoided.)
+
+Confirm counts are non-zero and consistent with the Gold source row counts.
+
+### Cost re-checks (hard limits — re-enforced here in case Step 32 was skipped)
+
+- **CONTINUOUS sync mode is banned.** Never POST `scheduling_policy: "CONTINUOUS"`. Convert any CONTINUOUS candidate to SNAPSHOT (or TRIGGERED with a `>=24h` cron for a Delta source) and update the plan before calling the API.
+- **Honor the TRIGGERED cron floor** (`triggered_min_cron_interval` from `reverse_etl.md`, default 24h). Reject any cron tighter than the floor.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only — each extra endpoint is independently billable.
+- **Do NOT call `update-endpoint`** — endpoint sizing was set by Step 32''s bundle and must stay at the recorded values.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.', '', true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- insights_genie_in_app (default)
 INSERT INTO ${catalog}.${schema}.section_input_prompts

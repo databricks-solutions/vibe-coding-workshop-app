@@ -73,7 +73,8 @@ FORK_ID = {
     "gaccel_dashboard": 1028,
     "gaccel_activation": 1029,
     "activation_table_design": 924,
-    "activation_reverse_sync": 925,
+    # Task 22: the v2 fork 1337 (the Provisioned `database` API is named as retired) supersedes 925.
+    "activation_reverse_sync": 1337,
     "activation_app_design": 926,
     "activation_build_wire": 927,
     "activation_wire_lakebase": 928,

@@ -241,8 +241,8 @@ def test_s3_seed_only_gains_1124_and_keeps_936_and_1030(tmp_path):
     # Task 5 adds the iterate_enhance v3 row 1322; Task 18 adds the sync_from_lakebase v2 row 1323;
     # Task 19 adds the workspace_cleanup v2 rows 1324/1325; Task 20 adds the v2 defaults 1326-1328 and the genie-code v2 fork 1329;
     # Task 21 adds the wire_ui_agent v3 default 1330 and genie-code v2 fork 1331;
-    # Task 22 adds the track_a lakebase_project v2 rows 1332-1334.
-    assert set(head) - set(base) == {V3_ID} | {320, 321, 1320, 1321} | {1125} | {1322} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334}
+    # Task 22 adds the track_a lakebase_project v2 rows 1332-1334 and the Provisioned-is-retired v2 rows 1335-1339.
+    assert set(head) - set(base) == {V3_ID} | {320, 321, 1320, 1321} | {1125} | {1322} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334} | {1335, 1336, 1337, 1338, 1339}
     restored = {300, 305, 943, 944, 1300, 1305}
     assert {pk: head[pk] for pk in base if pk not in restored} == {pk: s for pk, s in base.items() if pk not in restored}
     assert (head[V1_ID], head[V2_ID]) == (base[V1_ID], base[V2_ID])
