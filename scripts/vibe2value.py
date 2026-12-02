@@ -12,6 +12,7 @@ Commands:
 
 import argparse
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -86,19 +87,59 @@ def _resolve_exe(name: str):
     return shutil.which(name)
 
 
+def _is_wsl_bash_shim(path):
+    """True for the WSL launchers that `where bash` finds before Git Bash.
+
+    C:\\Windows\\System32\\bash.exe and the WindowsApps alias both start WSL,
+    which then mangles Windows paths (`/bin/bash: C:Windows...: No such file`).
+    """
+    low = path.lower().replace("/", "\\")
+    return "\\windowsapps\\" in low or low.endswith("\\system32\\bash.exe")
+
+
+def _find_windows_bash():
+    """Locate Git Bash on Windows, never a WSL launcher. None if absent."""
+    candidates = []
+    override = os.environ.get("VIBE_BASH")
+    if override:
+        candidates.append(override)
+    for var, rel in (
+        ("ProgramFiles", "Git\\bin\\bash.exe"),
+        ("ProgramFiles", "Git\\usr\\bin\\bash.exe"),
+        ("ProgramFiles(x86)", "Git\\bin\\bash.exe"),
+        ("LocalAppData", "Programs\\Git\\bin\\bash.exe"),
+    ):
+        base = os.environ.get(var)
+        if base:
+            candidates.append(ntpath.join(base, rel))
+    git = shutil.which("git")
+    if git:
+        # ...\Git\cmd\git.exe -> ...\Git\bin\bash.exe
+        git_root = ntpath.dirname(ntpath.dirname(git))
+        candidates.append(ntpath.join(git_root, "bin", "bash.exe"))
+    for cand in candidates:
+        if os.path.exists(cand):
+            return cand
+    found = shutil.which("bash")
+    if found and not _is_wsl_bash_shim(found):
+        return found
+    return None
+
+
 def _find_bash():
     """Return the path to bash for invoking .sh scripts, or None.
 
     On POSIX we prefer /bin/bash to mirror the existing `#!/bin/bash` shebang
     behavior exactly, falling back to PATH lookup only if /bin/bash is absent
-    (e.g. NixOS-style installs). On Windows we use shutil.which("bash") which
-    finds Git Bash via PATH.
+    (e.g. NixOS-style installs). On Windows we look for Git Bash explicitly
+    (VIBE_BASH override, standard install dirs, next to git.exe) and only then
+    PATH, rejecting the WSL launchers.
     """
     if not IS_WINDOWS:
         if Path("/bin/bash").exists():
             return "/bin/bash"
         return shutil.which("bash")
-    return shutil.which("bash")
+    return _find_windows_bash()
 
 
 def _run_cmd(argv, **kwargs):
@@ -121,8 +162,8 @@ def _run_sh(script_path, script_args, **kwargs):
     bash = _find_bash()
     if not bash:
         msg = (
-            "bash not found on PATH. On Windows the deploy step needs bash.exe "
-            "(ships with Git for Windows); git.exe on PATH is not enough because "
+            "Git Bash not found. On Windows the deploy step needs bash.exe "
+            "(ships with Git for Windows; set VIBE_BASH to its full path if needed); git.exe on PATH is not enough because "
             "bash.exe is in a separate folder (usually C:\\Program Files\\Git\\bin). "
             "Install Git for Windows (winget install Git.Git) and reopen your terminal."
             if IS_WINDOWS
@@ -536,8 +577,9 @@ def check_prerequisites() -> bool:
             success("bash: found (Git Bash)")
         else:
             error(
-                "bash: NOT FOUND on PATH. The deploy step runs .sh scripts via "
-                "Git Bash (bash.exe), which ships with Git for Windows. Note: having "
+                "bash: Git Bash NOT FOUND (Git Bash is required). The deploy step runs .sh scripts via "
+                "Git Bash (bash.exe), which ships with Git for Windows. Set VIBE_BASH to "
+                "its full path if it is installed somewhere unusual. Note: having "
                 "git.exe on PATH is not enough -- bash.exe lives in a separate folder "
                 "(usually C:\\Program Files\\Git\\bin) that some Git installs leave off "
                 "PATH. Install/repair Git for Windows: winget install Git.Git  "
@@ -1291,6 +1333,7 @@ def cmd_doctor(args):
     info("Checking prerequisites...")
     if not check_prerequisites():
         all_ok = False
+    info(f"Using bash: {_find_bash() or 'not found'}")
     print()
 
     # Config file
