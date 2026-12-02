@@ -34,8 +34,12 @@ interface WorkflowStepProps {
   useCase?: string;
   /** When true, removes outer container styles (for embedding in tabs) */
   embedded?: boolean;
-  /** Callback when prompt is generated (for session tracking) */
-  onPromptGenerated?: (stepNumber: number, promptText: string) => void;
+  /**
+   * Callback when prompt is generated (for session tracking). `truncated` is set
+   * when a run finishes (whether it hit the token limit); the periodic saves
+   * while streaming leave it undefined.
+   */
+  onPromptGenerated?: (stepNumber: number, promptText: string, truncated?: boolean) => void;
   /** Step number for session tracking */
   stepNumber?: number;
   /** Pre-loaded prompt from session restore */
@@ -62,6 +66,10 @@ interface WorkflowStepProps {
   onNavigateNext?: () => void;
   /** When set, disables the Generate button and shows this as a tooltip reason */
   generateDisabledReason?: string;
+  /** The stored prompt (initialPrompt) was cut off at the token limit: warn while it is shown */
+  initiallyTruncated?: boolean;
+  /** An advisory notice shown at the top of the expanded step (e.g. an upstream step was truncated) */
+  notice?: string;
 }
 
 // Snapshots shouldAnimate when the tab mounts, so the parent marking the
@@ -98,6 +106,8 @@ export function WorkflowStep({
   onToggleSkip,
   onNavigateNext,
   generateDisabledReason,
+  initiallyTruncated = false,
+  notice,
 }: WorkflowStepProps) {
   const readOnly = useReadOnly();
   const colors = colorClasses[color];
@@ -217,7 +227,7 @@ export function WorkflowStep({
         }));
         setTruncatedOutput(truncatedRunRef.current ? streamBufferRef.current : null);
         if (onPromptGenerated && stepNumber && streamBufferRef.current) {
-          onPromptGenerated(stepNumber, streamBufferRef.current);
+          onPromptGenerated(stepNumber, streamBufferRef.current, truncatedRunRef.current);
         }
       },
       (error: string) => {
@@ -360,11 +370,14 @@ export function WorkflowStep({
   const hasPrompt = !title.includes('Branding & Design Iteration') && !title.includes('Final Interactive Demo Experience');
   const showGenerateButton = hasPrompt && !isSkipped;
   const isPrdStep = sectionTag === 'prd_generation';
-  // Only while the displayed prompt is the truncated run's output.
+  // Only while the displayed prompt is the truncated run's output, or the stored
+  // prompt that was saved as truncated (the flag survives a reload).
   const shownTruncationWarning =
     truncationWarning && !isStreaming && truncatedOutput !== null && promptText === truncatedOutput
       ? truncationWarning
-      : null;
+      : initiallyTruncated && !isStreaming && !!initialPrompt && promptText === initialPrompt
+        ? TRUNCATION_FALLBACK_MESSAGE
+        : null;
   
   const isPromptComplete = showGeneratedPrompt && !isStreaming && !isLoadingPrompt && !!promptText;
   
@@ -523,6 +536,7 @@ export function WorkflowStep({
               Retrying ({retryStatus.attempt} of {retryStatus.maxAttempts}) &mdash; {retryStatus.reason}...
             </div>
           )}
+          {notice && <TruncationWarningBanner message={notice} className="mt-3" />}
           {/* Error message */}
           {!isStreaming && promptError && (
             <ExpandableErrorBanner

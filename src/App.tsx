@@ -124,6 +124,8 @@ export default function App() {
   const [sessionDescription, setSessionDescription] = useState<string | undefined>();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [stepPrompts, setStepPrompts] = useState<Record<number, string>>({});
+  // The stored step-20 output was cut off at the token limit (session_parameters.truncated_step_20).
+  const [step20Truncated, setStep20Truncated] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [prerequisitesCompleted, setPrerequisitesCompleted] = useState(false);
@@ -561,7 +563,10 @@ export default function App() {
       setSkippedSteps(view.skippedSteps);
       lastServerGatesRef.current = hydrateGateBase(id, response.completed_gates, response.skipped_gates);
     }
-    if (has('prompts')) setStepPrompts(response.step_prompts || {});
+    if (has('prompts')) {
+      setStepPrompts(response.step_prompts || {});
+      setStep20Truncated(view.step20Truncated);
+    }
     if (has('track')) {
       // Use-case lock > real persisted workshop_level > corrected assistant
       // fallback > system default (resolveRestoredLevel).
@@ -677,6 +682,7 @@ export default function App() {
       setSessionDescription(undefined);
       setShareUrl(null);
       setStepPrompts({});
+      setStep20Truncated(false);
       setCompletedSteps(new Set());
       setSkippedSteps(new Set());
       lastServerGatesRef.current = emptyGateBase(response.session_id);
@@ -856,12 +862,15 @@ export default function App() {
     }
   }, [sessionId, levelExplicitlySelected, completedSteps, workshopLevel, readOnly, setMedallionLayers, chainContext, aiAgentsModules, medallionLayers, includeLakehouse, includeGenieOntology, engineFlagsFrom, fetchOutline, workshopDefaults]);
 
-  const handleStepPromptGenerated = useCallback((stepNumber: number, promptText: string) => {
+  const handleStepPromptGenerated = useCallback((stepNumber: number, promptText: string, truncated?: boolean) => {
     if (readOnly) return;
     setStepPrompts(prev => ({
       ...prev,
       [stepNumber]: promptText
     }));
+    // Only a finished run reports `truncated`; the periodic streaming saves leave the flag alone.
+    const recordsTruncation = stepNumber === 20 && truncated !== undefined;
+    if (recordsTruncation) setStep20Truncated(truncated);
     
     if (sessionId) {
       apiClient.updateStepPrompt({
@@ -869,6 +878,7 @@ export default function App() {
         step_number: stepNumber,
         prompt_text: promptText,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
+        ...(recordsTruncation ? { truncated } : {}),
       }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
         .catch(err => { console.error('Error updating step prompt:', err); reportSaveProblem('write'); });
     }
@@ -1166,6 +1176,7 @@ export default function App() {
     setAiAgentsModules(new Set(ALL_AI_MODULES));
     setMedallionLayers(new Set(ALL_MEDALLION_LAYERS));
     setStepPrompts(prev => (setup.resetPrompts ? { 1: setup.description } : { ...prev, 1: setup.description }));
+    if (setup.resetPrompts) setStep20Truncated(false);
     if (setup.resetPrompts && sessionId) clearLaterPrompts(sessionId, stepPrompts);
     const nextCompleted = new Set(completedSteps);
     nextCompleted.add(1);
@@ -1466,6 +1477,7 @@ export default function App() {
       setCustomUseCaseLabel(label);
       setCustomDescription(description);
       setStepPrompts({ 1: description });
+      setStep20Truncated(false);
       setCompletedSteps(new Set([1]));
       void writeTechnicalBrief(idea, newId, [1], level);
       updateIdea(idea.id, { builtRevision: idea.revision ?? 0 });
@@ -1620,7 +1632,7 @@ export default function App() {
     customUseCaseLabel, customDescription, brandUrl,
     level: workshopLevel, useCaseLockedLevel, levelExplicitlySelected,
     direction, chainContext, aiAgentsModules, medallionLayers, includeLakehouse, includeGenieOntology,
-    completedSteps, skippedSteps, stepPrompts, codingAssistant, prerequisitesCompleted,
+    completedSteps, skippedSteps, stepPrompts, step20Truncated, codingAssistant, prerequisitesCompleted,
   };
   const dismissedNewerRef = useRef<Set<string>>(new Set());
   const syncFromServer = async (): Promise<SyncGroup[]> => {
@@ -1973,6 +1985,7 @@ export default function App() {
                   <WorkflowDiagram
                     sessionId={sessionId}
                     stepPrompts={stepPrompts}
+                    step20Truncated={step20Truncated}
                     completedSteps={projectedCompletedSteps}
                     selectedIndustry={selectedIndustry}
                     selectedIndustryLabel={selectedIndustryLabel}

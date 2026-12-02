@@ -415,6 +415,8 @@ export interface UpdateStepPromptRequest {
   step_number: number;
   prompt_text: string;
   workshop_level?: string;
+  /** The output was cut off at the token limit (persisted for step 20; omit to leave the stored flag) */
+  truncated?: boolean;
 }
 
 export interface UpdateSessionMetadataRequest {

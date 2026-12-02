@@ -145,7 +145,7 @@ const localFrom = (r: Resp, over: Partial<Parameters<SyncModule['groupsDiffering
     aiAgentsModules: view.aiAgentsModules, medallionLayers: view.medallionLayers,
     includeLakehouse: view.includeLakehouse, includeGenieOntology: view.includeGenieOntology,
     completedSteps: view.completedSteps, skippedSteps: view.skippedSteps,
-    stepPrompts: r.step_prompts, codingAssistant: view.codingAssistant, prerequisitesCompleted: !!r.prerequisites_completed,
+    stepPrompts: r.step_prompts, step20Truncated: view.step20Truncated, codingAssistant: view.codingAssistant, prerequisitesCompleted: !!r.prerequisites_completed,
     ...over,
   };
 };
@@ -170,4 +170,18 @@ test('a stale stored chain counts only on the lakehouse levels', () => {
   assert.equal(sync.chainFromParams({ chainContext: 'app' }, 'genie-accelerator', new Set([2])), null);
   assert.equal(sync.chainFromParams({ chainContext: 'lakehouse' }, 'app-database', new Set()), 'app');
   assert.equal(sync.chainFromParams({ chainContext: 'app' }, 'lakehouse-di', new Set()), 'app');
+});
+
+test('the step-20 truncation flag is hydrated and a refresh picks up its change', () => {
+  assert.equal(sync.sessionViewFrom(resp({}, { truncated_step_20: true } as Record<string, unknown>)).step20Truncated, true);
+  assert.equal(sync.sessionViewFrom(resp()).step20Truncated, false);
+  const prompts = { 20: 'the plan' } as Record<number, string>;
+  const before = resp({ step_prompts: prompts });
+  const after = resp({ step_prompts: prompts }, { truncated_step_20: true });
+  const changed = sync.changedGroups(sync.syncSnapshot(before), sync.syncSnapshot(after));
+  assert.deepEqual(changed, ['prompts']);
+  // Another tab flagged it: differs from what this tab shows, so it is applied.
+  assert.deepEqual(sync.groupsDifferingFromLocal(changed, after, localFrom(before)), ['prompts']);
+  // This tab's own save: already shown, so not re-applied.
+  assert.deepEqual(sync.groupsDifferingFromLocal(changed, after, localFrom(after)), []);
 });

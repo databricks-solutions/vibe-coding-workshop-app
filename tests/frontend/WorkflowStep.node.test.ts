@@ -91,3 +91,29 @@ test('W6: switching to a session whose stored prompt equals the current one stil
   const html = renderSequence([A, { ...B, initialPrompt: 'alphaprompt' }]);
   assert.match(html, /alphaprompt/);
 });
+
+// Step-20 truncation flag (persisted in session_parameters.truncated_step_20).
+const TOKEN_LIMIT = /Generation stopped at the token limit/;
+
+test('T1: a stored prompt saved as truncated shows the token-limit warning after reload', () => {
+  const html = renderSequence([{ ...A, initiallyTruncated: true }]);
+  assert.match(html, /alphaprompt/);
+  assert.match(html, TOKEN_LIMIT);
+});
+
+test('T2: without the flag (or without a stored prompt) there is no warning', () => {
+  assert.doesNotMatch(renderSequence([A]), TOKEN_LIMIT);
+  assert.doesNotMatch(renderSequence([{ ...A, initialPrompt: undefined, initiallyTruncated: true }]), TOKEN_LIMIT);
+});
+
+test('T3: the flag clearing (a full regenerate saved) removes the warning', () => {
+  const html = renderSequence([{ ...A, initiallyTruncated: true }, { ...A, initiallyTruncated: false }]);
+  assert.doesNotMatch(html, TOKEN_LIMIT);
+});
+
+test('T4: a notice renders on the expanded step, and only when set', () => {
+  const html = renderSequence([{ ...A, notice: 'upstreamnotice' }]);
+  assert.match(html, /upstreamnotice/);
+  assert.doesNotMatch(renderSequence([A]), /upstreamnotice/);
+  assert.doesNotMatch(renderSequence([{ ...A, notice: 'upstreamnotice', isExpanded: false }]), /upstreamnotice/);
+});

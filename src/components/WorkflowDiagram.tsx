@@ -73,6 +73,7 @@ import { AgentToolInputsEditor } from './AgentToolInputsEditor';
 import { CsvUploadPanel } from './CsvUploadPanel';
 import { GoldTableTargetEditor, type GoldTableTarget } from './GoldTableTargetEditor';
 import { deriveSchemaName } from '../utils/naming';
+import { STEP_21_TRUNCATED_PLAN_NOTICE } from '../utils/truncationFlag';
 
 // Step 2 (Set Up Project) uses a unique ID (2) for completion tracking
 const SET_UP_PROJECT_STEP_ID = 2;
@@ -99,7 +100,9 @@ interface WorkflowDiagramProps {
    * selected level remains clickable even if it's in this set. */
   disabledWorkshopLevels?: Set<WorkshopLevel>;
   prerequisitesVisible?: boolean;
-  onStepPromptGenerated: (stepNumber: number, promptText: string) => void;
+  onStepPromptGenerated: (stepNumber: number, promptText: string, truncated?: boolean) => void;
+  /** The stored step-20 (Iterate & Enhance) output was cut off at the token limit */
+  step20Truncated?: boolean;
   onIndustryChange: (value: string, label: string) => void;
   onUseCaseChange: (value: string, label: string, isCertified?: boolean) => void;
   onCustomUseCaseChange?: (customLabel: string, customDescription: string) => void;
@@ -197,6 +200,7 @@ export function WorkflowDiagram({
   disabledWorkshopLevels = new Set<WorkshopLevel>(),
   prerequisitesVisible = true,
   onStepPromptGenerated,
+  step20Truncated = false,
   onIndustryChange,
   onUseCaseChange,
   onCustomUseCaseChange,
@@ -2398,6 +2402,7 @@ export function WorkflowDiagram({
                     stepNumber={20}
                     onPromptGenerated={onStepPromptGenerated}
                     initialPrompt={stepPrompts[20]}
+                    initiallyTruncated={step20Truncated}
                     previousOutputs={stepPrompts[3] ? { prd_document: stepPrompts[3] } : undefined}
                     isPreviousStepComplete={isPreviousStepComplete(20)}
                     isExpanded={expandedStep === 20}
@@ -3174,6 +3179,7 @@ export function WorkflowDiagram({
                     onPromptGenerated={onStepPromptGenerated}
                     initialPrompt={stepPrompts[21]}
                     previousOutputs={stepPrompts[20] ? { iteration_plan: stepPrompts[20] } : undefined}
+                    notice={step20Truncated && stepPrompts[20] ? STEP_21_TRUNCATED_PLAN_NOTICE : undefined}
                     isPreviousStepComplete={isPreviousStepComplete(21)}
                     isExpanded={expandedStep === 21}
                     onToggleExpand={() => toggleExpand(21)}
