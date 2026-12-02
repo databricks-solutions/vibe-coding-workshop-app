@@ -8504,6 +8504,168 @@ flowchart LR
 - Tables are queryable via standard SQL (e.g., `SELECT * FROM {lakebase_uc_catalog_name}.<schema>.<table>`)',
 true, false, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- sync_from_lakebase v2: Autoscaling-only, live-verified `databricks postgres create-catalog` body + get-catalog verify; CREATE CATALOG / serverless / read-only prerequisites; Genie Code ingest note scoped (supersedes input_id 112) - step_enabled = FALSE (hidden by default)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, step_enabled, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1323, 'sync_from_lakebase',
+'Copy and paste this prompt to the AI:
+
+```
+## Task: Register Lakebase as a Read-Only Unity Catalog Database Catalog
+
+Register the Lakebase PostgreSQL database as a Unity Catalog database catalog so that all tables are automatically accessible via SQL, notebooks, and ETL pipelines with zero ETL.
+
+### Configuration
+- **Catalog name:** {lakebase_uc_catalog_name}
+- **Lakebase project:** {user_app_name} (branch `production`)
+- **Database name:** databricks_postgres (standard Lakebase database)
+- **SQL Warehouse:** {default_warehouse} (must be serverless)
+
+### Prerequisites
+- You need the **CREATE CATALOG** privilege on the metastore. Without it, `create-catalog` fails with "does not have CREATE CATALOG on Metastore …". If you see that error, ask an admin to grant the privilege, or skip this optional step.
+- Query the registered catalog from **serverless compute** only (a serverless SQL warehouse or a serverless notebook). Classic and pro SQL warehouses fail with `UC_LAKEBASE_CATALOG_ACCESS_DENIED`.
+- The registered catalog is **read-only**. Data changes stay in Postgres.
+
+### Step 1: Check if Catalog Already Exists
+
+Run the following CLI command to check whether the catalog has already been registered:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}
+```
+
+- If the command returns the catalog, it is already registered. Print a confirmation message: "Catalog ''{lakebase_uc_catalog_name}'' is already registered. Skipping creation."
+- If the command returns a not-found error, proceed to Step 2.
+
+### Step 2: Create the Database Catalog (only if it does not exist)
+
+Register the Lakebase PostgreSQL database as a read-only Unity Catalog catalog. Use the `databricks postgres` CLI group:
+
+```bash
+databricks postgres create-catalog {lakebase_uc_catalog_name} --json ''{"spec":{"postgres_database":"databricks_postgres","branch":"projects/{user_app_name}/branches/production"}}''
+```
+
+> `postgres_database` is the Postgres database **name** (`databricks_postgres`), not the database resource id.
+
+After creation, verify the catalog:
+
+```bash
+databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}
+```
+
+Confirm that the command returns the catalog with `status.postgres_database` and `status.branch`.
+
+### Step 3: List All Schemas in the Catalog
+
+Whether the catalog was just created or already existed, always run this final verification step to display all available schemas:
+
+```sql
+SELECT schema_name 
+FROM {lakebase_uc_catalog_name}.information_schema.schemata 
+ORDER BY schema_name;
+```
+
+Run this SQL query from serverless compute, using the serverless SQL Warehouse **{default_warehouse}**. Display the results to confirm which schemas are available in the registered catalog.
+
+### Expected Result:
+- `databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}` returns the catalog, and it appears in Catalog Explorer
+- All schemas from the Lakebase PostgreSQL database are listed and visible
+- Tables within those schemas are now queryable via standard SQL from serverless compute (e.g., `SELECT * FROM {lakebase_uc_catalog_name}.<schema>.<table>`)
+```',
+'',
+'Register Lakebase in Unity Catalog',
+'Register Lakebase as a read-only Unity Catalog database catalog',
+9,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A running Lakebase project with operational tables (created earlier in the workshop)
+- ✅ IDE only: the **CREATE CATALOG** privilege on the metastore. Without it, registration fails with "does not have CREATE CATALOG on Metastore …". Ask an admin to grant it, or skip this optional step
+- ✅ IDE only: serverless compute (a serverless SQL warehouse or a serverless notebook) to query the catalog. Classic and pro SQL warehouses fail with `UC_LAKEBASE_CATALOG_ACCESS_DENIED`
+- ✅ Genie Code only: an existing user-scoped schema in `{lakehouse_default_catalog}` (on Genie Code this step ingests instead of registering, so no new catalog is created)
+
+> On the IDE path the registered catalog is **read-only**. Data changes stay in Postgres.
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant checks whether the Lakebase data is already reachable from the lakehouse
+**Step 4:** It lands the data so it''s queryable, then **verifies** (row counts / streaming status)
+**Step 5:** It lists what is now available and stops
+
+> **Client note — same goal (make Lakebase data queryable in the lakehouse), different mechanism:**
+> - **IDE (Cursor/Copilot):** registers Lakebase as a **read-only Unity Catalog database catalog**, so every Postgres table shows up in the lakehouse automatically (zero-ETL).
+> - **Genie Code:** this step ingests instead of registering. It copies the operational tables into your existing lakehouse schema and creates no catalog. The `{enable_lakebase_cdf}` flag picks a one-time **clone** (default) or live **CDF** (opt-in, with automatic fallback to clone).
+
+---
+
+## 2️⃣ What Are We Building?
+
+The goal is the same regardless of client: **make your Lakebase operational data queryable from the lakehouse for analytics**, landing in your user-scoped schema. There are three ways to get there.
+
+```mermaid
+flowchart LR
+  pg["Lakebase Postgres (operational tables)"]
+  pg -->|"clone — one-time (Genie default)"| delta["{lakehouse_default_catalog}.{user_schema_prefix}_lakebase (Delta)"]
+  pg -->|"CDF — continuous (Genie opt-in)"| hist["lb_TABLE_history (Delta CDC)"]
+  pg -->|"register UC catalog (IDE)"| cat["{lakebase_uc_catalog_name} (read-only)"]
+  delta --> q["SQL / Notebooks / BI"]
+  hist --> q
+  cat --> q
+```
+
+| Approach | Freshness | What you get | When to use |
+|----------|-----------|--------------|-------------|
+| **Clone** (Genie default) | Point-in-time snapshot | A Delta copy of each table; no change history; re-run to refresh | Simplest + most portable; works on any catalog |
+| **CDF** (Genie opt-in) | Continuous (change data feed) | A live change history streamed into Delta | Always-current data; **requires a non-default-storage catalog** |
+| **Register UC catalog** (IDE / legacy) | Live read-only | All PG tables auto-appear in UC, zero-ETL | IDE path; needs CREATE CATALOG on the metastore; query from serverless compute |
+
+> Whichever copy mode you choose, the app''s PostgreSQL column types are translated to their Delta equivalents automatically, so the lakehouse tables are correctly typed for analytics.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **User-scoped destination** | Data lands in `{user_schema_prefix}_lakebase` inside the existing `{lakehouse_default_catalog}` — no new catalog per user, no privilege escalation |
+| **Clone as the safe default** | A one-time snapshot works on any workspace (including default-storage) and is trivially re-runnable to refresh |
+| **CDF when freshness matters** | Change Data Feed streams inserts/updates/deletes into `lb_<table>_history`, enabling incremental downstream processing — opt-in because it needs a non-default-storage catalog |
+| **Graceful fallback** | If CDF is requested but unavailable, the step announces it and falls back to clone instead of failing — the workshop never dead-ends |
+| **Read-only source** | The operational database is only read — analytics never mutates the live data the app depends on |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+**IDE (Cursor/Copilot):** the assistant checks for the catalog with `databricks postgres get-catalog`, registers it with `databricks postgres create-catalog` if it is missing, then lists its schemas from serverless compute.
+
+**Genie Code** (this step ingests instead of registering):
+
+1. **Environment + destination resolved** — the assistant resolves the Lakebase coordinates and idempotently creates the user-scoped destination schema (it never creates a catalog on the Genie track).
+2. **Mode selected** — `{enable_lakebase_cdf}` decides the path: `false` → clone directly; `true` → attempt CDF, fall back to clone on failure.
+3. **Clone path** — copies each operational table into Delta as a point-in-time snapshot, then verifies the row counts match the source.
+4. **CDF path** — turns on Change Data Feed so inserts, updates, and deletes stream continuously into Delta change-history tables, then confirms the stream is live.
+5. **Verify + lock** — a final summary echoes the mode, destination schema, table list, and row counts (clone) or streaming status (CDF).',
+'## Expected Deliverables
+
+**IDE (registers the catalog):**
+- `databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}` returns the catalog
+- The catalog `{lakebase_uc_catalog_name}` appears in Catalog Explorer
+- All schemas from the Lakebase PostgreSQL database are listed and displayed to the user
+- `SELECT * FROM {lakebase_uc_catalog_name}.<schema>.<table>` works from serverless compute
+
+**Genie Code (ingests instead of registering):** the operational tables are queryable as Delta in `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase`, with row counts (clone) or streaming status (CDF) echoed, and no new catalog is created',
+true, false, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- =============================================
 -- GENIE ACCELERATOR PROMPTS
 -- =============================================
