@@ -18,6 +18,9 @@ import { BorderBeamButton } from './BorderBeamButton';
 import { ExpandableErrorBanner } from './ExpandableErrorBanner';
 import { useReadOnly } from '../contexts/ReadOnlyContext';
 
+const TRUNCATION_FALLBACK_MESSAGE =
+  'Generation stopped at the token limit. The output may be incomplete — click Regenerate.';
+
 interface WorkflowStepProps {
   icon: ReactNode;
   title: string;
@@ -112,6 +115,8 @@ export function WorkflowStep({
   // Ref to accumulate streaming content — survives re-renders without forced sync rendering
   const streamBufferRef = useRef('');
   const rafIdRef = useRef<number>(0);
+  // Set when the current generation hit the token limit (warning arrives before done).
+  const truncatedRunRef = useRef(false);
   
   // State for fetched content
   const [generatedContent, setGeneratedContent] = useState<GeneratedContent | null>(null);
@@ -122,6 +127,9 @@ export function WorkflowStep({
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamedPrompt, setStreamedPrompt] = useState('');
   const [truncationWarning, setTruncationWarning] = useState<string | null>(null);
+  // The output of the last truncated run. The output is still stored for the step, so
+  // the banner stays up while that output is displayed, until a regenerate replaces it.
+  const [truncatedOutput, setTruncatedOutput] = useState<string | null>(null);
   
   const [showGeneratedPrompt, setShowGeneratedPrompt] = useState(false);
   const [activeTab, setActiveTab] = useState<'prompt' | 'how_to_apply' | 'expected_output' | 'skill_blueprint'>('prompt');
@@ -146,9 +154,11 @@ export function WorkflowStep({
 
     // Reset buffer and state
     streamBufferRef.current = '';
+    truncatedRunRef.current = false;
     setIsLoadingPrompt(true);
     setIsStreaming(true);
     setTruncationWarning(null);
+    setTruncatedOutput(null);
     setPromptError(null);
     setRetryStatus(null);
     setStreamedPrompt('');
@@ -205,6 +215,7 @@ export function WorkflowStep({
           source: 'llm_generated',
           model: model,
         }));
+        setTruncatedOutput(truncatedRunRef.current ? streamBufferRef.current : null);
         if (onPromptGenerated && stepNumber && streamBufferRef.current) {
           onPromptGenerated(stepNumber, streamBufferRef.current);
         }
@@ -225,9 +236,8 @@ export function WorkflowStep({
       undefined,
       (code, message) => {
         if (code === 'max_tokens') {
-          setTruncationWarning(
-            message || 'Generation stopped at the token limit. The PRD may be incomplete — try Re-generate or shorten the use case description.'
-          );
+          truncatedRunRef.current = true;
+          setTruncationWarning(message || TRUNCATION_FALLBACK_MESSAGE);
         }
       }
     );
@@ -246,6 +256,7 @@ export function WorkflowStep({
     setStreamedPrompt('');
     setIsStreaming(false);
     setTruncationWarning(null);
+    setTruncatedOutput(null);
     
     setTimeout(() => {
       handleGeneratePrompt();
@@ -265,6 +276,7 @@ export function WorkflowStep({
     setStreamedPrompt('');
     setIsStreaming(false);
     setTruncationWarning(null);
+    setTruncatedOutput(null);
   }
 
   useEffect(() => {
@@ -348,6 +360,11 @@ export function WorkflowStep({
   const hasPrompt = !title.includes('Branding & Design Iteration') && !title.includes('Final Interactive Demo Experience');
   const showGenerateButton = hasPrompt && !isSkipped;
   const isPrdStep = sectionTag === 'prd_generation';
+  // Only while the displayed prompt is the truncated run's output.
+  const shownTruncationWarning =
+    truncationWarning && !isStreaming && truncatedOutput !== null && promptText === truncatedOutput
+      ? truncationWarning
+      : null;
   
   const isPromptComplete = showGeneratedPrompt && !isStreaming && !isLoadingPrompt && !!promptText;
   
@@ -632,12 +649,16 @@ export function WorkflowStep({
                   copied={copied}
                   onCopy={onCopy}
                   title={`${title} - Generated Prompt`}
-                  truncationWarning={truncationWarning}
+                  truncationWarning={shownTruncationWarning}
                 />
               ) : (
                 <>
-                  {truncationWarning && !isStreaming && (
-                    <TruncationWarningBanner message={truncationWarning} className="mb-3" />
+                  {shownTruncationWarning && (
+                    <TruncationWarningBanner
+                      message={shownTruncationWarning}
+                      className="mb-3"
+                      onRetry={showGenerateButton && !readOnly ? handleRegenerate : undefined}
+                    />
                   )}
                   <MarkdownContent 
                     ref={promptContentRef}

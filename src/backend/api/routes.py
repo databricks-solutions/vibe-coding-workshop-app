@@ -1870,10 +1870,15 @@ def _sse_event(obj: Dict[str, Any]) -> str:
 # Kept as a single constant so the ceiling can be tuned in one place.
 LLM_MAX_OUTPUT_TOKENS = 8000
 
+# Per-section output budgets that differ from LLM_MAX_OUTPUT_TOKENS, keyed by
+# section_tag. Empty on purpose: the seed rows' output length contracts keep
+# every section within the default; add an entry only with evidence a tag needs more.
+SECTION_MAX_OUTPUT_TOKENS: Dict[str, int] = {}
+
 
 def _max_tokens_for_section(section_tag: Optional[str]) -> int:
-    """Output token budget for a workflow section. Consistent across all sections."""
-    return LLM_MAX_OUTPUT_TOKENS
+    """Output token budget for a workflow section (the default unless overridden)."""
+    return SECTION_MAX_OUTPUT_TOKENS.get(section_tag or "", LLM_MAX_OUTPUT_TOKENS)
 
 
 def _length_warning_event() -> str:
