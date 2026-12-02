@@ -370,3 +370,20 @@ def test_preflight_skips_validation_for_provisioned(pf, v2v):
     out = v2v.preflight_lakebase_name(_cfg("Some_Instance", mode="provisioned"))
     assert out["lakebase"]["instance_name"] == "Some_Instance"
     assert pf.probes == []
+
+
+# 8 create_catalog default (#176) -----------------------------------------------
+# configure/render must default create_catalog to "false" like install does, so a
+# config without the key renders no database_catalogs block.
+def test_render_flags_default_create_catalog_off_when_key_missing(v2v):
+    flags = v2v.render_flags({"lakebase": {"mode": "provisioned"}})
+    assert flags["CREATE_CATALOG"] is False
+    assert flags["LAKEBASE_PROVISIONED"] is True
+
+
+def test_render_flags_explicit_true_enables_create_catalog(v2v):
+    assert v2v.render_flags({"lakebase": {"create_catalog": "true"}})["CREATE_CATALOG"] is True
+
+
+def test_render_flags_explicit_false_disables_create_catalog(v2v):
+    assert v2v.render_flags({"lakebase": {"create_catalog": "false"}})["CREATE_CATALOG"] is False

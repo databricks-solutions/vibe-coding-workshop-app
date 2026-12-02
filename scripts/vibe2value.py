@@ -1099,6 +1099,17 @@ def cmd_install(args):
     print()
 
 
+def render_flags(config: dict) -> dict:
+    """Template flags derived from user-config. A missing create_catalog means off, same as install."""
+    lb = config.get("lakebase", {})
+    lakebase_mode = lb.get("mode", "autoscaling")
+    return {
+        "CREATE_CATALOG": lb.get("create_catalog", "false").lower() == "true",
+        "LAKEBASE_PROVISIONED": lakebase_mode == "provisioned",
+        "LAKEBASE_AUTOSCALING": lakebase_mode == "autoscaling",
+    }
+
+
 def cmd_configure(args, config=None):
     """Regenerate config files from templates."""
     if config is None:
@@ -1109,13 +1120,7 @@ def cmd_configure(args, config=None):
 
     info("Rendering config files from templates...")
     placeholders = get_placeholder_map(config)
-    lb = config.get("lakebase", {})
-    lakebase_mode = lb.get("mode", "autoscaling")
-    flags = {
-        "CREATE_CATALOG": lb.get("create_catalog", "true").lower() == "true",
-        "LAKEBASE_PROVISIONED": lakebase_mode == "provisioned",
-        "LAKEBASE_AUTOSCALING": lakebase_mode == "autoscaling",
-    }
+    flags = render_flags(config)
 
     rendered = []
     for name, tmpl_path in TEMPLATES.items():
