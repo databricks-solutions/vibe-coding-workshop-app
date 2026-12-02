@@ -370,6 +370,8 @@ export interface SessionLoadResponse {
   is_saved: boolean;
   /** The store answered and has no such session; false when it could not be reached. */
   missing?: boolean;
+  /** False when this session was not written to the store (Lakebase unavailable), so progress would not be saved. */
+  persisted?: boolean;
   message: string;
 }
 
@@ -1845,7 +1847,7 @@ class ApiClient {
   }
 
   /** Check Lakebase session status */
-  async getSessionLakebaseStatus(): Promise<{ configured: boolean; mode: string }> {
+  async getSessionLakebaseStatus(): Promise<{ configured: boolean; mode: string; reachable?: boolean | null }> {
     return this.fetch('/session/status/lakebase');
   }
 

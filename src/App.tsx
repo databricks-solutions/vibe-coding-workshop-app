@@ -43,12 +43,16 @@ import { parseCodingAssistantsConfig, resolveDefaultTrackForAssistant, type Codi
 import { deriveCompletedStepNumbers } from './constants/deriveProgress';
 import { emptyGateBase, hydrateGateBase, gateBaseFields, applyGateWriteResult, type GateBase, type GateWrite } from './utils/gateBase';
 import { ALL_SYNC_GROUPS, canApplyRefresh, changedGroups, groupsDifferingFromLocal, sessionViewFrom, syncSnapshot, type LocalSessionState, type SyncGroup } from './utils/sessionSync';
+import { LakebaseUnavailableBanner } from './components/LakebaseUnavailableBanner';
 import { SessionSyncNotice, type SessionSyncMessage } from './components/SessionSyncNotice';
 import { TRACK_DISPLAY_NAMES } from './constants/trackNames';
 import { hasStartedWorkflow as workflowStarted } from './constants/levelLock';
 
 /** The step prompt API only stores steps 1 to 30. */
 const MAX_SAVED_STEP = 30;
+
+/** Why the "progress can't be saved" banner is showing: the store is unavailable, or a write failed. */
+type SaveProblemKind = 'unavailable' | 'write';
 
 export default function App() {
   const location = useLocation();
@@ -366,6 +370,16 @@ export default function App() {
   const [isCreatingNewSession, setIsCreatingNewSession] = useState(false);
   const [isCreatingFadingOut, setIsCreatingFadingOut] = useState(false);
 
+  // "Progress is not being saved" banner. Each failure kind is shown at most once
+  // per session: after the learner dismisses it, the same kind stays quiet.
+  const [saveProblem, setSaveProblem] = useState<SaveProblemKind | null>(null);
+  const dismissedSaveProblemsRef = useRef<Set<SaveProblemKind>>(new Set());
+  const reportSaveProblem = useCallback((kind: SaveProblemKind) => {
+    if (dismissedSaveProblemsRef.current.has(kind)) return;
+    setSaveProblem(current => current ?? kind);
+  }, []);
+  const [saveDialogError, setSaveDialogError] = useState<string | null>(null);
+
   const directionLocked = Object.keys(stepPrompts).some(
     k => parseInt(k) >= 4 && stepPrompts[parseInt(k)]?.trim()
   ) || Array.from(completedSteps).some(s => s >= 4);
@@ -387,6 +401,11 @@ export default function App() {
 
     // Fetch current user
     fetchCurrentUser();
+
+    // Is the session store usable? A failed probe is not itself a save problem.
+    apiClient.getSessionLakebaseStatus()
+      .then(status => { if (status.configured === false || status.reachable === false) reportSaveProblem('unavailable'); })
+      .catch(err => console.error('Error checking session storage:', err));
 
     // Fetch default catalog from workshop parameters
     apiClient.getWorkshopParameter('lakehouse_default_catalog')
@@ -504,7 +523,7 @@ export default function App() {
         }
       }
     }
-  }, [readOnly, isSessionLoading, assistantConfigLoaded, codingAssistantExplicit, codingAssistant, defaultAssistantId, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopDefaults, codingAssistantsConfig, workshopLevel, sessionId, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline]);
+  }, [readOnly, isSessionLoading, assistantConfigLoaded, codingAssistantExplicit, codingAssistant, defaultAssistantId, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopDefaults, codingAssistantsConfig, workshopLevel, sessionId, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline, reportSaveProblem]);
 
   // The last stored session the UI was hydrated from, one string per sync group
   // (utils/sessionSync), and when it was last updated on the server.
@@ -573,6 +592,7 @@ export default function App() {
     try {
       const response = await apiClient.getDefaultSession();
       if (response.success) {
+        if (response.persisted === false) reportSaveProblem('unavailable');
         setSessionId(response.session_id);
         setSessionOwner(null);
         hydrateFromResponse(response, response.session_id);
@@ -848,9 +868,9 @@ export default function App() {
         step_number: stepNumber,
         prompt_text: promptText,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
-      }).catch(err => console.error('Error updating step prompt:', err));
+      }).catch(err => { console.error('Error updating step prompt:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, workshopLevel, readOnly]);
+  }, [sessionId, workshopLevel, readOnly, reportSaveProblem]);
 
   // Handle completed steps change and auto-save to backend
   const handleCompletedStepsChange = useCallback((newSteps: Set<number>) => {
@@ -885,9 +905,9 @@ export default function App() {
           lastServerGatesRef.current = applyGateWriteResult(lastServerGatesRef.current, sid, gateWrite, res.success);
           return fetchOutline(workshopLevel, sid);
         })
-        .catch(err => console.error('Error saving completed steps:', err));
+        .catch(err => { console.error('Error saving completed steps:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, workshopLevel, readOnly, skippedSteps, compositionParams, fetchOutline]);
+  }, [sessionId, workshopLevel, readOnly, skippedSteps, compositionParams, fetchOutline, reportSaveProblem]);
 
   // Handle skipped steps change and auto-save to backend
   const handleSkippedStepsChange = useCallback((newSkipped: Set<number>) => {
@@ -912,9 +932,9 @@ export default function App() {
         .then((res) => {
           lastServerGatesRef.current = applyGateWriteResult(lastServerGatesRef.current, sid, gateWrite, res.success);
         })
-        .catch(err => console.error('Error saving skipped steps:', err));
+        .catch(err => { console.error('Error saving skipped steps:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, readOnly]);
+  }, [sessionId, readOnly, reportSaveProblem]);
 
   // Handle prerequisites completion
   const handlePrerequisitesComplete = useCallback(() => {
@@ -927,9 +947,9 @@ export default function App() {
         session_id: sessionId,
         prerequisites_completed: true,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
-      }).catch(err => console.error('Error saving prerequisites:', err));
+      }).catch(err => { console.error('Error saving prerequisites:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, workshopLevel, readOnly]);
+  }, [sessionId, workshopLevel, readOnly, reportSaveProblem]);
 
   // Handle coding assistant selection.
   //
@@ -980,9 +1000,9 @@ export default function App() {
       apiClient.updateSessionMetadata({
         session_id: sessionId,
         coding_assistant: assistantId,
-      }).catch(err => console.error('Error saving coding assistant:', err));
+      }).catch(err => { console.error('Error saving coding assistant:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, readOnly, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopLevel, chainContext, workshopDefaults, codingAssistantsConfig, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline]);
+  }, [sessionId, readOnly, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopLevel, chainContext, workshopDefaults, codingAssistantsConfig, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline, reportSaveProblem]);
 
   const handleDirectionChange = useCallback((newDirection: WorkflowDirection) => {
     if (directionLocked) return;
@@ -1175,6 +1195,7 @@ export default function App() {
     if (!sessionId || readOnly) return;
     
     setIsSaving(true);
+    setSaveDialogError(null);
     const sid = sessionId;
     // The save writes the whole session from this tab's state. If Genie Code (or
     // another tab) changed anything but the name since the last refresh, take
@@ -1232,9 +1253,15 @@ export default function App() {
           window.history.replaceState({}, '', window.location.pathname);
           createNewSession();
         }
+      } else {
+        // The store answered but did not save: keep the dialog open and say so.
+        setSaveDialogError("Couldn't save. Try again.");
+        reportSaveProblem('write');
       }
     } catch (err) {
       console.error('Error saving session:', err);
+      setSaveDialogError("Couldn't save. Try again.");
+      reportSaveProblem('write');
     } finally {
       setIsSaving(false);
     }
@@ -1788,6 +1815,13 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col overflow-hidden">
+        <LakebaseUnavailableBanner
+          open={saveProblem !== null}
+          onDismiss={() => {
+            if (saveProblem) dismissedSaveProblemsRef.current.add(saveProblem);
+            setSaveProblem(null);
+          }}
+        />
         <Routes>
           {/* Workflow Page (Home) */}
           <Route path="/" element={
@@ -2095,9 +2129,10 @@ export default function App() {
       {/* Dialogs */}
       <SaveSessionDialog
         isOpen={showSaveDialog}
-        onClose={() => { setShowSaveDialog(false); setPendingNewSession(false); }}
+        onClose={() => { setShowSaveDialog(false); setPendingNewSession(false); setSaveDialogError(null); }}
         onSave={handleSaveSession}
         isSaving={isSaving}
+        submitError={saveDialogError}
         initialName={sessionName}
         initialDescription={sessionDescription}
         showFeedback={true}
