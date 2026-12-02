@@ -139,7 +139,8 @@ class FakeCursor:
             db.upserts.append(values)
             if db.row is None:
                 db.row = {"completed_gates": None, "session_parameters": None}
-            for col in ("completed_gates", "session_parameters", "captured_outputs"):
+            # session_name decides ``is_saved`` on load, so the round-trip test needs it kept.
+            for col in ("completed_gates", "session_parameters", "captured_outputs", "session_name"):
                 if values[col] is not None:  # COALESCE(EXCLUDED.x, table.x)
                     db.row[col] = values[col]
             self.rowcount = 1
