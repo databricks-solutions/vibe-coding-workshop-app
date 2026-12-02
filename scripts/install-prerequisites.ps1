@@ -37,7 +37,7 @@ function Install-OrUpgrade {
     )
     $installed = winget list --id $PackageId 2>$null
     if ($LASTEXITCODE -eq 0 -and $installed -match $PackageId) {
-        Write-Info "$DisplayName already installed — upgrading..."
+        Write-Info "$DisplayName already installed - upgrading..."
         winget upgrade --id $PackageId --accept-source-agreements --accept-package-agreements --silent
     } else {
         Write-Info "Installing $DisplayName..."
@@ -56,18 +56,30 @@ Install-OrUpgrade -PackageId "Databricks.DatabricksCLI" -DisplayName "Databricks
 # ---------------------------------------------------------------------------
 # Refresh PATH so newly installed tools are visible in this session
 # ---------------------------------------------------------------------------
-$env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
-            [System.Environment]::GetEnvironmentVariable("Path", "User")
+# Merge Machine + User + the existing session entries (de-duplicated, order
+# preserved) so session-only additions are not dropped.
+$machinePath = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+$userPath    = [System.Environment]::GetEnvironmentVariable("Path", "User")
+$seen   = @{}
+$merged = @()
+foreach ($entry in (($machinePath + ";" + $userPath + ";" + $env:Path) -split ";")) {
+    $entry = $entry.Trim()
+    if ($entry -and -not $seen.ContainsKey($entry.ToLowerInvariant())) {
+        $seen[$entry.ToLowerInvariant()] = $true
+        $merged += $entry
+    }
+}
+$env:Path = $merged -join ";"
 
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 Write-Host ""
 Write-Info "Installation complete. Versions installed:"
-try { Write-Host "  git        : $(git --version)" }        catch { Write-Warn "git not on PATH yet — restart terminal" }
-try { Write-Host "  python     : $(python --version)" }     catch { Write-Warn "python not on PATH yet — restart terminal" }
-try { Write-Host "  node       : $(node --version)" }       catch { Write-Warn "node not on PATH yet — restart terminal" }
-try { Write-Host "  databricks : $(databricks --version)" } catch { Write-Warn "databricks not on PATH yet — restart terminal" }
+try { Write-Host "  git        : $(git --version)" }        catch { Write-Warn "git not on PATH yet - restart terminal" }
+try { Write-Host "  python     : $(python --version)" }     catch { Write-Warn "python not on PATH yet - restart terminal" }
+try { Write-Host "  node       : $(node --version)" }       catch { Write-Warn "node not on PATH yet - restart terminal" }
+try { Write-Host "  databricks : $(databricks --version)" } catch { Write-Warn "databricks not on PATH yet - restart terminal" }
 
 Write-Host ""
 Write-Info "Done. You may need to restart your terminal for PATH changes to take effect."

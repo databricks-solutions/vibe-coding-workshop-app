@@ -99,3 +99,19 @@ def test_missing_bash_message_mentions_vibe_bash(win, monkeypatch):
         m._run_sh("x.sh", [])
     m.check_prerequisites()
     assert any("Git Bash" in s and "VIBE_BASH" in s for s in msgs)
+
+
+def test_install_prerequisites_ps1_is_ascii():
+    data = PS1.read_bytes()
+    bad = [b for b in data if b > 127]
+    assert not bad, "install-prerequisites.ps1 must be pure ASCII (PowerShell 5.1 reads BOM-less files as ANSI)"
+
+
+def test_install_prerequisites_ps1_merges_path():
+    text = PS1.read_text(encoding="ascii")
+    assert re.search(r'GetEnvironmentVariable\("Path", "Machine"\)', text)
+    assert re.search(r'GetEnvironmentVariable\("Path", "User"\)', text)
+    assert "$env:Path" in text
+    # Session entries are kept, not replaced, and the result is de-duplicated.
+    assert re.search(r'\$userPath\s*\+\s*";"\s*\+\s*\$env:Path\)\s*-split\s*";"', text)
+    assert "ToLowerInvariant" in text
