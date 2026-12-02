@@ -487,6 +487,8 @@ def test_fence_detection_uses_strip():
 # Task 19b: get-catalog checks status.branch before skipping).
 # workspace_cleanup re-captured for its v2 rows 1324/1325 (Task 19: Autoscaling only, delete-catalog;
 # 19b: the poll fails closed on a not-found operation).
+# deploy_lakehouse_assets, genie_silver_metadata_generate and deploy_di_assets re-captured for their
+# v2 rows 1326/1327/1328 (Task 20: column comments live in the pipeline; TVF date params are STRING).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -530,10 +532,10 @@ WEB_GOLDEN = {
     "default|genie-code": "d8badcd0fda81faf1b9cd3a49a5f0d7478e8c36ebed516e7d5bbadfd3f2832bd",
     "deploy_databricks_app|default": "96a2711e497677445a1308c4ea88bcbf45b897acec4621e05f7a296967c5ef87",
     "deploy_databricks_app|genie-code": "370b649452379b385d4bd2b120c4af5df923d0ed80f72aab0ca275a79de4997c",
-    "deploy_di_assets|default": "23c25e5c91439d3f00d3f60a1723865a6414f351dbbe15458a295e41acbf6cf7",
-    "deploy_di_assets|genie-code": "7075729b8680e452d7c8e6ab55c63d322858247eb6c533c47a9bec493c27d0a6",
-    "deploy_lakehouse_assets|default": "51a4c18c4fc173b1beb8760409ca58dbb3a1e7389cb23d23d261b6121dd71b5d",
-    "deploy_lakehouse_assets|genie-code": "10bc40b16c7d5725a55559f2c2de7e3f8a77bda33ca8ce6f122a025d4d7ba1be",
+    "deploy_di_assets|default": "36358022af09a9b05bc065ba36254955df7ea5039ee3512dcd4132ee904722ef",
+    "deploy_di_assets|genie-code": "b8e5b72284b67d885e8dfa5341b07ee1b604b0adc8384e3f90d1058a2dbccdaf",
+    "deploy_lakehouse_assets|default": "15d5b0b33e81ee374c9d00814840c58126ca1ea255c0b29dd81a2610f68815a8",
+    "deploy_lakehouse_assets|genie-code": "125d0d23f9c9485cc6513173e5b66a3bacd6b63fc1ce4b2681b392b6a954e419",
     "figma_ui_design|default": "924b392741bd9f60ad51e5cf8522b4921c0d97cb0c6317b6719a99b32221c25f",
     "figma_ui_design|genie-code": "924b392741bd9f60ad51e5cf8522b4921c0d97cb0c6317b6719a99b32221c25f",
     "gaccel_activation|default": "79046c625f3f9e3643cfe5432785e95fd741c553d9001f0bda1b46aeacd91561",
@@ -556,8 +558,8 @@ WEB_GOLDEN = {
     "gagent_verified|genie-code": "7ef24872c093e91be18fc76c37601f8c3daa19524fb48a382909cd5cef6eabaa",
     "genie_gold_design|default": "72c6fd0083870a884958270c556f2f3603f6c78e17d63613814e222dd2c18ae0",
     "genie_gold_design|genie-code": "72c6fd0083870a884958270c556f2f3603f6c78e17d63613814e222dd2c18ae0",
-    "genie_silver_metadata_generate|default": "f60da21d1839027860c9d1906b200ea338aaf932c415b7210ff47aed94ca7dfe",
-    "genie_silver_metadata_generate|genie-code": "f60da21d1839027860c9d1906b200ea338aaf932c415b7210ff47aed94ca7dfe",
+    "genie_silver_metadata_generate|default": "b457813c5be215ab6a2d59c71b67c7b15e69951031941fb25a1c6a57a9e86d57",
+    "genie_silver_metadata_generate|genie-code": "b457813c5be215ab6a2d59c71b67c7b15e69951031941fb25a1c6a57a9e86d57",
     "genie_silver_metadata_upload|default": "6aaad9ce16fc9e3e09b5557ef5233d24221528a49b030ff21700abdb1283062f",
     "genie_silver_metadata_upload|genie-code": "6aaad9ce16fc9e3e09b5557ef5233d24221528a49b030ff21700abdb1283062f",
     "genie_silver_metadata|default": "458b6ebe0f1de864ebc0fe04e76dd13c2f1c7e7961b69a21daf711800c88d13b",

@@ -233,7 +233,9 @@ def test_c4_no_other_row_changed(tmp_path):
     # 1322 (in NEW_IDS): the Task 5 iterate_enhance v3 row.
     # 1323: the Task 18 sync_from_lakebase v2 row (verified Autoscaling create-catalog).
     # 1324/1325: the Task 19 workspace_cleanup v2 default and genie-code fork (Autoscaling only).
-    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325}
+    # 1326/1327/1328: the Task 20 v2 defaults (deploy_lakehouse_assets, genie_silver_metadata_generate,
+    # deploy_di_assets): column comments live in the pipeline; TVF date params are STRING.
+    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328}
     assert {pk: head[pk] for pk in base if pk not in {943, 944}} == {pk: s for pk, s in base.items() if pk not in {943, 944}}
     for v1, _, _ in V2.values():
         assert _row(head[v1])["is_active"] is True

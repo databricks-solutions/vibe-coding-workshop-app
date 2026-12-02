@@ -9048,6 +9048,122 @@ docs/genie_plan.md
 - **This CSV is the starting input for the Genie Accelerator pipeline** (Gold Design, Deploy Assets, Optimize Genie all reference it)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- genie_silver_metadata_generate v2: column comments go into the CSV column_comment and flow into the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`), not ad-hoc ALTER statements a rebuild drops (supersedes input_id 136) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1327, 'genie_silver_metadata_generate',
+'## Design Silver Layer Schema from PRD
+
+The business requirements are documented in @docs/design_prd.md.
+
+---
+
+### Instructions
+
+Based on the PRD, design a **normalized relational silver layer schema** for the **{use_case_title}** use case and save it as an enriched metadata CSV.
+
+Copy and paste this prompt to the AI:
+
+```
+Read the PRD at @docs/design_prd.md and design a complete silver layer database schema for the **{use_case_title}** use case.
+
+**Output file:** <ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv
+
+**Schema design requirements:**
+1. Design 5-15 silver layer tables covering all entities, relationships, and transactional data described in the PRD
+2. Include primary keys (BIGINT, first column per table) and foreign keys referencing related tables
+3. Use Spark SQL data types: STRING, BIGINT, INT, DOUBLE, DECIMAL(precision,scale), BOOLEAN, DATE, TIMESTAMP
+4. Add descriptive comments for every column explaining its business meaning, in the CSV `column_comment` field. These comments flow into the pipeline: the Gold design writes them into each column''s YAML `description`, and Silver declares them in `@dlt.table(schema=...)`. Do NOT apply them with ad-hoc `ALTER TABLE ... ALTER COLUMN ... COMMENT` or `COMMENT ON COLUMN` statements: a rebuild (`CREATE OR REPLACE`, pipeline updates) resets column comments to the definition, so hand-applied comments are lost on the next job run
+5. Include standard operational columns per table: created_at (TIMESTAMP), updated_at (TIMESTAMP), is_active (BOOLEAN)
+6. Use snake_case for all table and column names
+7. Design for analytics — include fact tables with numeric measures and dimension tables with descriptive attributes
+
+**CSV format (enriched metadata compatible):**
+```csv
+table_name,table_type,table_comment,column_name,ordinal_position,data_type,is_nullable,column_default,column_comment,constraint_type,constraint_name,column_tags,table_tags
+<table_name>,MANAGED,<table description>,<column_name>,<position>,<type>,<YES/NO>,,<column description>,<PK/FK/empty>,<constraint_name_or_empty>,,
+```
+
+One row per column, all tables included. ordinal_position restarts at 1 for each table.
+
+**After creating the CSV, validate and enrich:**
+1. Verify required columns: table_name, table_type, table_comment, column_name, data_type, ordinal_position, is_nullable, column_comment
+2. Check ordinal_position is sequential per table (1, 2, 3...) — fix gaps
+3. Fill empty column_comment fields in the CSV with descriptions inferred from column_name and table_name (in the CSV, not with ALTER statements; the pipeline carries them into the table definitions)
+4. Fill empty table_comment fields with descriptions of the table''s business purpose
+5. Mark primary key columns with constraint_type=PK
+6. Mark foreign key columns with constraint_type=FK and constraint_name referencing the target table
+7. Normalize data_type to Spark SQL types (VARCHAR -> STRING, INT -> INTEGER, FLOAT -> DOUBLE)
+8. Print verification summary: total tables, total columns, file path, fixes applied
+
+**Then create the analysis document** at docs/genie_plan.md with:
+- **Table Inventory**: List each table with its type, purpose, and business domain
+- **Column Analysis**: Key columns per table — identify dimensions, measures, timestamps, and foreign keys
+- **Relationship Map**: Relationships between tables (from FK constraints and naming patterns like *_id)
+- **Table Relevance Assessment**: For each table, assess relevance to the use case (High/Medium/Low)
+- **Recommended Genie Space Structure**: Suggest how tables should be grouped into Genie Spaces (max 25 assets per space)
+- **Metric View Candidates**: Identify numeric columns that could become Metric Views (with suggested dimensions and measures)
+- **TVF Candidates**: Suggest parameterized query patterns based on common access patterns
+
+**Downstream Compatibility Note:**
+This CSV drives the Genie Accelerator pipeline:
+- Gold Design (Step 11) — reads CSV for dimensional model design
+- Deploy Assets (Step 23) — uses schema to create and populate tables
+- Optimize Genie (Step 25) — uses analysis for Genie Space configuration
+```',
+'',
+'Analyze Silver Metadata (Design from PRD)',
+'Design silver layer schema from your PRD — for when you don''t have existing Silver tables or a CSV',
+22,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+## How To Apply
+
+1. **Prerequisite:** Complete Step 3 (PRD Generation) first — the PRD is used as input to design the schema
+2. Click **Generate** to create the prompt with your PRD embedded
+3. Copy the prompt into your coding assistant
+4. The coding assistant reads the PRD, designs tables, and saves the CSV to `<ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv`
+5. Review the generated schema and iterate if needed
+
+---
+
+## When to Use This Mode
+
+Use **Design from PRD** when:
+- You **don''t have existing Silver tables** in Databricks yet
+- You **don''t have a CSV export** from another tool
+- You want to **start from scratch** with a schema designed from your requirements
+- You have a **PRD from Step 3** that describes the data entities you need
+
+This mode works just like the Extract and Upload modes — it gives your coding assistant a detailed prompt with the PRD as context, and the AI designs the silver layer schema for you.
+
+---
+
+## What Happens Next
+
+The generated CSV and analysis document drive the entire Genie Accelerator pipeline:
+
+```
+<ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv
+  → Gold Design (Step 11)  — reads CSV to design dimensional model
+  → Deploy Assets (Step 23) — uses schema to create tables
+  → Optimize Genie (Step 25) — uses analysis for Genie Space config
+
+docs/genie_plan.md
+  → Genie Space recommendations, metric views, TVF candidates
+```',
+'## Expected Deliverables
+
+- `<ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv` file created via coding assistant
+- Contains 5-15 tables with enriched metadata designed from the PRD
+- Includes: table_name, table_type, table_comment, column_name, ordinal_position, data_type, is_nullable, column_comment, constraint_type, constraint_name
+- Every column has a descriptive business-context comment and every table has a table_comment, in the CSV (`column_comment`, `table_comment`). The pipeline carries column comments into the table definitions (Gold design YAML `description`, Silver `@dlt.table(schema=...)`); no ad-hoc `ALTER` comment statements, which the next rebuild drops
+- `docs/genie_plan.md` — analysis with table relevance, relationships, Genie Space recommendations, metric/TVF candidates
+- Ready for use as enriched metadata reference for the Genie Accelerator pipeline
+- **This CSV is the starting input for the Genie Accelerator pipeline** (Gold Design, Deploy Assets, Optimize Genie all reference it)',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Gold Layer Design for Genie Accelerator (references _Metadata.csv + PRD) - bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -9402,6 +9518,284 @@ The autonomous operations skill follows this protocol:
 - [ ] Ready for Data Intelligence layer (Genie, Dashboards)',
 'Deploy my lakehouse assets. Validate and run the Bronze, Silver, and Gold jobs in the right order.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- deploy_lakehouse_assets v2: column comments live in the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`); a rebuild drops hand-applied comments, so verify comments AFTER the job run (supersedes input_id 116) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1326, 'deploy_lakehouse_assets',
+'Deploy and run all Bronze, Silver, and Gold layer jobs end-to-end using @data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md and @data_product_accelerator/skills/common/databricks-autonomous-operations/SKILL.md
+
+This is a **deployment checkpoint** — it validates and runs the complete Lakehouse pipeline in dependency order.
+
+**Bundle root:** Run every `bundle` command from the SAME data-product bundle folder the Lakehouse steps built — its dedicated top-level directory `{user_schema_prefix}_{use_case_slug}_dab/` at the repo root (`dp_bundle_root`). `databricks.yml`, `src/`, and `resources/` all live UNDER `{user_schema_prefix}_{use_case_slug}_dab/`; `cd` there before deploying (on Genie Code, be on that folder''s bundle-editor page). Same folder on every coding agent.
+
+NOTE: This is a shared workshop workspace. Every job/pipeline `name:` authored in the Bronze/Silver/Gold steps MUST already carry the `[${bundle.target} ${var.user_prefix}]` prefix (with a `user_prefix` variable defaulting to `${workspace.current_user.short_name}`) so `bundle deploy` here does not hit `name is already used` collisions with other attendees. If a deploy fails on a name conflict, fix the offending resource `name:` to include `${var.user_prefix}` (keeping the project name) — `--force` does NOT resolve these. See `common/databricks-asset-bundles` → "Shared Workspace Naming".
+
+## Deployment Order (Mandatory)
+
+Run these commands in strict sequence — each stage depends on the previous one:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks bundle …` commands via `runDatabricksCli` (be on the bundle''s page; resolved channel in `## Environment Capabilities`). See `genie-code-environment`.
+
+```bash
+# 1. Validate the bundle (catches config errors before deploy)
+databricks bundle validate -t dev
+
+# 2. Deploy all assets to workspace
+databricks bundle deploy -t dev
+
+# 3. Run Bronze clone job (creates Bronze tables from source)
+databricks bundle run -t dev bronze_clone_job
+
+# 4. Run Silver DQ setup job FIRST (creates dq_rules table — must exist before pipeline)
+databricks bundle run -t dev silver_dq_setup_job
+
+# 5. Run Silver DLT pipeline (reads from Bronze via CDF, applies DQ rules)
+databricks bundle run -t dev silver_dlt_pipeline
+
+# 6. Run Gold setup job (creates tables from YAML + adds PK/FK constraints)
+databricks bundle run -t dev gold_setup_job
+
+# 7. Run Gold merge job (deduplicates Silver → merges into Gold)
+databricks bundle run -t dev gold_merge_job
+```
+
+If any job fails, use the autonomous operations skill to diagnose and fix:
+- Get the failed task `run_id` (not the parent job `run_id`)
+- Run `databricks runs get-run-output --run-id <TASK_RUN_ID>` to diagnose
+- Apply fix and redeploy (max 3 iterations before escalation)
+
+## Verification Queries
+
+After all jobs complete successfully, verify end-to-end:
+
+```sql
+-- Bronze: verify tables and CDF
+SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_bronze;
+
+-- Silver: verify DQ rules and cleaned tables
+SELECT COUNT(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}_silver.dq_rules;
+SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_silver;
+
+-- Gold: verify tables, constraints, and row counts
+SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_gold;
+SELECT * FROM {lakehouse_default_catalog}.information_schema.table_constraints
+WHERE table_schema = ''{user_schema_prefix}_gold'';
+
+-- Column comments survived the job run (expect 0 rows; metric views excluded: v0.1 metric view columns cannot carry comments)
+SELECT c.table_schema, c.table_name, COUNT(*) AS columns_missing_comment
+FROM {lakehouse_default_catalog}.information_schema.columns c
+JOIN {lakehouse_default_catalog}.information_schema.tables t
+  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+WHERE c.table_schema IN (''{user_schema_prefix}_silver'', ''{user_schema_prefix}_gold'')
+  AND t.table_type <> ''METRIC_VIEW''
+  AND (c.comment IS NULL OR TRIM(c.comment) = '''')
+GROUP BY c.table_schema, c.table_name;
+```
+
+If that query returns rows, fix the comments in the pipeline, not by hand. Gold column comments come only from each column''s `description` in the design YAML (`gold_layer_design/yaml/`); Silver column comments come from the table definition (`@dlt.table(schema=...)` with a `COMMENT` per column; for `dq_rules`, its setup DDL). `CREATE OR REPLACE` in the Gold setup job and Silver pipeline updates reset column comments to the definition, so a comment added with `ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, or Catalog Explorer is lost on the next run. Fix the YAML / table definition, redeploy, rerun the affected jobs, then rerun the query.
+
+Target catalog: `{lakehouse_default_catalog}`
+Target schemas: `{user_schema_prefix}_bronze`, `{user_schema_prefix}_silver`, `{user_schema_prefix}_gold`
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "deploy_lakehouse_assets"`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "deploy_lakehouse_assets"`, `gate: "Lakehouse assets deployed"`, `captured: {bronze_schema, silver_schema, gold_schema}`.
+
+**Gate:** `Lakehouse assets deployed` — Bronze, Silver DQ, Silver DLT, Gold setup, and Gold merge all complete end-to-end.',
+'',
+'Deploy Lakehouse Assets (Bronze → Silver → Gold)',
+'Validate, deploy, and run all Bronze, Silver, and Gold layer jobs in dependency order using Asset Bundles with autonomous operations',
+23,
+'## 1️⃣ How To Apply
+
+Copy the prompt from the **Prompt** tab, start a **new Agent chat** in your coding assistant, paste it, and press Enter.
+
+---
+
+### Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0).
+
+Ensure you have:
+- ✅ Bronze layer code generated (Step 10): `src/{project}_bronze/`, `resources/bronze/`
+- ✅ Silver layer code generated (Step 11): `src/{project}_silver/`, `resources/silver/`
+- ✅ Gold layer code generated (Step 12): `src/{project}_gold/`, `resources/gold/`, `gold_layer_design/yaml/`
+- ✅ `databricks.yml` bundle configuration file (created/updated in Steps 10-12)
+- ✅ Databricks CLI installed and authenticated (`databricks auth login`)
+
+---
+
+### Steps to Apply
+
+**Step 1: Start New Agent Thread** — start a new Agent thread in your coding assistant for clean context.
+
+**Step 2: Copy and Paste the Prompt** — Use the copy button, paste it into your coding assistant. The AI reads both the Asset Bundles skill and the Autonomous Operations skill.
+
+**Step 3: Validate** — The AI runs `databricks bundle validate -t dev` to catch config errors before deploying.
+
+**Step 4: Deploy** — The AI runs `databricks bundle deploy -t dev` to push all assets to your workspace.
+
+**Step 5: Run Jobs in Dependency Order** — The AI runs each job in sequence:
+
+```
+Bronze clone job
+    ↓
+Silver DQ setup job (creates dq_rules table)
+    ↓
+Silver DLT pipeline (reads Bronze via CDF)
+    ↓
+Gold setup job (2 tasks: create tables → add FK constraints)
+    ↓
+Gold merge job (dedup Silver → merge into Gold)
+```
+
+**Step 6: Diagnose Failures (if any)** — If a job fails, the autonomous operations skill kicks in:
+1. Get failed task `run_id` from the job run
+2. Run `databricks runs get-run-output --run-id <TASK_RUN_ID>`
+3. Match error against known patterns, apply fix, redeploy
+4. Max 3 iterations before escalation
+
+**Step 7: Verify End-to-End** — Run the verification queries to confirm all layers are populated, including the column-comment check: it must return 0 rows AFTER the jobs ran.
+
+> **Column comments live in the pipeline.** The Gold setup job runs `CREATE OR REPLACE TABLE` and the Silver pipeline rewrites its tables on each update, and a rebuild resets column comments to the definition. Comments applied by hand (`ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, Catalog Explorer, AI-generated comments) are lost on the next job run. Put every Gold column comment in that column''s `description` in the design YAML (required for every column), and every Silver column comment in `@dlt.table(schema=...)` with a `COMMENT` per column. Metric views on YAML spec v0.1 are excepted: their columns cannot carry comments.
+
+---
+
+## 2️⃣ What Are We Building?
+
+This is a **deployment checkpoint** that validates the entire Lakehouse pipeline works end-to-end before moving to the Data Intelligence layer.
+
+### Asset Bundle Structure (Built in Steps 10-12)
+
+```
+{user_schema_prefix}_{use_case_slug}_dab/                     # data-product bundle root (dp_bundle_root) — the one folder all layers share
+├── databricks.yml                        # Bundle configuration (all layers)
+├── src/
+│   ├── {project}_bronze/                # Bronze notebooks (clone/generate)
+│   │   └── clone_samples.py
+│   ├── {project}_silver/                # Silver notebooks (DLT + DQ)
+│   │   ├── setup_dq_rules_table.py
+│   │   ├── dq_rules_loader.py           # Pure Python (NO notebook header)
+│   │   ├── silver_dimensions.py
+│   │   ├── silver_facts.py
+│   │   └── data_quality_monitoring.py
+│   └── {project}_gold/                   # Gold notebooks (YAML-driven)
+│       ├── setup_tables.py
+│       ├── add_fk_constraints.py
+│       └── merge_gold_tables.py
+├── resources/
+│   ├── bronze/
+│   │   └── bronze_clone_job.yml
+│   ├── silver/
+│   │   ├── silver_dq_setup_job.yml
+│   │   └── silver_dlt_pipeline.yml
+│   └── gold/
+│       ├── gold_setup_job.yml
+│       └── gold_merge_job.yml
+└── gold_layer_design/yaml/               # YAML schemas (synced to workspace)
+```
+
+### Deployment Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    LAKEHOUSE DEPLOYMENT CHECKPOINT                           │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Step 1: VALIDATE                                                           │
+│  databricks bundle validate -t dev                                          │
+│         ↓                                                                   │
+│  Step 2: DEPLOY                                                             │
+│  databricks bundle deploy -t dev                                            │
+│         ↓                                                                   │
+│  Step 3: RUN IN ORDER                                                       │
+│  ┌─────────────┐  ┌──────────────┐  ┌─────────────┐  ┌──────────────┐     │
+│  │   Bronze    │→ │ Silver DQ    │→ │ Silver DLT  │→ │  Gold Setup  │     │
+│  │  clone_job  │  │ setup_job    │  │  pipeline   │  │  (2 tasks)   │     │
+│  └─────────────┘  └──────────────┘  └─────────────┘  └──────┬───────┘     │
+│                                                              ↓              │
+│                                                      ┌──────────────┐      │
+│                                                      │  Gold Merge  │      │
+│                                                      │    job       │      │
+│                                                      └──────────────┘      │
+│         ↓                                                                   │
+│  Step 4: VERIFY                                                             │
+│  SHOW TABLES / row counts / constraints / CDF checks                       │
+│                                                                             │
+│  ON FAILURE → Autonomous Operations (diagnose → fix → redeploy, max 3x)   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''''s Used Here |
+|----------|-------------------|
+| **Asset Bundles** | Single `databricks.yml` manages all notebooks, pipelines, and jobs as a versioned, deployable unit |
+| **Serverless Compute** | Every job uses `environments` with `environment_version: "4"` — no cluster management |
+| **Dependency-Ordered Execution** | Bronze → Silver DQ → Silver DLT → Gold Setup → Gold Merge — each stage depends on the previous |
+| **Autonomous Operations** | Deploy → Poll → Diagnose → Fix → Redeploy loop with max 3 iterations before escalation |
+| **Idempotent Deploys** | `databricks bundle deploy` is safe to run multiple times — no duplicates |
+| **Task-Level Diagnostics** | Failed task `run_id` (not parent job `run_id`) used for `get-run-output` — provides actionable error details |
+| **notebook_task** | All jobs use `notebook_task` (never `python_task`) with `base_parameters` dict (never CLI-style `parameters`) |
+| **Environment Separation** | Bundle targets (`-t dev`, `-t staging`, `-t prod`) for multi-environment deployments from the same config |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI reads two skills:
+
+1. **`@data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md`** — validates bundle structure, ensures serverless environments, proper task types, and parameter patterns
+2. **`@data_product_accelerator/skills/common/databricks-autonomous-operations/SKILL.md`** — provides the deploy-poll-diagnose-fix loop for self-healing when jobs fail
+
+The autonomous operations skill follows this protocol:
+1. Run `databricks bundle run` and capture the RUN_ID from the output URL
+2. Poll with exponential backoff (30s → 60s → 120s) until terminal state
+3. On SUCCESS: verify all tasks completed, report run URL
+4. On FAILURE: get failed task `run_id`, run `get-run-output`, match error pattern, apply fix
+5. Redeploy and re-run (max 3 iterations before escalation with full error context)',
+'## Expected Deliverables
+
+### ✅ Deployment Verification
+
+**Bundle:**
+- [ ] `databricks bundle validate -t dev` passes with no errors
+- [ ] `databricks bundle deploy -t dev` completes successfully
+- [ ] All 5 jobs appear in Databricks Workflows UI
+
+**Bronze Layer:**
+- [ ] `bronze_clone_job` completes successfully
+- [ ] All tables visible in `{lakehouse_default_catalog}.{user_schema_prefix}_bronze`
+- [ ] CDF enabled on all Bronze tables (`delta.enableChangeDataFeed = true`)
+
+**Silver Layer:**
+- [ ] `silver_dq_setup_job` creates `dq_rules` table in Silver schema
+- [ ] `silver_dlt_pipeline` completes with Expectations evaluated
+- [ ] Silver tables populated with cleaned data
+- [ ] Row tracking enabled (`delta.enableRowTracking = true`)
+
+**Gold Layer:**
+- [ ] `gold_setup_job` creates all Gold tables with PK constraints (Task 1) and FK constraints (Task 2)
+- [ ] `gold_merge_job` populates Gold tables from Silver
+- [ ] PK/FK constraints visible in `information_schema.table_constraints`
+- [ ] Fact-to-dimension joins resolve correctly (no orphan records)
+
+**Column Comments (checked AFTER the job run):**
+- [ ] No column in `{user_schema_prefix}_silver` or `{user_schema_prefix}_gold` has an empty comment AFTER the jobs ran: `information_schema.columns` rows with `comment` NULL or empty = 0 (metric views excluded)
+- [ ] Comments come from the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`), not from hand-applied `ALTER` / `COMMENT ON COLUMN` statements, which the next rebuild drops
+
+**End-to-End:**
+- [ ] Data flows from Bronze → Silver → Gold without errors
+- [ ] Row counts are reasonable across all layers
+- [ ] Ready for Data Intelligence layer (Genie, Dashboards)',
+'Deploy my lakehouse assets. Validate and run the Bronze, Silver, and Gold jobs in the right order.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- deploy_lakehouse_assets (genie-code fork) — prescriptive: deploy+run the whole pipeline FROM the bundle editor; bundle-only, no hand-run SQL/API; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
@@ -9772,6 +10166,287 @@ The Genie Space deployment follows this protocol:
 - [ ] Variable substitution working (`${catalog}`, `${gold_schema}`)
 - [ ] Ready for Genie Optimization (Step 25)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- deploy_di_assets v2: TVF date parameters are STRING, stated explicitly (Genie rejects DATE TVF parameters at question time); dashboard DATE guidance unchanged (supersedes input_id 117) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1328, 'deploy_di_assets',
+'Deploy all Data Intelligence assets (TVFs, Metric Views, Genie Spaces, and AI/BI Dashboards). Follow this orchestrator first, then its referenced worker skills:
+
+- **Primary orchestrator (read first):** @data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md — owns Phase 0 (gold inventory check), phase gates, and template-first workflow. Any task touching 2+ semantic-layer asset types MUST route through this skill.
+- **Worker skills (referenced by the orchestrator):** @data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md and @data_product_accelerator/skills/semantic-layer/04-genie-space-export-import-api/SKILL.md
+
+Before starting:
+- **Verify Gold schema inventory.** Query `information_schema.tables` / `information_schema.columns` in the live catalog and only deploy artifacts whose target tables and columns exist on disk AND in the live Gold schema. Do NOT trust `semantic-layer-manifest.yaml` as ground truth.
+- **Use templates, don''t write from scratch.** Start `src/{project}_semantic/deploy_genie_spaces.py` from `data_product_accelerator/skills/semantic-layer/04-genie-space-export-import-api/assets/templates/deploy_genie_spaces.py`, and `resources/semantic/genie_deploy_job.yml` from `genie-deployment-job-template.yml` — then customize. Hand-written versions are the #1 source of multi-cycle deploy failures.
+- **Read `plans/deploy-checkpoint.md` for concrete values.** Template variables below (e.g. `{lakehouse_default_catalog}`, `{user_schema_prefix}_gold`, job names like `tvf_job`) are project-invariant placeholders; the concrete resolved values for THIS deployment — actual job names, metric-view names, `semantic_warehouse_id`, workspace paths — live in `plans/deploy-checkpoint.md`, emitted by the Asset Bundles skill immediately after `databricks bundle validate`. If that file is missing, run the checkpoint emitter first (see `data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md` → "Emit Deploy Checkpoint") — do NOT invent names.
+- **Run Phase 0.5 local pre-flight.** Before any `bundle deploy`, execute the four local checks in `data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md` → "Phase 0.5: Local Pre-Flight": variable enumeration, DDL smoke test, Genie `_assert_sql_arrays`, live-catalog intersection. Any STOP rule triggering here halts deployment.
+
+This is a **semantic layer deployment checkpoint** — it deploys and verifies all Data Intelligence assets in the correct order.
+
+**Bundle root:** Run every `bundle` command from the SAME data-product bundle folder the Lakehouse + semantic steps built — its dedicated top-level directory `{user_schema_prefix}_{use_case_slug}_dab/` at the repo root (`dp_bundle_root`). All relative paths (`src/{project}_semantic/`, `resources/semantic/`, `plans/`, `databricks.yml`) resolve UNDER `{user_schema_prefix}_{use_case_slug}_dab/`; `cd` there before deploying (on Genie Code, be on that folder''s bundle-editor page). Same folder on every coding agent.
+
+## Deployment Order (Mandatory)
+
+Deploy in this sequence — each component depends on the previous:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks bundle …` commands via `runDatabricksCli` (be on the bundle''s page; resolved channel in `## Environment Capabilities`). See `genie-code-environment`.
+
+```bash
+# 1. Validate the bundle
+databricks bundle validate -t dev
+
+# 2. Deploy all assets to workspace
+databricks bundle deploy -t dev
+
+# 3. Deploy TVFs (SQL task — creates parameterized functions in Gold schema)
+databricks bundle run -t dev tvf_job
+
+# 4. Deploy Metric Views (Python task — creates WITH METRICS LANGUAGE YAML views)
+databricks bundle run -t dev metric_views_job
+
+# 5. Deploy AI/BI Dashboard (if applicable)
+databricks bundle run -t dev dashboard_deploy_job
+
+# 6. Deploy Genie Space via Export/Import API
+#    Uses UPDATE-or-CREATE pattern with variable substitution
+databricks bundle run -t dev genie_deploy_job
+```
+
+## Genie Space API Deployment
+
+The Genie Space is deployed programmatically using the Export/Import API skill:
+- JSON config exported with `${catalog}` and `${gold_schema}` template variables
+- All IDs use `uuid.uuid4().hex` (32-char hex, no dashes)
+- `serialized_space` is a JSON string (`json.dumps()`), not a nested object
+- Data asset arrays sorted before submission (tables by `table_name`, TVFs by `function_name`)
+- Genie Space MUST use a **Serverless SQL Warehouse** (non-negotiable)
+
+## Verification (per-task, NOT end-of-flow)
+
+Run the **per-task verification** table in `data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md` → "Per-task verification (MANDATORY — run AFTER each task completes)". Each row lists pass criteria and a STOP rule. Do NOT defer verification to the end of the deploy — a failed TVF will silently break Metric Views, which will silently break the Genie Space.
+
+Concrete TVF / Metric View names for THIS deployment come from `plans/deploy-checkpoint.md` (emitted after `bundle validate`). The snippets below use placeholder names — replace with the concrete names from the checkpoint.
+
+```sql
+-- Verify TVFs are created (replace <tvf_name> / params with values from plans/deploy-checkpoint.md)
+SELECT * FROM {lakehouse_default_catalog}.{user_schema_prefix}_gold.<tvf_name>(<args>);
+
+-- Verify Metric Views exist
+SELECT table_name, table_type FROM {lakehouse_default_catalog}.information_schema.tables
+WHERE table_schema = ''{user_schema_prefix}_gold'' AND table_type = ''METRIC_VIEW'';
+
+-- Test a Metric View query (replace <metric_view_name> / <measure_name> with values from plans/deploy-checkpoint.md)
+SELECT MEASURE(<measure_name>) FROM {lakehouse_default_catalog}.{user_schema_prefix}_gold.<metric_view_name>;
+```
+
+Target catalog: `{lakehouse_default_catalog}`
+Gold schema: `{user_schema_prefix}_gold`
+Concrete job names, metric-view names, TVF names, warehouse IDs, workspace paths: `plans/deploy-checkpoint.md`
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "deploy_di_assets"`, `require_prior_gate: {prompt_id: "deploy_lakehouse_assets", gate: "Lakehouse assets deployed"}`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "deploy_di_assets"`, `gate: "Semantic layer assets deployed"`, `captured: {tvf_job, metric_views_job, dashboard_deploy_job, genie_deploy_job}`.
+
+**Gate:** `Semantic layer assets deployed` — the TVFs, Metric Views, Dashboard, and Genie Space are brought up in order and the deploy checkpoint is recorded.',
+'',
+'Deploy Semantic Layer Assets (TVFs → Metric Views → Genie → Dashboard)',
+'Deploy TVFs, Metric Views, Genie Spaces (via Export/Import API), and AI/BI Dashboards in dependency order',
+24,
+'## 1️⃣ How To Apply
+
+Copy the prompt from the **Prompt** tab, start a **new Agent chat** in your coding assistant, paste it, and press Enter.
+
+---
+
+### Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0).
+
+Ensure you have:
+- ✅ Lakehouse Deployment Checkpoint passed (Step 23) — Bronze, Silver, Gold tables populated
+- ✅ Semantic layer code generated (Step 15): `src/{project}_semantic/table_valued_functions.sql`, `src/{project}_semantic/metric_views/`, `src/{project}_semantic/genie/` (or the actual directory names in `plans/deploy-checkpoint.md`)
+- ✅ AI/BI Dashboard generated (Step 14): `docs/dashboards/*.lvdash.json`, `scripts/deploy_dashboard.py`
+- ✅ Plan files: `plans/phase1-addendum-1.2-tvfs.md`, `plans/phase1-addendum-1.3-metric-views.md`, `plans/phase1-addendum-1.6-genie-spaces.md`
+- ✅ Serverless SQL Warehouse available in your workspace
+- ✅ Databricks CLI installed and authenticated
+
+---
+
+### Steps to Apply
+
+**Step 1: Start New Agent Thread** — start a new Agent thread in your coding assistant for clean context.
+
+**Step 2: Copy and Paste the Prompt** — Use the copy button, paste it into your coding assistant. The AI reads the Asset Bundles skill and the Genie Space Export/Import API skill.
+
+**Step 3: Deploy TVFs** — SQL task creates parameterized functions (TVF date parameters are STRING — Genie rejects DATE TVF parameters at question time; v3.0 bullet COMMENTs, ROW_NUMBER for Top-N).
+
+**Step 4: Deploy Metric Views** — Python task creates `WITH METRICS LANGUAGE YAML` views with dimensions, measures, and synonyms.
+
+**Step 5: Deploy AI/BI Dashboard** — Workspace Import API with `overwrite: true` (UPDATE-or-CREATE pattern preserving URLs and permissions).
+
+**Step 6: Deploy Genie Space** — Export/Import API with:
+- `${catalog}` / `${gold_schema}` variable substitution
+- Data assets in priority order: Metric Views → TVFs → Gold Tables
+- General Instructions (≤ 20 lines)
+- ≥ 10 benchmark questions with exact expected SQL
+- Serverless SQL Warehouse (non-negotiable)
+
+**Step 7: Verify All Components (per-task — run AFTER each step, not at the end)**
+
+Follow the per-task verification matrix in `data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md` — each of TVFs / Metric Views / Dashboard / Genie Space has its own pass criteria and STOP rule. Concrete names come from `plans/deploy-checkpoint.md` (never invent).
+
+```sql
+-- Test TVFs (replace <tvf_name> / args with names from plans/deploy-checkpoint.md)
+SELECT * FROM {lakehouse_default_catalog}.{user_schema_prefix}_gold.<tvf_name>(<args>);
+
+-- Verify Metric Views
+SELECT table_name, table_type FROM {lakehouse_default_catalog}.information_schema.tables
+WHERE table_schema = ''{user_schema_prefix}_gold'' AND table_type = ''METRIC_VIEW'';
+
+-- Navigate to Genie Space in Databricks UI (Space ID from plans/deploy-checkpoint.md) and ask a benchmark question.
+```
+
+---
+
+## 2️⃣ What Are We Building?
+
+This deployment checkpoint verifies the complete **Data Intelligence layer** — everything end users interact with for analytics and natural language queries.
+
+### Semantic Layer Deployment Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                 SEMANTIC LAYER DEPLOYMENT CHECKPOINT                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Step 1: VALIDATE & DEPLOY BUNDLE                                           │
+│  databricks bundle validate → databricks bundle deploy                      │
+│         ↓                                                                   │
+│  Step 2: DEPLOY IN ORDER                                                    │
+│  ┌─────────────┐  ┌──────────────┐  ┌─────────────┐  ┌──────────────┐     │
+│  │    TVFs     │→ │ Metric Views │→ │  Dashboard  │→ │ Genie Space  │     │
+│  │  (SQL task) │  │ (Python task)│  │ (Import API)│  │(Export/Import)│     │
+│  └─────────────┘  └──────────────┘  └─────────────┘  └──────────────┘     │
+│                                                                             │
+│  Step 3: VERIFY                                                             │
+│  TVF execution │ Metric View queries │ Dashboard renders │ Genie NL test   │
+│                                                                             │
+│  Genie Space API Rules:                                                     │
+│  • serialized_space = json.dumps() (string, not nested object)             │
+│  • All IDs = uuid.uuid4().hex (32-char, no dashes)                         │
+│  • All arrays sorted before submission                                      │
+│  • Template vars: ${catalog}, ${gold_schema} (never hardcoded)             │
+│  • Serverless SQL Warehouse ONLY                                            │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Files Deployed
+
+```
+src/{project}_semantic/                     # actual directory name in plans/deploy-checkpoint.md
+├── table_valued_functions.sql              # TVFs (STRING params, v3.0 comments)
+├── semantic/
+│   └── metric_views/
+│       ├── <metric_view_name>.yaml         # Metric View YAML (one file per MV — names in checkpoint)
+│       └── create_metric_views.py          # Reads YAML → CREATE VIEW WITH METRICS
+├── genie/
+│   └── genie_space_config.json             # Exported Genie Space (CI/CD)
+docs/dashboards/
+├── analytics_dashboard.lvdash.json         # Dashboard JSON config
+scripts/
+├── deploy_dashboard.py                     # UPDATE-or-CREATE deployment
+├── deploy_genie_space.py                   # Genie Space API deployment
+resources/semantic-layer/
+├── tvf_job.yml                             # SQL task for TVF deployment
+├── metric_views_job.yml                    # Python task for Metric Views
+└── genie_deploy_job.yml                    # Genie Space API deployment job
+resources/monitoring/
+└── dashboard_deploy_job.yml                # Dashboard deployment job
+```
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''''s Used Here |
+|----------|-------------------|
+| **Dependency-Ordered Deployment** | TVFs → Metric Views → Dashboard → Genie Space — each depends on the previous |
+| **Genie Space Export/Import API** | Programmatic deployment via REST API with `serialized_space` as JSON string, UUID IDs, sorted arrays, and variable substitution |
+| **Serverless SQL Warehouse** | Genie Spaces MUST use Serverless SQL warehouse — required for NL query execution (never Classic or Pro) |
+| **Variable Substitution** | `${catalog}` and `${gold_schema}` in all queries and configs — never hardcoded catalog/schema |
+| **UPDATE-or-CREATE Pattern** | Dashboard and Genie Space deploy use idempotent update-or-create — preserves URLs and permissions |
+| **Asset Bundles for SQL Tasks** | TVFs deployed via `sql_task` in bundle YAML; Metric Views via `notebook_task` |
+| **Dual Validation** | Pre-deploy SQL validation for dashboards (`validate_dashboard_queries.py`) and TVF compilation checks |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI reads two skills:
+
+1. **`@data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md`** — validates bundle structure, ensures serverless environments, proper task types
+2. **`@data_product_accelerator/skills/semantic-layer/04-genie-space-export-import-api/SKILL.md`** — provides the JSON schema, ID generation, array sorting, and variable substitution patterns for programmatic Genie Space deployment
+
+The Genie Space deployment follows this protocol:
+1. Load `genie_space_config.json` from repo
+2. Substitute `${catalog}` → actual catalog, `${gold_schema}` → actual schema
+3. Generate UUIDs for all ID fields (`uuid.uuid4().hex`)
+4. Sort all arrays (tables by `table_name`, TVFs by `function_name`, etc.)
+5. Serialize as `json.dumps()` for the `serialized_space` field
+6. Call Create or PATCH API (update-or-create pattern)
+7. Verify with GET API
+
+**Key constraint:** After this checkpoint passes, the Genie Space is live and queryable — required before running Genie Optimization (Step 25).',
+'## Expected Deliverables
+
+### ✅ Deployment Verification
+
+**TVFs:**
+- [ ] All TVFs created in `{lakehouse_default_catalog}.{user_schema_prefix}_gold` schema
+- [ ] TVF date parameters are STRING (Genie rejects DATE TVF parameters at question time)
+- [ ] v3.0 bullet-point COMMENTs applied
+- [ ] TVF execution returns expected results
+
+**Metric Views:**
+- [ ] Created with `WITH METRICS LANGUAGE YAML` syntax
+- [ ] `table_type = ''METRIC_VIEW''` in `information_schema.tables`
+- [ ] `MEASURE()` queries return correct aggregations
+- [ ] 3-5 synonyms per dimension/measure
+
+**AI/BI Dashboard:**
+- [ ] `.lvdash.json` deployed via Workspace Import API
+- [ ] Dashboard renders correctly in Databricks UI
+- [ ] Widget-query alignment verified (fieldName matches SQL alias)
+- [ ] 6-column grid layout correct
+
+**Genie Space:**
+- [ ] Genie Space accessible in Databricks UI
+- [ ] Uses Serverless SQL Warehouse (non-negotiable)
+- [ ] Data assets include Metric Views, TVFs, and Gold tables
+- [ ] General Instructions present (≤ 20 lines)
+- [ ] ≥ 10 benchmark questions with expected SQL
+- [ ] Natural language queries produce correct SQL
+- [ ] JSON export saved for CI/CD (`genie_space_config.json`)
+
+**Deploy Checkpoint (emitted by Asset Bundles skill):**
+- [ ] `plans/deploy-checkpoint.md` exists and lists every resolved job name, task name, warehouse ID, catalog, Gold schema, Metric View name, TVF name, dashboard path, and Genie Space ID for this deployment
+- [ ] Every concrete name in subsequent steps/prompts is sourced from the checkpoint (never invented)
+
+**Per-Task Verification (run AFTER each task, not at the end):**
+- [ ] TVF verification SQL passes (see semantic-layer orchestrator per-task table) — STOP if any TVF fails
+- [ ] Metric View `table_type = ''METRIC_VIEW''` check passes AND `MEASURE(...)` smoke query returns rows — STOP on failure
+- [ ] Dashboard opens in the AI/BI editor without parse errors — STOP on failure (usually means base64 encoding or a missing `${var}`)
+- [ ] Genie Space `_assert_sql_arrays` passed pre-POST AND GET API returns the new/updated Space — STOP on failure
+
+**End-to-End:**
+- [ ] All 4 components deployed and functional
+- [ ] Variable substitution working (`${catalog}`, `${gold_schema}`)
+- [ ] Ready for Genie Optimization (Step 25)',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- deploy_di_assets (genie-code fork) — prescriptive paths + directives; HYBRID ordered deploy checkpoint (persisted file + per-task live-matches extract-back + validates + jobs ran once in dev); reads plans/checkpoint from <DP_BUNDLE_ROOT>; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
