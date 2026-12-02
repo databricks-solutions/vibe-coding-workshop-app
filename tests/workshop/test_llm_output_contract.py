@@ -235,7 +235,8 @@ def test_c4_no_other_row_changed(tmp_path):
     # 1324/1325: the Task 19 workspace_cleanup v2 default and genie-code fork (Autoscaling only).
     # 1326/1327/1328: the Task 20 v2 defaults (deploy_lakehouse_assets, genie_silver_metadata_generate,
     # deploy_di_assets): column comments live in the pipeline; TVF date params are STRING.
-    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328}
+    # 1329: the Task 20 deploy_lakehouse_assets genie-code v2 fork (read-only column-comment check).
+    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329}
     assert {pk: head[pk] for pk in base if pk not in {943, 944}} == {pk: s for pk, s in base.items() if pk not in {943, 944}}
     for v1, _, _ in V2.values():
         assert _row(head[v1])["is_active"] is True

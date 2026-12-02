@@ -55,7 +55,8 @@ FORK_ID = {
     "silver_layer_sdp": 902,
     "gold_layer_design": 903,
     "gold_layer_pipeline": 904,
-    "deploy_lakehouse_assets": 905,
+    # Task 20: the v2 fork 1329 (column-comment check) supersedes 905.
+    "deploy_lakehouse_assets": 1329,
     "usecase_plan": 906,
     "aibi_dashboard": 907,
     "genie_space": 908,

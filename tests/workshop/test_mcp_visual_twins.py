@@ -488,7 +488,8 @@ def test_fence_detection_uses_strip():
 # workspace_cleanup re-captured for its v2 rows 1324/1325 (Task 19: Autoscaling only, delete-catalog;
 # 19b: the poll fails closed on a not-found operation).
 # deploy_lakehouse_assets, genie_silver_metadata_generate and deploy_di_assets re-captured for their
-# v2 rows 1326/1327/1328 (Task 20: column comments live in the pipeline; TVF date params are STRING).
+# v2 rows 1326/1327/1328 and the deploy_lakehouse_assets genie-code v2 fork 1329 (Task 20: column
+# comments live in the pipeline; TVF date params are STRING; fix 1: operational tables excluded).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -534,8 +535,8 @@ WEB_GOLDEN = {
     "deploy_databricks_app|genie-code": "370b649452379b385d4bd2b120c4af5df923d0ed80f72aab0ca275a79de4997c",
     "deploy_di_assets|default": "36358022af09a9b05bc065ba36254955df7ea5039ee3512dcd4132ee904722ef",
     "deploy_di_assets|genie-code": "b8e5b72284b67d885e8dfa5341b07ee1b604b0adc8384e3f90d1058a2dbccdaf",
-    "deploy_lakehouse_assets|default": "15d5b0b33e81ee374c9d00814840c58126ca1ea255c0b29dd81a2610f68815a8",
-    "deploy_lakehouse_assets|genie-code": "125d0d23f9c9485cc6513173e5b66a3bacd6b63fc1ce4b2681b392b6a954e419",
+    "deploy_lakehouse_assets|default": "f59aecad78100125d5055d6595e37f391b36ae6c460ac26a2e3ab877c27ace27",
+    "deploy_lakehouse_assets|genie-code": "b91ced5b0a3eeb978aa17f0749e7c8c5c7dd6909132a9a5866a8bad4eb2dbba0",
     "figma_ui_design|default": "924b392741bd9f60ad51e5cf8522b4921c0d97cb0c6317b6719a99b32221c25f",
     "figma_ui_design|genie-code": "924b392741bd9f60ad51e5cf8522b4921c0d97cb0c6317b6719a99b32221c25f",
     "gaccel_activation|default": "79046c625f3f9e3643cfe5432785e95fd741c553d9001f0bda1b46aeacd91561",

@@ -9583,18 +9583,19 @@ SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_gold;
 SELECT * FROM {lakehouse_default_catalog}.information_schema.table_constraints
 WHERE table_schema = ''{user_schema_prefix}_gold'';
 
--- Column comments survived the job run (expect 0 rows; metric views excluded: v0.1 metric view columns cannot carry comments)
+-- Column comments survived the job run (expect 0 rows; metric views excluded (v0.1 cannot carry column comments); operational tables dq_* / *_quarantine excluded)
 SELECT c.table_schema, c.table_name, COUNT(*) AS columns_missing_comment
 FROM {lakehouse_default_catalog}.information_schema.columns c
 JOIN {lakehouse_default_catalog}.information_schema.tables t
   ON t.table_schema = c.table_schema AND t.table_name = c.table_name
 WHERE c.table_schema IN (''{user_schema_prefix}_silver'', ''{user_schema_prefix}_gold'')
   AND t.table_type <> ''METRIC_VIEW''
+  AND NOT startswith(c.table_name, ''dq_'') AND NOT endswith(c.table_name, ''_quarantine'')
   AND (c.comment IS NULL OR TRIM(c.comment) = '''')
 GROUP BY c.table_schema, c.table_name;
 ```
 
-If that query returns rows, fix the comments in the pipeline, not by hand. Gold column comments come only from each column''s `description` in the design YAML (`gold_layer_design/yaml/`); Silver column comments come from the table definition (`@dlt.table(schema=...)` with a `COMMENT` per column; for `dq_rules`, its setup DDL). `CREATE OR REPLACE` in the Gold setup job and Silver pipeline updates reset column comments to the definition, so a comment added with `ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, or Catalog Explorer is lost on the next run. Fix the YAML / table definition, redeploy, rerun the affected jobs, then rerun the query.
+If that query returns rows, fix the comments in the pipeline, not by hand. Gold column comments come only from each column''s `description` in the design YAML (`gold_layer_design/yaml/`); Silver column comments come from the table definition (`@dlt.table(schema=...)` with a `COMMENT` per column); operational tables (`dq_rules`, other `dq_*` monitoring tables, `*_quarantine`) are excluded from the check. `CREATE OR REPLACE` in the Gold setup job and Silver pipeline updates reset column comments to the definition, so a comment added with `ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, or Catalog Explorer is lost on the next run. Fix the YAML / table definition, redeploy, rerun the affected jobs, then rerun the query.
 
 Target catalog: `{lakehouse_default_catalog}`
 Target schemas: `{user_schema_prefix}_bronze`, `{user_schema_prefix}_silver`, `{user_schema_prefix}_gold`
@@ -9660,7 +9661,7 @@ Gold merge job (dedup Silver → merge into Gold)
 
 **Step 7: Verify End-to-End** — Run the verification queries to confirm all layers are populated, including the column-comment check: it must return 0 rows AFTER the jobs ran.
 
-> **Column comments live in the pipeline.** The Gold setup job runs `CREATE OR REPLACE TABLE` and the Silver pipeline rewrites its tables on each update, and a rebuild resets column comments to the definition. Comments applied by hand (`ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, Catalog Explorer, AI-generated comments) are lost on the next job run. Put every Gold column comment in that column''s `description` in the design YAML (required for every column), and every Silver column comment in `@dlt.table(schema=...)` with a `COMMENT` per column. Metric views on YAML spec v0.1 are excepted: their columns cannot carry comments.
+> **Column comments live in the pipeline.** The Gold setup job runs `CREATE OR REPLACE TABLE` and the Silver pipeline rewrites its tables on each update, and a rebuild resets column comments to the definition. Comments applied by hand (`ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, Catalog Explorer, AI-generated comments) are lost on the next job run. Put every Gold column comment in that column''s `description` in the design YAML (required for every column), and every Silver column comment in `@dlt.table(schema=...)` with a `COMMENT` per column. Metric views are excluded from the check (v0.1 cannot carry column comments), and so are operational tables (`dq_*`, `*_quarantine`).
 
 ---
 
@@ -9787,7 +9788,7 @@ The autonomous operations skill follows this protocol:
 - [ ] Fact-to-dimension joins resolve correctly (no orphan records)
 
 **Column Comments (checked AFTER the job run):**
-- [ ] No column in `{user_schema_prefix}_silver` or `{user_schema_prefix}_gold` has an empty comment AFTER the jobs ran: `information_schema.columns` rows with `comment` NULL or empty = 0 (metric views excluded)
+- [ ] No column in `{user_schema_prefix}_silver` or `{user_schema_prefix}_gold` has an empty comment AFTER the jobs ran: `information_schema.columns` rows with `comment` NULL or empty = 0 (metric views excluded (v0.1 cannot carry column comments); operational tables `dq_*` / `*_quarantine` excluded)
 - [ ] Comments come from the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`), not from hand-applied `ALTER` / `COMMENT ON COLUMN` statements, which the next rebuild drops
 
 **End-to-End:**
@@ -9885,6 +9886,110 @@ Use **read-only** `executeCode`/SQL to confirm the deployed jobs produced the da
 **Gate:** `Lakehouse assets deployed` — all five jobs (`bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, `gold_merge_job`) were **deployed by `bundle deploy` and executed by `bundle run`** in dependency order end-to-end, AND the Bronze/Silver/Gold schemas in `{lakehouse_default_catalog}` are populated (`dq_rules` present, Gold PK constraints present). Tables existing is **necessary but NOT sufficient** — if anything was created or repaired by direct SQL / REST API / SDK instead of the deployed bundle, the gate FAILS and you must redo it via the bundle.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- deploy_lakehouse_assets (genie-code fork) v2: Step 3 adds the read-only column-comment check (comments live in the bundle source: Gold design YAML `description`, Silver `dlt.table` `schema=` DDL; a rebuild drops hand-applied comments); the Gate requires 0 rows (supersedes input_id 905); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1329, 'deploy_lakehouse_assets', 'genie-code',
+'Deploy and run the whole medallion pipeline from the bundle editor, then verify end-to-end. Before this step the bundles are authored but not run together; after it, the lakehouse assets are deployed, the jobs have run, and the layers are verified.
+
+This will involve the following steps:
+
+- **Load the skills** — full `skill_ref_root`-prefixed paths.
+- **Deploy and run the pipeline** — from the bundle-editor page.
+- **Verify end-to-end** — read-only.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT create or repair tables/jobs by hand. This is an end-to-end DEPLOY + RUN checkpoint for the bundle you already authored in steps 10–12: every job runs via the deployed bundle, from the bundle-editor page — never by direct SQL, the REST API, or the SDK.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create/repair tables, schemas, jobs, or pipelines directly via `executeCode` / `spark.sql` / `jobs/create` / `/api/2.0/pipelines` / the SDK / a notebook cell. The five jobs (`bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, `gold_merge_job`) ALREADY exist as resources in the bundle''s `databricks.yml`. The bundle **is** the execution mechanism — you only `validate` / `deploy` / `run` it.
+
+✅ The ONLY things you run directly are (a) **read-only** inspection (`SHOW TABLES`, `SHOW CONSTRAINTS`, `DESCRIBE`, `SELECT … FROM information_schema …`, `SELECT COUNT(*)`) and (b) `databricks bundle validate` / `deploy` / `run` through `runDatabricksCli`. If a `bundle` command is blocked, FIX the page context (open the bundle editor — Step 2) — do **not** fall back to direct SQL, the Jobs/Pipelines REST API, or the SDK.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "deploy_lakehouse_assets"`. It writes and echoes the `## Environment Capabilities` block. Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if you cloned somewhere other than `.assistant/skills/vibe-coding-workshop`)
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the SAME self-contained Asset Bundle you built across Bronze + Silver + Gold (e.g. `…/vibe-coding-workshop/{user_schema_prefix}_booking_app_dab`). Its `databricks.yml` already defines all 5 layer resources. This is the **page you deploy from**. Referred to below as `<DP_BUNDLE_ROOT>`.
+- deploy verb = `bundle deploy --target dev`, run through the `runDatabricksCli` tool
+
+**Precondition:** `<DP_BUNDLE_ROOT>/databricks.yml` must already define `bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, and `gold_merge_job` (authored in steps 10–12). If a resource is missing, STOP and go back to the layer step that creates it — do NOT hand-create it here. If `enter` has not run in this thread, run it now.
+
+**Catalog:** `{lakehouse_default_catalog}` was resolved and persisted by the Bronze step (its Step 0.5 hard-stop) — read it from `## Environment Capabilities`; **never create a catalog and do not re-prompt for it.** This step only deploys + runs the jobs that populate schemas inside that existing catalog.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each skill with `readSkillFile` using its fully-qualified `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention, NEVER a repo-relative path. **The root-level `skills/` come FIRST: they are the highest-priority, always-on guardrails and govern everything below.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-expert-agent/SKILL.md")` — core operating rules.
+2. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-asset-bundles/SKILL.md")` — `bundle validate`/`deploy`/`run` semantics, `--target dev`, and the multi-user `${var.user_prefix}` "Shared Workspace Naming" pattern.
+
+Then the autonomous-operations worker (for the diagnose → fix → redeploy loop):
+
+3. `readSkillFile("skills/vibe-coding-workshop/data_product_accelerator/skills/common/databricks-autonomous-operations/SKILL.md")` — the deploy → poll → diagnose → fix → redeploy protocol for job failures. **NEVER hand-patch a live job; fix the bundle source and redeploy.**
+
+When any skill lists further **Mandatory Skill Dependencies**, load EACH the same way: take its repo-relative path and prefix it with `skill_ref_root`. Genie Code has no repo-root-relative resolution and `AGENTS.md` does not carry across threads — so always prefix with `skill_ref_root`. **Read them in one batched `readSkillFile` turn — Genie Code reads multiple skill files in parallel in a single turn, so never serialize independent reads (`genie-code-environment` §10).**
+
+**🔴 Preflight acknowledgement (hard gate — do this BEFORE writing any file).** After the batched `readSkillFile` returns, echo a one-line acknowledgement for EACH skill you loaded — its full `<skill_ref_root>`-prefixed path + the single rule you will apply from it. If you cannot state the rule, you have not actually read the skill — STOP and read it before writing anything. Do not author `databricks.yml`, job/pipeline YAML, notebooks, or any artifact until every listed skill is acknowledged — silently skipping a skill read is the regression this preflight exists to prevent.
+
+### Step 2 — Deploy and run the whole pipeline FROM the bundle editor
+
+- **Open the bundle editor BEFORE any `bundle` command — and surface its link.** `<DP_BUNDLE_ROOT>/databricks.yml` already exists, so the workspace file browser shows the **"Open in bundle editor"** affordance on that folder (and an **"Open in editor"** button at the top). Its page CWD IS `<DP_BUNDLE_ROOT>` — the bundle-root page `bundle deploy`/`run` require, where Genie Code runs deploy/run pre-approved. **Do not make the operator hunt for the icon** — build a clickable link with the pre-authenticated `WorkspaceClient` (`w`) and print it:
+  - `host = w.config.host`; `o = w.get_workspace_id()`
+  - `file_id = w.workspace.get_status("<DP_BUNDLE_ROOT>/databricks.yml").object_id`
+  - `folder_id = w.workspace.get_status("<DP_BUNDLE_ROOT>").object_id`
+  - **Bundle editor:** `{host}/editor/files/{file_id}?o={o}&contextId=folder%3A{folder_id}` (plain folder: `{host}/browse/folders/{folder_id}?o={o}`)
+
+  Tell the operator to open the **bundle-editor link**, then run every `databricks bundle …` command below from that page.
+- **Confirm `targets.dev.presets.source_linked_deployment: false` is present** in the bundle''s `databricks.yml` (set by Bronze) — `bundle validate --target dev` must report no source-linked warning. Never enable it; it breaks file-backed `notebook_task` sources.
+- Validate → deploy → run all five jobs **in strict dependency order** through `runDatabricksCli`, **from the bundle-editor page**, each with `--target dev` (mandatory — a target-less deploy is guardrail-blocked):
+  - `databricks bundle validate --target dev`
+  - `databricks bundle deploy --target dev`
+  - `databricks bundle run --target dev bronze_clone_job`
+  - `databricks bundle run --target dev silver_dq_setup_job`  ← **must run before the DLT pipeline** (creates `dq_rules`)
+  - `databricks bundle run --target dev silver_dlt_pipeline`
+  - `databricks bundle run --target dev gold_setup_job`  ← 2 tasks: create tables + PKs, then add FKs
+  - `databricks bundle run --target dev gold_merge_job`
+- **🛑 If a `bundle` command is blocked, STOP — do not work around it.** A `databricks.yml not found` error or a "blocked by safety guardrails" message means you are NOT on the bundle page: open the **bundle-editor link** above and retry (CONFIRMED — the same `bundle deploy`/`run` that is "blocked" from a file page succeeds from the bundle editor). If it STILL fails from the bundle editor, STOP and report the blocker. Do **NOT** create the jobs, pipeline, tables, or merges via the Jobs/Pipelines REST API (`jobs/create`, `/api/2.0/pipelines`), the SDK, or direct SQL to "get it done" — that silently defeats the bundle (no version control, no `bundle destroy` cleanup) and FAILS the gate. The REST/SDK route is an **escape hatch available only if the operator explicitly authorizes it.**
+- **If a deployed job FAILS (vs. is blocked), use the autonomous-operations loop — still inside the bundle:** get the failed **task** `run_id` (not the parent job run_id), `databricks runs get-run-output --run-id <TASK_RUN_ID>` to diagnose, fix the offending **bundle source file** under `<DP_BUNDLE_ROOT>`, then `bundle deploy --target dev` + `bundle run …` again (max 3 iterations before escalating). Never patch the live job via the API/UI — fix the source and redeploy.
+- **When you rewrite a bundle source file during a fix (Genie Code — see `genie-code-environment` §10):** write it with `executeCode` `open(path,"w").write(...)` (warm compute) or the `createAsset` → `readFile` → `workspaceUpdateFile` trio, and 🔴 **verify the write with `os.path.exists(path)` in the SAME `executeCode` block — NOT `listFiles`** (the workspace REST API behind `listFiles` lags FUSE-written files, so it reports false "missing-file" negatives and you re-create files that already exist).
+
+### Step 3 — Verify end-to-end (read-only)
+
+Use **read-only** `executeCode`/SQL to confirm the deployed jobs produced the data — never to create it:
+
+- `SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_bronze;` (and `DESCRIBE EXTENDED` to confirm CDF)
+- `SELECT COUNT(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}_silver.dq_rules;` and `SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_silver;`
+- `SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_gold;` and `SELECT * FROM {lakehouse_default_catalog}.information_schema.table_constraints WHERE table_schema = ''{user_schema_prefix}_gold'';`
+- **Column comments survived the run** (expect 0 rows; metric views excluded (v0.1 cannot carry column comments); operational tables `dq_*` / `*_quarantine` excluded). Run this read-only query AFTER the jobs ran:
+
+  ```sql
+  SELECT c.table_schema, c.table_name, COUNT(*) AS columns_missing_comment
+  FROM {lakehouse_default_catalog}.information_schema.columns c
+  JOIN {lakehouse_default_catalog}.information_schema.tables t
+    ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+  WHERE c.table_schema IN (''{user_schema_prefix}_silver'', ''{user_schema_prefix}_gold'')
+    AND t.table_type <> ''METRIC_VIEW''
+    AND NOT startswith(c.table_name, ''dq_'') AND NOT endswith(c.table_name, ''_quarantine'')
+    AND (c.comment IS NULL OR TRIM(c.comment) = '''')
+  GROUP BY c.table_schema, c.table_name;
+  ```
+
+  If rows come back, fix the bundle source, not the table. Gold: write the column''s `description` in `<DP_BUNDLE_ROOT>/gold_layer_design/yaml/` (the Gold setup job''s `CREATE OR REPLACE` resets comments to that YAML). Silver: add the `COMMENT` for the column in the `schema=` DDL of its `dlt.table` decorator (pipeline updates reset comments to the table definition). Then `bundle deploy --target dev` + `bundle run --target dev <affected job>` from the bundle-editor page, and rerun the query. ❌ **NEVER** `ALTER TABLE … ALTER COLUMN … COMMENT` / `COMMENT ON COLUMN` via `executeCode`: the next run drops hand-applied comments.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "deploy_lakehouse_assets"`, `gate: "Lakehouse assets deployed"`, `captured: {bronze_schema, silver_schema, gold_schema}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Lakehouse assets deployed` — all five jobs (`bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, `gold_merge_job`) were **deployed by `bundle deploy` and executed by `bundle run`** in dependency order end-to-end, AND the Bronze/Silver/Gold schemas in `{lakehouse_default_catalog}` are populated (`dq_rules` present, Gold PK constraints present), and the column-comment query returns 0 rows. Tables existing is **necessary but NOT sufficient** — if anything was created or repaired by direct SQL / REST API / SDK instead of the deployed bundle, the gate FAILS and you must redo it via the bundle.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 24: Deploy Data Intelligence Assets - bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
