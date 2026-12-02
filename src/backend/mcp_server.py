@@ -78,6 +78,17 @@ ORIENTATION_PREAMBLE = (
 )
 
 # Rides the payload of the two ui-driven steps (R1): the agent cannot finish them.
+# The web app stores the step-20 (iterate_enhance) "cut off at the token limit"
+# flag under this session_parameters key (routes.TRUNCATION_FLAG_STEPS); step 21
+# (redeploy_test) builds on that plan, so its payload carries this warning, the
+# same text as the web notice.
+TRUNCATED_PLAN_FLAG = "truncated_step_20"
+TRUNCATED_PLAN_WARNING = (
+    "The Iterate & Enhance plan (step 20) was cut off at the token limit. Regenerate step 20 "
+    "before running this step — this step relies on its Change Manifest, Smoke Tests, "
+    "Regression-Risk Surface and Migrations sections."
+)
+
 UI_DRIVEN_HINT = (
     "This step is done in the Databricks UI: coach the learner through it, then ask its "
     "confirm via vibe_submit_answer before vibe_complete_step."
@@ -217,6 +228,9 @@ class ExplainabilityPayload(BaseModel):
     # is_overridden} on the Locate Data step, mirroring the web LakehouseParams
     # editor. None on every other step.
     data_location: dict[str, Any] | None = None
+    # Advisory warnings the agent relays before running the step (e.g. the plan
+    # redeploy_test builds on was truncated). None when there is nothing to warn.
+    warnings: list[str] | None = None
 
 
 class StartTrackResult(BaseModel):
@@ -1496,6 +1510,8 @@ def _step_payload(
             }
         except Exception:  # noqa: BLE001 — enrichment is advisory, never fatal
             pass
+    if step.sectionTag == "redeploy_test" and state.session_parameters.get(TRUNCATED_PLAN_FLAG) is True:
+        payload.warnings = [TRUNCATED_PLAN_WARNING]
     # Start the next step's generation without waiting on it (plan
     # 2026-10-15-step-prompt-prefetch); a no-op when the switch is off.
     try:
