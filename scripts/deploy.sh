@@ -583,7 +583,11 @@ for line in open('$PROJECT_ROOT/user-config.yaml'):
         in_lakebase = stripped.startswith('lakebase:')
         continue
     if in_lakebase and stripped.startswith('mode:'):
-        val = stripped.split(':', 1)[1].strip().strip('\"').strip(\"'\")
+        val = stripped.split(':', 1)[1].strip()
+        if val[:1] in ('\"', \"'\"):
+            val = val[1:].split(val[0], 1)[0]
+        else:
+            val = val.split('#', 1)[0].strip()
         if val: print(val)
         break
 " 2>/dev/null) || true
