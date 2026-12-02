@@ -13,6 +13,7 @@ Commands:
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -806,7 +807,12 @@ def cmd_install(args):
         lakebase_mode = default_mode
 
     instance_label = "Lakebase project" if lakebase_mode == "autoscaling" else "Lakebase instance"
-    instance_name = input(f"  {instance_label} [{defaults['instance_name']}]: ").strip() or defaults["instance_name"]
+    while True:
+        instance_name = input(f"  {instance_label} [{defaults['instance_name']}]: ").strip() or defaults["instance_name"]
+        if lakebase_mode == "autoscaling" and not _LAKEBASE_PROJECT_ID_RE.match(instance_name):
+            print(f"  [error] Invalid Lakebase project id '{instance_name}': {_LAKEBASE_PROJECT_ID_HINT}. Please try again.")
+            continue
+        break
 
     if lakebase_mode == "autoscaling":
         min_cu = input(f"  Min CU (minimum 0.5) [{defaults['min_cu']}]: ").strip() or defaults["min_cu"]
@@ -1132,6 +1138,12 @@ def _lakebase_project_taken(slug: str, profile: str):
     return {"deleted": bool(data.get("delete_time")), "purge_time": data.get("purge_time", "")}
 
 
+_LAKEBASE_PROJECT_ID_RE = re.compile(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?\Z")
+_LAKEBASE_PROJECT_ID_HINT = (
+    "lowercase letters, numbers and hyphens only; must start with a letter; no underscores"
+)
+
+
 def _project_id_matches(candidate, slug: str) -> bool:
     return isinstance(candidate, str) and candidate in (slug, f"projects/{slug}")
 
@@ -1185,6 +1197,10 @@ def preflight_lakebase_name(config: dict, target: str = "") -> dict:
         return config
     profile = config.get("workspace", {}).get("profile", "")
     slug = lb.get("instance_name", "")
+    if not _LAKEBASE_PROJECT_ID_RE.match(slug):
+        error(f"Invalid Lakebase project id '{slug}' (lakebase.instance_name in {CONFIG_PATH.name}): "
+              f"{_LAKEBASE_PROJECT_ID_HINT}.")
+        sys.exit(1)
     state = _lakebase_project_taken(slug, profile)
     if state is None:
         return config

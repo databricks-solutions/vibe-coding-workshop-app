@@ -345,3 +345,28 @@ def test_preflight_treats_failed_ownership_checks_as_foreign(pf, v2v):
     pf.taken["v2vdb"] = {"deleted": False, "purge_time": ""}
     out = v2v.preflight_lakebase_name(_cfg("v2vdb"))  # no state file, CLI raises
     assert out["lakebase"]["instance_name"] == "v2vdb-v2"
+
+
+# 7 (cont.) project-id validation (#55) -----------------------------------------
+def test_preflight_rejects_invalid_project_id_before_probing(pf, v2v):
+    with pytest.raises(SystemExit) as exc:
+        v2v.preflight_lakebase_name(_cfg("v2v_db"))
+    assert exc.value.code == 1
+    assert pf.probes == [] and pf.cli == [] and pf.configured == []
+
+
+@pytest.mark.parametrize("name", ["v2vdb", "mcp-vibe-workshop-lb", "a", "a1", "a" * 63])
+def test_preflight_accepts_valid_project_ids(pf, v2v, name):
+    assert v2v.preflight_lakebase_name(_cfg(name))["lakebase"]["instance_name"] == name
+    assert pf.probes == [name]
+
+
+@pytest.mark.parametrize("name", ["v2v_db", "1abc", "-abc", "abc-", "Abc", "a" * 64, "", "a b"])
+def test_project_id_pattern_rejects(v2v, name):
+    assert not v2v._LAKEBASE_PROJECT_ID_RE.match(name)
+
+
+def test_preflight_skips_validation_for_provisioned(pf, v2v):
+    out = v2v.preflight_lakebase_name(_cfg("Some_Instance", mode="provisioned"))
+    assert out["lakebase"]["instance_name"] == "Some_Instance"
+    assert pf.probes == []
