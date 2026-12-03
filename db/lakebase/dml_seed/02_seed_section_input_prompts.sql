@@ -19706,7 +19706,7 @@ When you paste the prompt, the AI walks the proxy install in five phases:
 - [ ] 3-probe e2e test passes (direct agent, AppKit SP-only, AppKit with forwarded OBO)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- appkit_agent_app_proxy_chat v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 207)
+-- agent-app proxy chat step v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 207)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
 VALUES
@@ -19907,7 +19907,7 @@ Load every further reference the skills name the same way (prefix with `skill_re
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- appkit_agent_app_proxy_chat (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 918)
+-- agent-app proxy chat step (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 918)
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
  bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -20146,7 +20146,7 @@ When you paste the prompt, the AI walks five sub-installs across two apps:
 - [ ] App passes 3–5 minute idle resilience re-test',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- appkit_chat_feedback_mlflow v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 208)
+-- chat feedback to MLflow step v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 208)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
 VALUES
@@ -20383,7 +20383,7 @@ Load every further reference the skills name the same way (prefix with `skill_re
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- appkit_chat_feedback_mlflow (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 919)
+-- chat feedback to MLflow step (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 919)
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
  bypass_llm, version, is_active, inserted_at, updated_at, created_by)
