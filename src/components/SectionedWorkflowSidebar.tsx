@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronDown, Check, SkipForward } from 'lucide-react';
 import { StepStatusLegend } from './StepStatusLegend';
 import type { WorkflowSection } from '../constants/workflowSections';
-import { STEP_PRESENTATION } from '../constants/workflowSections';
+import { STEP_PRESENTATION, isStepRequired } from '../constants/workflowSections';
 import { SessionParametersPopover } from './session';
 
 interface SectionedWorkflowSidebarProps {
@@ -164,6 +164,11 @@ export function SectionedWorkflowSidebar({
                       <span className={`text-ui-2xs font-semibold uppercase tracking-wider ${section.color}`}>
                         {section.chapter}
                       </span>
+                      {section.optional && (
+                        <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded">
+                          Optional
+                        </span>
+                      )}
                     </div>
                     <h4 className={`text-ui-base font-semibold truncate ${
                       isSectionComplete ? 'text-muted-foreground' : 'text-foreground'
@@ -262,6 +267,13 @@ export function SectionedWorkflowSidebar({
                           }`}>
                             {(step.sectionTag && STEP_PRESENTATION[step.sectionTag]?.title) || step.title}
                           </span>
+
+                          {/* Display-only Required tag (optional steps carry none) */}
+                          {isStepRequired(step.number) && (
+                            <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded flex-shrink-0">
+                              Required
+                            </span>
+                          )}
 
                           {/* Active indicator */}
                           {isActive && (

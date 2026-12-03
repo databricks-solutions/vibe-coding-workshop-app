@@ -10,6 +10,7 @@ import { ImageGallery } from './ImageGallery';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 import { colorClasses } from '../constants/colorClasses';
 import type { ColorType } from '../constants/colorClasses';
+import { isStepRequired } from '../constants/workflowSections';
 import { apiClient, type GeneratedContent } from '../api/client';
 import { VerificationLinks } from './VerificationLinks';
 import { SkillBlueprintTab, SkillBlueprintFullScreenModal } from './SkillBlueprintTab';
@@ -411,6 +412,12 @@ export function WorkflowStep({
             <h3 className={`text-ui-lg font-semibold text-foreground leading-tight ${isComplete ? 'line-through opacity-50' : ''}`}>
               {title}
             </h3>
+            {/* Display-only Required tag (optional steps carry none) */}
+            {stepNumber !== undefined && isStepRequired(stepNumber) && (
+              <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded flex-shrink-0">
+                Required
+              </span>
+            )}
             {isComplete && (
               <span className="text-emerald-400 text-ui-xs font-medium bg-emerald-900/30 px-1.5 py-0.5 rounded">✓ Done</span>
             )}
