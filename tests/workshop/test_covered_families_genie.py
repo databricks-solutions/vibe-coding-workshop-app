@@ -75,7 +75,8 @@ FORK_ID = {
     "activation_deploy_validate": 929,
     # Task 21: the v2 fork 1331 (model-serving scope; app_status/compute_status) supersedes 930.
     "wire_ui_agent": 1331,
-    "sync_from_lakebase": 931,
+    # Final fix wave: the v2 fork 1346 (the `databricks database` CLI group is retired Provisioned Lakebase) supersedes 931.
+    "sync_from_lakebase": 1346,
     "workspace_setup_deploy": 1001,
     "redeploy_test": 1002,
     "optimize_genie": 1003,

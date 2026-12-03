@@ -23917,6 +23917,188 @@ Echo a final summary: `sync_mode`, the destination schema, the table list, and p
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- sync_from_lakebase (genie-code fork) v2: the `databricks database create-database-catalog` prohibition names the `databricks database` CLI group as retired Provisioned Lakebase (supersedes input_id 931)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1346, 'sync_from_lakebase', 'genie-code',
+'Sync your Lakebase Postgres tables into the lakehouse, writing Delta into your existing user-scoped schema (no new catalog). Before this step the operational data lives only in Lakebase; after it, it is mirrored into `{lakehouse_default_catalog}` — as a one-time clone (default) or live Change Data Feed (opt-in, with automatic clone fallback).
+
+This will involve the following steps:
+
+- **Resolve context** — load the environment and the Lakebase coordinates from state and `reverse_etl.md`.
+- **Load the skills** — full `skill_ref_root`-prefixed paths, then acknowledge each rule (hard gate).
+- **Resolve the destination schema** — create the user-scoped `_lakebase` schema inside the existing catalog.
+- **Branch on the CDF flag** — the clone path (default) or the CDF path (opt-in, auto-fallback to clone).
+- **Verify and lock state** — echo row counts / stream status and record `sync_mode`.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT register a new Unity Catalog catalog. This step syncs your Lakebase Postgres tables INTO the lakehouse, writing to your EXISTING user-scoped schema. It has two modes, selected by the `{enable_lakebase_cdf}` flag: the default (`false`) does a one-time CLONE built from the app''s own DDL; the opt-in (`true`) wires Lakebase Change Data Feed (CDF) and AUTOMATICALLY falls back to the clone — with an explicit notice — if this workspace cannot host CDF.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER register a Unity Catalog catalog and NEVER run `databricks database create-database-catalog`** (the `databricks database` CLI group is retired Provisioned Lakebase). This workshop forbids creating/registering new catalogs (a Default-Storage workspace cannot, and it is not the pattern being taught), and that CLI group is blocked on Genie Code anyway. The original IDE step registered Lakebase as the read-only UC catalog `{lakebase_uc_catalog_name}` and queried it through the `{default_warehouse}` SQL warehouse — this fork does NEITHER. You write Delta tables into your existing `{lakehouse_default_catalog}` under a user-scoped schema instead, via in-process `spark.sql` (no SQL warehouse).
+
+❌ **NEVER run `databricks auth login`** (you are pre-authenticated), **NEVER use the SDK `databricks.sdk.service.postgres` module** (absent on this runtime''s SDK), and **NEVER use the `databricks postgres` / `databricks database` CLI groups** (blocked on Genie Code). Lakebase Postgres is reached with `psycopg2` using a short-lived token minted from the REST credentials endpoint (see Step 3).
+
+✅ The ONLY things you run directly are (a) **read-only** inspection (`w.catalogs.get(...)`, `SHOW TABLES`, `SELECT count(*)`), (b) `spark.sql` Delta DDL + writes into your **user-scoped** destination schema, (c) `psycopg2` reads and (CDF mode) `REPLICA IDENTITY FULL` DDL against the `databricks_postgres` database, and (d) read-only CDF feed inspection. There is **no local server** — everything runs in-process via `executeCode` against warm serverless compute.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "sync_from_lakebase"`. It writes and echoes the `## Environment Capabilities` block. Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if you cloned somewhere other than `.assistant/skills/vibe-coding-workshop`)
+- `app_root` = `<artifact_root>/<app_name>` — the AppKit app whose `server/server.ts` holds the Lakebase DDL. Referred to below as `<APP_ROOT>`.
+- `enable_lakebase_cdf` = `{enable_lakebase_cdf}` — the mode flag (`true`/`false`, default `false`).
+
+**Then read the resolved Lakebase coordinates.** Read `<APP_ROOT>/.vibecoding-state.md` and `<artifact_root>/docs/reverse_etl.md` (full `<artifact_root>`-anchored paths — NOT bare `@…` mentions) to resolve, and echo:
+
+- `user_app_name` (= the Lakebase Autoscaling `project_id`)
+- `lakebase_host` (the Postgres host; from `reverse_etl.md` or `GET /api/2.0/postgres/projects/{user_app_name}/branches/production/endpoints/primary` → `status.hosts.host`)
+- `source_pg_schema` — the Postgres schema holding the operational app tables. This is the app''s `DB_SCHEMA` = `<app_name>` with hyphens turned into underscores (e.g. `jane_d_booking_app`), set in `<APP_ROOT>/app.yaml`. It is NOT necessarily the same as `{user_schema_prefix}`.
+- `lakebase_postgres_database` = `databricks_postgres` (fixed Lakebase default DB)
+- `lakehouse_default_catalog` = `{lakehouse_default_catalog}` (existing pre-provisioned catalog — never create one)
+- `user_schema_prefix` = `{user_schema_prefix}`
+
+**On resume after a context reset:** trust the live state file over any chat summary — if this prompt''s state entry shows its gate PASSED, it is DONE (do NOT re-run it). Before re-writing files, reconcile what is already on disk with `os.listdir(...)` (NOT `listFiles`, which lags FUSE writes) against the state file''s captured paths.
+
+If `enter` has not run in this thread, run it now — every step below depends on these values.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each skill with `readSkillFile` using its fully-qualified `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention, NEVER a repo-relative path. **The root-level `skills/` come FIRST: they are the highest-priority, always-on guardrails.** Read independent skills in ONE batched `readSkillFile` turn (`genie-code-environment` §10 — Genie Code reads multiple files in parallel in a single turn).
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — the runtime contract: pre-authenticated `WorkspaceClient` (`w`), `executeCode` + `psycopg2`, the Postgres credentials endpoint, no local server, and the `os.listdir`-not-`listFiles` write-verify rule. Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-expert-agent/SKILL.md")` — core rule: extract names (tables, columns, schemas) from the source, never hardcode.
+3. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/05-appkit-lakebase-wiring/SKILL.md")` — confirms the Lakebase DDL lives in `<APP_ROOT>/server/server.ts` as idempotent `CREATE TABLE IF NOT EXISTS ${DB_SCHEMA}.<table> (...)` blocks (Step 1d "Write Idempotent DDL"). This is the authoritative table list + column types the clone path reuses.
+
+**🔴 Preflight acknowledgement (hard gate).** Echo a one-line acknowledgement of each skill''s rule before writing or running anything. If you cannot state a skill''s rule, you have not read it — STOP and read it.
+
+### Step 2 — Resolve the destination schema (shared by both modes; read-only-safe)
+
+Create (idempotently) the user-scoped destination schema INSIDE the existing catalog — never a new catalog:
+
+```python
+spark.sql(
+    "CREATE SCHEMA IF NOT EXISTS "
+    "`{lakehouse_default_catalog}`.`{user_schema_prefix}_lakebase` "
+    "COMMENT ''Lakebase -> lakehouse sync target (clone or CDF history) for {user_app_name}''"
+)
+```
+
+All synced/cloned tables land in `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase`. Echo the resolved destination so the operator sees exactly where data is written.
+
+**Shared PostgreSQL -> Delta type map** (used by BOTH modes so tables land identically typed; matches the Lakebase CDF type mapping):
+
+| PostgreSQL type | Delta type | Note |
+|---|---|---|
+| `BOOLEAN` | `BOOLEAN` | |
+| `SMALLINT` / `INT` / `INTEGER` / `BIGINT` | `SMALLINT` / `INT` / `BIGINT` | |
+| `SERIAL` / `BIGSERIAL` | `BIGINT` | drop the sequence default |
+| `TEXT` / `VARCHAR(n)` / `CHAR(n)` | `STRING` | |
+| `JSONB` / `JSON` | `STRING` | stored as JSON text |
+| `NUMERIC(p,s)` / `DECIMAL(p,s)` | `DECIMAL(p,s)` | fall back to `STRING` if precision > 38 or unbounded |
+| `DATE` | `DATE` | |
+| `TIMESTAMP` | `TIMESTAMP_NTZ` | |
+| `TIMESTAMPTZ` | `TIMESTAMP` | |
+| `REAL` / `FLOAT` / `DOUBLE PRECISION` | `FLOAT` / `DOUBLE` | |
+| `ARRAY` / composite / `geometry` / `geography` / `vector` / `hstore` | `STRING` | no direct Delta equivalent |
+
+### Step 3 — Branch on `{enable_lakebase_cdf}`
+
+```
+if {enable_lakebase_cdf} == true:  attempt the CDF path (Step 3B). On Risk A/B failure -> announce, set sync_mode="clone", run the clone path (Step 3A).
+else (default false):              run the clone path (Step 3A) directly; sync_mode="clone".
+```
+
+Track a `sync_mode` variable (`"clone"` or `"cdf"`) — it is captured in the gate so the state file records which path actually ran.
+
+#### Step 3A — Clone path (default / fallback; fully programmatic)
+
+A one-time, point-in-time snapshot of the operational Lakebase tables into Delta. **It carries no change history** (no `_pg_change_type`); re-run this step to refresh.
+
+1. **Read the authoritative DDL from the app.** Read `<APP_ROOT>/server/server.ts` and regex-extract every `CREATE TABLE IF NOT EXISTS ${DB_SCHEMA}.<table> ( ... )` block. Build a `{table: [(column, pg_type, nullable, is_pk), ...]}` map. Use these names verbatim — never invent or guess column names (`databricks-expert-agent` rule). If `server.ts` has no DDL blocks, STOP and report (there is nothing to clone).
+
+```python
+import re, pathlib
+src = pathlib.Path("<APP_ROOT>/server/server.ts").read_text()
+# match: CREATE TABLE IF NOT EXISTS ${DB_SCHEMA}.<table> ( <cols> )
+blocks = re.findall(r''CREATE TABLE IF NOT EXISTS\s+\$\{DB_SCHEMA\}\.(\w+)\s*\((.*?)\)\s*;'', src, re.DOTALL)
+print("tables found:", [b[0] for b in blocks])
+```
+
+2. **Create the Delta tables** in the destination schema by translating each column via the Step 2 type map. Drop PG-only clauses (`SERIAL`/`DEFAULT`/`REFERENCES`/inline `PRIMARY KEY`); keep `NOT NULL`. Run one `spark.sql("CREATE TABLE IF NOT EXISTS \`{lakehouse_default_catalog}\`.\`{user_schema_prefix}_lakebase\`.<table> ( ... )")` per table.
+
+3. **Load current data (one-time).** Mint a short-lived Lakebase token, connect with `psycopg2`, and copy each table:
+
+```python
+from databricks.sdk import WorkspaceClient
+import psycopg2, pandas as pd
+w = WorkspaceClient()
+cred = w.api_client.do("POST", "/api/2.0/postgres/credentials",
+                       body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"})
+token = cred["token"] if isinstance(cred, dict) else cred
+user = w.current_user.me().user_name
+conn = psycopg2.connect(host="<lakebase_host>", port=5432, dbname="databricks_postgres",
+                        user=user, password=token, sslmode="require")
+for tbl in ["<table>", ...]:
+    pdf = pd.read_sql(f''SELECT * FROM "<source_pg_schema>"."{tbl}"'', conn)
+    sdf = spark.createDataFrame(pdf)
+    sdf.write.mode("overwrite").saveAsTable(
+        f"`{lakehouse_default_catalog}`.`{user_schema_prefix}_lakebase`.{tbl}")
+conn.close()
+```
+
+4. **Verify** each Delta table''s `SELECT count(*)` matches the Postgres `SELECT count(*) FROM "<source_pg_schema>"."<table>"`. Echo a per-table row-count table. Set `sync_mode = "clone"`.
+
+#### Step 3B — CDF path (opt-in: `{enable_lakebase_cdf}` = true)
+
+Lakebase Change Data Feed streams every insert/update/delete from the WAL into UC managed Delta `lb_<table>_history` tables (system columns `_pg_change_type`, `_pg_lsn`, `_pg_xid`, `_timestamp`, `_sort_by`). Two runtime risks gate it; **if either fails, print an explicit notice and fall back to Step 3A** (do NOT hard stop):
+
+- **Risk A — destination storage (make-or-break).** CDF cannot target a default-storage catalog. Check read-only and, if it is default storage (or the CDF preview is not enabled), announce and fall back:
+
+```python
+c = w.catalogs.get("{lakehouse_default_catalog}")
+print("storage_root:", getattr(c, "storage_root", None), "| type:", getattr(c, "catalog_type", None))
+# null/empty external storage_root => default storage => CDF unsupported here => fall back to clone
+```
+
+  Announce verbatim when falling back: `"Lakebase CDF is not available in this workspace (destination catalog uses default storage / preview disabled). Falling back to a one-time clone. Re-run with a non-default-storage catalog for live CDC."`
+
+- **Risk B — starting the feed.** On this runtime the SDK has no `postgres` module and the `databricks postgres` CLI is blocked, so a programmatic "start feed" may not exist. First probe for a route read-only (e.g. `GET`/`POST` under `/api/2.0/postgres/.../change_data_feed`); if none is reachable, this becomes an **operator UI handoff** — print the exact path: *Lakebase Postgres app → project `{user_app_name}` → branch `production` → Change Data Feed tab → Start*, with source database `databricks_postgres`, source schema `<source_pg_schema>`, destination catalog `{lakehouse_default_catalog}`, destination schema `{user_schema_prefix}_lakebase`.
+
+Steps (only after Risk A clears):
+
+1. **Set `REPLICA IDENTITY FULL`** on every source table (required for full before/after change capture) via `psycopg2` against `databricks_postgres`:
+
+```sql
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT table_schema, table_name FROM information_schema.tables
+           WHERE table_schema = ''<source_pg_schema>'' AND table_type = ''BASE TABLE''
+  LOOP EXECUTE format(''ALTER TABLE %I.%I REPLICA IDENTITY FULL;'', r.table_schema, r.table_name);
+  END LOOP;
+END $$;
+```
+
+2. **Start the feed** (programmatic route if Risk-B probe found one; otherwise the operator UI handoff above). Schema-level scope: all current + future tables in `<source_pg_schema>` are included; empty tables are skipped until they have ≥1 row.
+3. **Verify ingest.** Poll `SELECT * FROM wal2delta.tables` (via `psycopg2`) until tables show `STREAMING` with a non-`-` `committed_lsn`, then confirm the `lb_<table>_history` Delta tables exist in `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase` (`spark.sql SHOW TABLES`) and sample `_pg_change_type`. Note the ~15-second flush latency. Set `sync_mode = "cdf"`.
+
+### Step 4 — Verify and lock state
+
+Echo a final summary: `sync_mode`, the destination schema, the table list, and per-table row counts (clone) or `committed_lsn`/status (CDF).
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "sync_from_lakebase"`, `gate: "Lakebase->lakehouse sync live"`, `captured: {sync_mode, dest_schema, tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Lakebase->lakehouse sync live` — the Lakebase tables are synced into `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase` and verified. In **clone** mode (`sync_mode = "clone"`), every table from `<APP_ROOT>/server/server.ts`''s DDL exists in the destination schema with row counts matching Postgres. In **CDF** mode (`sync_mode = "cdf"`), the `lb_<table>_history` Delta tables exist and `wal2delta.tables` reports `STREAMING`. NO new Unity Catalog catalog was created or registered, and NO `databricks database create-database-catalog` / `databricks auth login` was run. If CDF was requested but unavailable, the fallback to clone was explicitly announced and `sync_mode` records `"clone"`.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- =============================================================================
 -- SEED FORK EXAMPLES (Genie Code / CoDA)
 -- =============================================================================

@@ -503,6 +503,8 @@ def test_fence_detection_uses_strip():
 # version 2 column_configs fields enable_format_assistance / enable_entity_matching).
 # setup_lakebase and cursor_copilot_ui_design (default) re-captured for their v2 defaults 1344/1345 (final fix wave:
 # the gate is bundle validate + lint/typecheck/build/test; apps validate is optional after the first deploy).
+# sync_from_lakebase (genie-code) re-captured for its v2 fork 1346 (final fix wave: the `databricks database`
+# CLI group is named as retired Provisioned Lakebase).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -654,7 +656,7 @@ WEB_GOLDEN = {
     "skill_install_explore|default": "4e0683ce682e4c957a75386255f3d381c07c8a29ce6303448caf3433ef076a6e",
     "skill_install_explore|genie-code": "5b2ef7620ee977f2e663895b4949d09654d13312cb3f424ca5379fc928e3ca96",
     "sync_from_lakebase|default": "b3b08a06f59a8c3eedff9eefe8d4734a5c2627409eebb6e57dba150858df052c",
-    "sync_from_lakebase|genie-code": "20b64b09c3604a20ffd36121b7e111d6d5b49165e1fe211c3f6402683c96bab9",
+    "sync_from_lakebase|genie-code": "d05738cca598205b191d700e07083d1f4ceebfc0de2b49ef4856fd496eaf0678",
     "track_a_agent_app_clone_framework|default": "e100a9c6d48b92a4b115b9d07e34ba609cb90b59e5148d6958b1b4a342027739",
     "track_a_agent_app_clone_framework|genie-code": "57e536a72e9d196d9fe4f2ce3c1448b8500eec3a3a0323626b51e3f823c2754e",
     "track_a_agent_auth_memory|default": "5beb4fec2dada34e3dbd2cd18919dd1e3ce7b449db50dd4f9332f1dcdc1fb979",
