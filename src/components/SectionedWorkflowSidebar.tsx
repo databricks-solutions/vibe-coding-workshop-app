@@ -60,11 +60,20 @@ export function SectionedWorkflowSidebar({
   const progress: ProgressCounts = computeProgress(visibleSections, isStepDoneOrSkipped);
   const { completed: totalCompleted, total: totalSteps, percent: progressPercent } = progress;
   const nextStep = firstIncompleteStep(visibleSections, isStepDoneOrSkipped);
+  const nextStepTitle = nextStep
+    ? (nextStep.sectionTag && STEP_PRESENTATION[nextStep.sectionTag]?.title) || nextStep.title
+    : '';
 
   // Primitive deps: the callback only fires when the numbers actually change.
   useEffect(() => {
     onProgressChange?.({ completed: totalCompleted, total: totalSteps });
   }, [onProgressChange, totalCompleted, totalSteps]);
+
+  // When the sidebar goes away (skeleton, Insights view, session switch) the header
+  // must not keep showing its last numbers.
+  const onProgressChangeRef = useRef(onProgressChange);
+  onProgressChangeRef.current = onProgressChange;
+  useEffect(() => () => onProgressChangeRef.current?.({ completed: 0, total: 0 }), []);
 
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
 
@@ -111,9 +120,9 @@ export function SectionedWorkflowSidebar({
             type="button"
             onClick={() => onStepClick(nextStep.number)}
             className="mt-2 w-full text-left text-ui-xs text-primary hover:underline focus-visible:underline focus-visible:outline-none truncate"
-            title={`Next incomplete: Step ${nextStep.number} · ${(nextStep.sectionTag && STEP_PRESENTATION[nextStep.sectionTag]?.title) || nextStep.title}`}
+            title={`Next incomplete: Step ${nextStep.number} · ${nextStepTitle}`}
           >
-            Next incomplete: Step {nextStep.number} · {(nextStep.sectionTag && STEP_PRESENTATION[nextStep.sectionTag]?.title) || nextStep.title} →
+            Next incomplete: Step {nextStep.number} · {nextStepTitle} →
           </button>
         )}
       </div>

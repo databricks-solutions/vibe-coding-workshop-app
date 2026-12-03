@@ -25,8 +25,12 @@ export function computeProgress(
 ): ProgressCounts {
   let total = 0;
   let completed = 0;
+  // A step number shared by two visible sections (e.g. 32-37) counts once.
+  const seen = new Set<number>();
   for (const section of sections) {
     for (const step of section.steps) {
+      if (seen.has(step.number)) continue;
+      seen.add(step.number);
       total += 1;
       if (isDoneOrSkipped(step.number)) completed += 1;
     }

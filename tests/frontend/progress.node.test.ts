@@ -39,3 +39,16 @@ test('firstIncompleteStep is null when everything is done or skipped', () => {
   assert.equal(firstIncompleteStep([sec(1, 2), sec(3)], () => true), null);
   assert.equal(firstIncompleteStep([], () => false), null);
 });
+
+test('a step repeated across visible sections counts once', () => {
+  const visible = [sec(1, 2), sec(2, 3)];
+  assert.deepEqual(computeProgress(visible, n => n === 2), { completed: 1, total: 3, percent: 33 });
+  assert.equal(firstIncompleteStep([sec(1, 2), sec(2, 3)], n => n === 1)?.number, 2);
+});
+
+test('a predicate with a step-4 special case is respected', () => {
+  const completed = new Set([1, 4]);
+  const done = (n: number) => (n === 4 ? false : completed.has(n)); // step 4 gated elsewhere
+  assert.deepEqual(computeProgress([sec(1, 4, 5)], done), { completed: 1, total: 3, percent: 33 });
+  assert.equal(firstIncompleteStep([sec(1, 4, 5)], done)?.number, 4);
+});

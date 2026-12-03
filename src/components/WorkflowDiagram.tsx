@@ -8,6 +8,7 @@ import { WorkshopIntro } from './WorkshopIntro';
 import { HackathonEntryCard } from './hackathon/HackathonEntryCard';
 import { CodingAssistantSelector } from './CodingAssistantSelector';
 import { SectionedWorkflowSidebar } from './SectionedWorkflowSidebar';
+import { computeProgress } from '../constants/progress';
 import { SectionDetailPanel } from './SectionDetailPanel';
 import { DefineIntentSection } from './DefineIntentSection';
 import { SetUpProjectStep } from './SetUpProjectStep';
@@ -3450,23 +3451,11 @@ export function WorkflowDiagram({
   };
 
   // Compute completed step counts for workflow progress badge
-  const totalVisibleSteps = useMemo(() => {
-    let count = 0;
-    for (const section of visibleSections) {
-      count += section.steps.length;
-    }
-    return count;
-  }, [visibleSections]);
-
-  const completedVisibleSteps = useMemo(() => {
-    let count = 0;
-    for (const section of visibleSections) {
-      for (const step of section.steps) {
-        if (completedSteps.has(step.number)) count++;
-      }
-    }
-    return count;
-  }, [visibleSections, completedSteps]);
+  // Same predicate as the sidebar (done or skipped) so every count agrees.
+  const { completed: completedVisibleSteps, total: totalVisibleSteps } = useMemo(
+    () => computeProgress(visibleSections, n => completedSteps.has(n) || skippedSteps.has(n)),
+    [visibleSections, completedSteps, skippedSteps],
+  );
 
   return (
     <ReadOnlyProvider value={readOnly}>

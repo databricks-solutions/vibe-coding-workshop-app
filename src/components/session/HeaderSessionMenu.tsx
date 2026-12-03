@@ -91,6 +91,7 @@ export function HeaderSessionMenu({
       )}
 
       {/* Steps Progress Indicator */}
+      {totalSteps > 0 && (
       <div className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 bg-primary/10 rounded-md border border-primary/20">
         <span className="hidden sm:inline text-ui-2xs text-muted-foreground font-medium">Steps:</span>
         <span className={`text-ui-xs font-semibold ${completedSteps > 0 ? 'text-primary' : 'text-muted-foreground'}`}>
@@ -105,6 +106,7 @@ export function HeaderSessionMenu({
           </div>
         )}
       </div>
+      )}
 
       {/* Divider */}
       <div className="hidden sm:block h-6 w-px bg-border/50" />
