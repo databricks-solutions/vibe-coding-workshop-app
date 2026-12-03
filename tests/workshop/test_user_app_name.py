@@ -126,6 +126,25 @@ def test_no_use_case_serves_the_fallback_without_persisting(monkeypatch):
     assert _route_value() == "jane-d-vibe-coding"
 
 
+def _persisted_app_names(writes):
+    return [json.loads(w[0])["user_app_name"] for w in writes if "user_app_name" in json.loads(w[0])]
+
+
+@pytest.mark.parametrize("level", ["accelerator", "genie-accelerator"])
+def test_accelerator_no_use_case_serves_fallback_without_persisting_app_name(monkeypatch, level):
+    # _suffix is the lakehouse schema here (always set), so it must not gate the app name.
+    writes = _install_fakes(monkeypatch, dict(ROW, use_case=None, workshop_level=level))
+    assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-vibe-coding"
+    assert _persisted_app_names(writes) == []
+
+
+@pytest.mark.parametrize("level", ["accelerator", "genie-accelerator"])
+def test_accelerator_with_use_case_persists_app_name(monkeypatch, level):
+    writes = _install_fakes(monkeypatch, dict(ROW, workshop_level=level))
+    assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-fleet-ops"
+    assert _persisted_app_names(writes) == ["jane-d-fleet-ops"]
+
+
 def test_use_case_chosen_later_derives_and_persists(monkeypatch):
     writes = _install_fakes(monkeypatch, dict(ROW, use_case=None))
     assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-vibe-coding"
