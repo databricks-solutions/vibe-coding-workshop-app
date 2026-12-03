@@ -501,6 +501,8 @@ def test_fence_detection_uses_strip():
 # (final fix wave: apps get reads app_status/compute_status; workspace_setup_deploy's apps validate is optional).
 # gagent_describe re-captured for its v2 default 1342 and genie-code v3 fork 1343 (final fix wave: only the
 # version 2 column_configs fields enable_format_assistance / enable_entity_matching).
+# setup_lakebase and cursor_copilot_ui_design (default) re-captured for their v2 defaults 1344/1345 (final fix wave:
+# the gate is bundle validate + lint/typecheck/build/test; apps validate is optional after the first deploy).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -538,7 +540,7 @@ WEB_GOLDEN = {
     "bronze_table_metadata_upload|genie-code": "cc7fd683c0fb6c5a6dca1ded36100c300399cb2a35d05edb23f4a00a29c6cc30",
     "bronze_table_metadata|default": "b4c84e0286a869790a14c738a423d0eba99af03f1c6fa6fd7a4558c784d16eae",
     "bronze_table_metadata|genie-code": "b4c84e0286a869790a14c738a423d0eba99af03f1c6fa6fd7a4558c784d16eae",
-    "cursor_copilot_ui_design|default": "50ebc8312587fb939ea3cf0316b237b69285384949f065f6ed5ecedfa33f259a",
+    "cursor_copilot_ui_design|default": "20662707ad1532bf484a03335f7c5a149de0a56f433edf569efa7eed9b5cb0fb",
     "cursor_copilot_ui_design|genie-code": "cf5f9f7af807cb745a7fbc6e1d2ba14d51f8106ade607dc477f69e255381551c",
     "default|default": "d8badcd0fda81faf1b9cd3a49a5f0d7478e8c36ebed516e7d5bbadfd3f2832bd",
     "default|genie-code": "d8badcd0fda81faf1b9cd3a49a5f0d7478e8c36ebed516e7d5bbadfd3f2832bd",
@@ -636,7 +638,7 @@ WEB_GOLDEN = {
     "semlayer_profile|genie-code": "f523d73ca8cbbb156ca4e0ef778201892d1e4f12dc7f3feb4d9b483b2f912b08",
     "semlayer_synonyms|default": "9f27803203dab322bbcbff2280f5b1891f08f318bc0e68308e4286c8f0c3555e",
     "semlayer_synonyms|genie-code": "100a6f722975011ca3081580bc83cf7b80d81f78b90a3f958910f17066eb19d6",
-    "setup_lakebase|default": "8a4896fcda53bdeb3bbf3176baa6e9b95fda3bba3a1ba086d10b3a5488628f22",
+    "setup_lakebase|default": "c7864aa8e92a858cfb0f4702be527e129d46238d8535fc63b93b0445ac021c96",
     "setup_lakebase|genie-code": "6587b74e655393df1f0c51b801d4078f90f8d86d24e5780519c11a3c8dd68105",
     "silver_layer_sdp|default": "d059b44d38455ce602ed68f679b24301337dea781ad40c87d6dd6df114aa7eda",
     "silver_layer_sdp|genie-code": "1fc3072b52bc3393d2d1d3221cce6ce3f92dffee098704ae4241f6e879b1abd9",

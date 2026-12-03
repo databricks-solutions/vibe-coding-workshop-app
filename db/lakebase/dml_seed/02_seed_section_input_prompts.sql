@@ -784,6 +784,356 @@ $ curl -s http://localhost:8000 | head -1
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- cursor_copilot_ui_design v2: the checklist gate is `databricks bundle validate` + `npm run lint && npm run typecheck && npm run build && npm test`; `databricks apps validate` is optional, only after the first deploy (supersedes input_id 3)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1345, 'cursor_copilot_ui_design',
+'## Your Task
+
+You are a full-stack developer building a web application on Databricks AppKit. Your goal is to scaffold a blank AppKit project, build a UI with mock data from a PRD, and test locally.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**Workspace:** `{workspace_url}`
+
+### File Locations
+
+The app is scaffolded into its own **top-level** directory `$APP_ROOT` (= `<app_name>/` at the repo root — a sibling of `apps_lakebase/`, NOT nested inside it). This mirrors how the data-product bundle lives in its own top-level `{user_schema_prefix}_<use_case_slug>_dab/` folder, so the app''s root has parity across coding agents.
+
+| What | Where |
+|------|-------|
+| All app source, configs, server, client | `$APP_ROOT/` (top-level app dir) |
+| Design docs (PRD, UI design) | `docs/` (repo root) |
+
+All file paths below are relative to `$APP_ROOT/` unless explicitly prefixed with `docs/`.
+
+### Hard Constraints
+
+- **Workspace access:** Verify with `databricks current-user me --host {workspace_url}` before proceeding. If you get a 403, STOP and ask the user for a different workspace.
+- **Typegen noise:** `npm run dev` triggers `npm run typegen` via the `predev` hook. `TABLE_OR_VIEW_NOT_FOUND` errors are expected when no live SQL queries are configured. These do not block the app.
+- **App name:** Constructed below — do not use a shell variable named `USERNAME` (collides with system env vars on macOS/Linux).
+
+---
+
+### Step 1: Authenticate and Set Up Variables
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+# Authenticate to Databricks (creates / refreshes the named profile)
+PROFILE="{databricks_cli_profile}"
+databricks auth login --host {workspace_url} --profile $PROFILE
+
+# Derive app name from your username + use case
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+echo "App: $APP_NAME | Email: $EMAIL"
+
+# Validate and auto-truncate APP_NAME
+if [ ${#APP_NAME} -gt 26 ]; then
+  APP_NAME=$(echo "$APP_NAME" | cut -c1-26 | sed ''s/-$//'')
+  echo "Truncated to: $APP_NAME"
+fi
+if echo "$APP_NAME" | grep -q ''[^a-z0-9-]''; then
+  echo "ERROR: APP_NAME contains invalid characters: $APP_NAME"
+  echo "Must be lowercase letters, numbers, and hyphens only."
+fi
+
+# Top-level app directory (parity with {user_schema_prefix}_<use_case_slug>_dab). Run all commands from the repo root.
+APP_ROOT="$APP_NAME"
+echo "App root: $APP_ROOT"
+```
+
+**Important:** App names must be max 26 characters, lowercase letters/numbers/hyphens only (no underscores). The validation above catches issues automatically.
+
+---
+
+### Step 2: Install Agent Skills and Scaffold the AppKit App
+
+Read and follow **every step** in the `01-appkit-scaffold` skill at `@apps_lakebase/skills/01-appkit-scaffold/SKILL.md`. Do not skip any steps.
+
+The skill will guide you through:
+1. **Installing Databricks Agent Skills** — required before scaffolding. Do not skip this.
+2. **Scaffolding the AppKit project** into its own top-level directory `$APP_ROOT`
+
+**Parameters to use** (the skill needs these values):
+- **Profile:** Use `$PROFILE` (or select one via `databricks auth profiles`)
+- **App name:** Use `$APP_NAME` from Step 1
+- **Features:** None — scaffold a **blank** app (no `--features` flag)
+- **Description:** `"{use_case_slug} app"`
+- **Working directory:** Run from the **repo root** so the app is created at the top level as `$APP_ROOT/` (a sibling of `apps_lakebase/`, NOT inside it). Do **not** `cd apps_lakebase` first.
+
+After the skill completes scaffold + `npm install`, verify the bundle config:
+
+```bash
+# app.yaml has no name field (only the start command) — this is expected.
+# The app name lives in databricks.yml:
+grep "name:" $APP_ROOT/databricks.yml
+```
+
+If `databricks.yml` doesn''t contain `$APP_NAME`, update it manually.
+
+**From this point on, all file paths are relative to `$APP_ROOT/`** — this is your app root.
+
+---
+
+### Step 3: Read the PRD
+
+Review `@docs/design_prd.md` (parent `docs/` folder at repo root) to understand:
+
+- User personas and their needs
+- Key user journeys (Happy Path only)
+- Core features and requirements
+- Data requirements — what entities and relationships the UI needs to display
+
+---
+
+### Step 4: Build the App
+
+Read and follow the `02-appkit-build` skill at `@apps_lakebase/skills/02-appkit-build/SKILL.md`. The skill covers frontend components, design quality, routing, and testing. **Read every reference file the skill points to** — especially `references/llm-guardrails.md` and `references/design-quality.md` — before writing component code.
+
+**🔴 Preflight acknowledgement (before writing components).** Echo BOTH: (1) the skill''s design-quality rule in one line, AND (2) the brand identity you will theme to — the primary/secondary/accent colors and logo from the `## Branding Guidelines` section of this prompt (if present) or `@docs/design_prd.md`, plus the ONE deliberate aesthetic direction you are committing to. If no brand assets are provided, still state the aesthetic direction you are choosing.
+
+**Theme to the brand — do not ship the scaffold''s default look.** Apply the design-quality skill and the `## Branding Guidelines` section of this prompt (if present): set the `--primary`/`--secondary`/`--accent` oklch custom properties in `client/src/index.css` (edit the scaffold''s file incrementally — never regenerate it), load a distinctive display + body font pairing via `client/index.html` (avoid Inter/Roboto/Arial/system defaults), and place the brand logo in the header/navbar and as the favicon. Every color flows through CSS variables referenced by Tailwind classes (`bg-primary`, `text-primary-foreground`) — never inline hex.
+
+**Demo data strategy:** Use static mock data arrays directly in your components. All charts, tables, and data-driven components should use the `data` prop with hardcoded representative sample data. There is no live backend, no SQL warehouse, and no database at this stage — the goal is a fully functional UI with realistic-looking mock data.
+
+**Skip these parts of the build skill** (they are not relevant for a blank app):
+- SQL query file creation (`config/queries/`)
+- `npm run typegen` (type generation from SQL files)
+- `useAnalyticsQuery` hooks
+- `useMemo` on query parameters and `sql.*` helpers
+
+The backend only needs the `server()` plugin registered. The scaffold generates `.catch(console.error)` instead of `await` — **replace the entire `server/server.ts`** with:
+
+```typescript
+// REPLACE the scaffold-generated server/server.ts with this:
+import { createApp, server } from "@databricks/appkit";
+
+await createApp({
+  plugins: [server()],
+});
+```
+
+---
+
+### Step 5: Create UI Design Document
+
+Save a design overview to `@docs/ui_design.md` (parent `docs/` folder at repo root) describing:
+
+- Key screens/pages
+- Core components and their mock data sources
+- Navigation flow
+- Design direction and aesthetic choices
+- Visual and Brand: the aesthetic direction, brand palette (as `--primary`/`--secondary`/`--accent` oklch variables), typography pairing, and logo placement
+
+---
+
+### Step 6: Test Locally
+
+From your app directory (`$APP_ROOT/`):
+
+```bash
+# Free port 8000 if something is already bound to it
+lsof -ti:8000 | xargs kill -9 2>/dev/null || true
+
+npm run dev
+```
+
+**Note:** `npm run dev` triggers `npm run typegen` automatically via the `predev` hook. You may see `TABLE_OR_VIEW_NOT_FOUND` errors for queries referencing tables that don''t exist yet — this is expected and does not block the app from running.
+
+Open `http://localhost:8000` and verify:
+
+- The UI loads without console errors
+- Navigation works across pages
+- All interactive elements respond
+- Static mock data renders correctly in all components
+
+**Automated check (if browser is unavailable):**
+
+```bash
+curl -s -o /dev/null -w "%{http_code}" http://localhost:8000
+# Should return 200
+```
+
+**Visual verification** is recommended before proceeding. If you have access to the `web-devloop-tester` subagent, use it to check for console errors and layout issues.
+
+---
+
+### Summary Checklist
+
+Your job is complete when:
+
+- [ ] Databricks CLI is authenticated and `APP_NAME` is set
+- [ ] AppKit project is scaffolded at the top level as `$APP_ROOT/` (sibling of `apps_lakebase/`) as a blank app (no plugins)
+- [ ] Backend (`server/server.ts`) uses `await createApp({ plugins: [server()] })` (not `.catch(console.error)`)
+- [ ] Frontend (`client/src/`) implements key pages with mock data
+- [ ] Loading/error/empty states on every data-driven component
+- [ ] Themed to the brand — `--primary`/`--secondary`/`--accent` oklch variables set in `client/src/index.css`, brand fonts loaded, logo in header/navbar + favicon (no inline hex)
+- [ ] `tests/smoke.spec.ts` uses `data-testid` selectors (not text/role); key page elements have `data-testid` attributes
+- [ ] `@docs/ui_design.md` is created (parent docs folder)
+- [ ] `npm run dev` runs cleanly at `http://localhost:8000`
+- [ ] `databricks bundle validate` and `npm run lint && npm run typecheck && npm run build && npm test` pass (bundle config; lint, strict-mode TS errors, and smoke test regressions; use the script names in `package.json`). If your scaffold''s test script boots a local server (e.g. Playwright with a `webServer`), run it only after the first deploy, for the same reason as `apps validate`. (Optional) `databricks apps validate` — **Warning:** `databricks apps validate` boots the AppKit server locally; for Lakebase-backed apps that can create the app schema under YOUR identity instead of the app''s service principal (deploy-first rule), so only run it after the first deploy.
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, write (or append to) `$APP_ROOT/.vibecoding-state.md` with:
+- Step name (`## Scaffold, Build & Test`)
+- Key variable values (`APP_NAME`, `PROFILE`, workspace URL)
+- Any resolved issues or workarounds encountered during this phase
+
+Only proceed to deployment after local testing passes.',
+'You are a full-stack developer building a web application on Databricks AppKit. Your goal is to scaffold a blank AppKit project, implement a UI with mock data from a PRD, and test locally.
+
+Key requirements:
+
+- Scaffold a **blank** AppKit project (no plugins) using the `01-appkit-scaffold` skill
+- Read the PRD to understand user personas, journeys, and data requirements
+- Build the app using the `02-appkit-build` skill (frontend components, design quality, routing)
+- Use static mock data arrays in all components — no live backend, no SQL warehouse, no database
+- Create a UI design document describing screens, components, and navigation
+- Test locally at `http://localhost:8000` before proceeding
+
+CLI Best Practices:
+
+- Run from the repo root (the workshop project root); use `apps_lakebase/scripts/` for shared scripts
+- Run CLI commands outside the IDE sandbox to avoid SSL/TLS certificate errors
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Scaffold, Build, and Test Locally',
+'Scaffold a blank AppKit project, build UI with mock data from a PRD, test locally before deployment',
+4,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, replace the placeholders, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A completed PRD describing the app''s personas, pages, and journeys
+- ✅ Replaced `{workspace_url}` and `{use_case_slug}` in the prompt with your values
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant scaffolds a blank AppKit app and builds the UI from your PRD — on **mock data**
+**Step 4:** Confirm the app renders locally at `http://localhost:8000`, then stop — no database yet
+
+---
+
+## 2️⃣ What Are We Building?
+
+The first working version of the app: a real UI built from your PRD, running entirely on **mock data**. No database, no SQL warehouse — just the look, feel, and flows, so the design is settled before any data plumbing begins.
+
+```mermaid
+flowchart LR
+  prd["PRD (personas, pages, journeys)"] --> design["ui_design.md"]
+  design --> pages["AppKit pages + components"]
+  pages -->|"today"| mock["Mock data"]
+  pages -.->|"later"| live["Live Lakebase data"]
+```
+
+AppKit gives you a **React client** and a **Node server** in one project. Because the pages read from the app''s own API rather than hardcoded values, swapping in live data later is a contained change — not a rewrite.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Principle | Why it matters |
+|-----------|----------------|
+| **Mock-data-first** | Finishing the UI on placeholder data decouples design from data plumbing, so each can be reviewed on its own |
+| **AppKit client + server** | One TypeScript project with a React client and Node backend, type-safe end to end |
+| **A design doc as contract** | `ui_design.md` captures the pages and flows so the later wiring steps build against a fixed target |
+| **Local-first iteration** | Running on `localhost` makes design changes fast and cheap before anything is deployed |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **The assistant authenticates and scaffolds** a blank AppKit project (React client + Node server).
+2. **It reads the PRD** and designs the pages, components, and navigation.
+3. **It builds the UI on mock data**, so every page renders without a database.
+4. **It saves `ui_design.md`** and runs the app locally at `http://localhost:8000` for review.',
+'## Expected Output
+
+**Project directory tree:**
+
+```
+$APP_ROOT/
+├── app.yaml                    # App deployment configuration
+├── databricks.yml              # Databricks bundle config
+├── package.json                # Dependencies (@databricks/appkit, etc.)
+├── tsconfig.json
+├── server/
+│   └── server.ts               # AppKit backend (server plugin only)
+├── client/
+│   ├── index.html
+│   ├── vite.config.ts
+│   └── src/
+│       ├── main.tsx
+│       ├── App.tsx             # Root component with routing
+│       └── components/         # UI components with mock data
+└── tests/
+    └── smoke.spec.ts           # Smoke test (update selectors for your app)
+```
+
+Pages and components under `client/src/` will vary based on your PRD.
+
+**Terminal output — `npm run dev`:**
+
+Output format varies by AppKit version. Look for confirmation that the server is running on port 8000 and the Vite dev server is ready. You may see a Registered Routes table and `[appkit:server]`-prefixed log lines — this is normal.
+
+**Architecture — Local Development:**
+
+```mermaid
+graph LR
+    Browser["Browser<br/>localhost:8000"] --> Vite["Vite Dev Server<br/>(HMR + Proxy)"]
+    Vite --> AppKit["AppKit Backend<br/>(Node.js/Express)"]
+
+    subgraph local [Local Machine]
+        Browser
+        Vite
+        AppKit
+    end
+```
+
+**What you should see in the browser:**
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  My App                                    Dashboard | Details│
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
+│  │ Total    │  │ Active   │  │ Revenue  │  │ Growth   │   │
+│  │ Orders   │  │ Users    │  │ $12,450  │  │ +15.3%   │   │
+│  │ 1,247    │  │ 342      │  │          │  │          │   │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
+│                                                             │
+│  ┌─────────────────────────────┐  ┌────────────────────┐   │
+│  │  Orders by Status           │  │  Recent Activity   │   │
+│  │  ████████████ Completed 72% │  │  Order #1247 ...   │   │
+│  │  ██████      Pending   20% │  │  Order #1246 ...   │   │
+│  │  ███         Cancelled  8% │  │  Order #1245 ...   │   │
+│  │                             │  │  Order #1244 ...   │   │
+│  └─────────────────────────────┘  └────────────────────┘   │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Verification — curl test:**
+
+```bash
+$ curl -s http://localhost:8000 | head -1
+<!DOCTYPE html>
+```',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- cursor_copilot_ui_design (genie-code fork) — prescriptive paths + directives; BUILD-ONLY (scaffold + author UI, no local npm/localhost, deploy deferred to step 05); app authored under <APP_ROOT>; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -8489,6 +8839,251 @@ env:
     value: ''{user_schema_prefix}_booking_app''
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- setup_lakebase v2: Step 7 gates on `databricks bundle validate` + `npm run lint && npm run typecheck && npm run build && npm test`; `databricks apps validate` is optional, only after the first deploy (it boots the server locally and can create the Lakebase schema under the learner's identity) (supersedes input_id 16)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1344, 'setup_lakebase',
+'## Your Task
+
+Install the Lakebase (PostgreSQL) package and configure bundle resources so the platform auto-provisions Lakebase on deploy. This is a **config-only** step — install the npm package and configure YAML files. Do NOT modify `server.ts` — plugin registration and database code happen in the **Wire Lakebase Backend** step.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**Workspace:** `{workspace_url}`
+
+**Working directory:** Run all commands from the **repo root**. The scaffolded AppKit app lives in its own top-level directory `$APP_ROOT/` (= `<app_name>/` at the repo root, a sibling of `apps_lakebase/` — NOT nested inside it).
+
+> **MANDATORY:** Read `.vibecoding-state.md` first to get the `PROFILE` value from prior phases. Use `--profile $PROFILE` on every `databricks` CLI command in this step. If the returned email doesn''t match the prior phase, stop and verify the profile.
+
+---
+
+### Step 1: Set Variables
+
+```bash
+PROFILE="{databricks_cli_profile}"  # From Session Settings → Profile (default DEFAULT)
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+APP_ROOT="$APP_NAME"   # top-level app dir at the repo root (parity with {user_schema_prefix}_<use_case_slug>_dab)
+DB_SCHEMA=$(echo "$APP_NAME" | tr ''-'' ''_'')
+echo "PROFILE=$PROFILE  APP_NAME=$APP_NAME  APP_ROOT=$APP_ROOT  DB_SCHEMA=$DB_SCHEMA"
+```
+
+---
+
+### Step 2: Install the Lakebase Package
+
+```bash
+cd $APP_ROOT
+npm install @databricks/lakebase
+```
+
+---
+
+### Step 3: Add Bundle Resources to `databricks.yml`
+
+> **MANDATORY: Before proceeding, read `@apps_lakebase/skills/04-appkit-plugin-add/references/plugin-lakebase.md` section "3. Declare Bundle Resources".** It contains critical Terraform state warnings. Key rule: **never remove `postgres_projects` from `databricks.yml` after the first deploy.**
+
+Lakebase Autoscaling uses a **two-phase** deploy process because the database ID is auto-generated and cannot be known until the project exists:
+
+- **Phase 1 (this step):** Declare `postgres_projects` only. The first deploy creates the project. Lakebase automatically creates a default `production` branch and `primary` endpoint.
+- **Phase 2 (Deploy and E2E Test step):** After the project exists, discover the database ID and add the `app.resources.postgres` binding so `valueFrom: postgres` resolves.
+
+> **The first deploy WILL show the app in CRASHED state.** This is expected — `valueFrom: postgres` cannot resolve until `app.resources.postgres` is configured in Phase 2. Proceed to database ID discovery; the second deploy will succeed.
+
+> **Do NOT declare `postgres_branches` or `postgres_endpoints`** in `databricks.yml`. Lakebase Autoscaling auto-creates these with the project. Declaring them causes Terraform errors: `branch already exists` / `read_write endpoint already exists`.
+
+**Pre-check — does the project already exist?**
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+databricks postgres get-project projects/$APP_NAME --profile $PROFILE --output json 2>&1
+```
+
+If this succeeds (project exists from a prior run), skip the `postgres_projects` declaration and note "Project already exists" in `.vibecoding-state.md`. If it fails with "not found", proceed normally.
+
+Add the following to `databricks.yml`:
+
+```yaml
+resources:
+  postgres_projects:
+    my_db:
+      project_id: <APP_NAME>
+      display_name: ''<APP_NAME>''
+      pg_version: 17
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 0.5
+        autoscaling_limit_max_cu: 2.0
+        suspend_timeout_duration: "300s"
+```
+
+Replace `<APP_NAME>` with the actual `$APP_NAME` value. If `databricks.yml` already has a `resources:` section, merge the `postgres_projects` resource into it.
+
+> **Keep `postgres_projects` during Phase 2.** After Phase 1 creates the project, Terraform state tracks the resource. The Phase 2 redeploy is idempotent. Do NOT remove `postgres_projects` between Phase 1 and Phase 2.
+>
+> **Re-running the workshop?** If the project exists from a **prior run or manual CLI creation** (current bundle has no Terraform state for it), either delete the project first (`databricks postgres delete-project projects/$APP_NAME --profile $PROFILE`) and proceed normally, or remove `postgres_projects` from `databricks.yml` and skip to Phase 2. If `databricks bundle deploy` fails with `"project already exists"`, this is the case — use one of these two options.
+
+---
+
+### Step 4: Configure `app.yaml` Environment Variables
+
+Add to the `env:` section of `app.yaml`:
+
+```yaml
+  - name: LAKEBASE_ENDPOINT
+    valueFrom: postgres
+  - name: DB_SCHEMA
+    value: ''<value of $DB_SCHEMA from Step 1>''
+```
+
+The platform auto-injects `PGHOST`, `PGPORT`, `PGDATABASE`, `PGSSLMODE`, `PGUSER` from the bundle resource binding. Do NOT set these manually.
+
+---
+
+### Step 5: Configure `.env` for Local Development
+
+Add to `.env` in the app root:
+
+```env
+DB_SCHEMA=<value of $DB_SCHEMA from Step 1>
+```
+
+Local development uses mock fallback data before the first deploy.
+
+---
+
+### Step 6: Verify Package Installation
+
+```bash
+cd $APP_ROOT
+npm ls @databricks/lakebase
+```
+
+Must show `@databricks/lakebase` in the dependency tree.
+
+---
+
+### Step 7: Validate Configuration
+
+```bash
+cd $APP_ROOT
+databricks bundle validate --profile $PROFILE && npm run lint && npm run typecheck && npm run build && npm test
+```
+
+`bundle validate` checks the config (YAML, resources) and never boots the app. If your scaffold''s test script boots a local server (e.g. Playwright with a `webServer`), run it only after the first deploy, for the same reason as `apps validate`. Must pass with no errors. Common issues: YAML indentation errors (use 2-space indent), missing `resources:` key. `databricks apps validate --profile $PROFILE` is optional here. **Warning:** `databricks apps validate` boots the AppKit server locally; for Lakebase-backed apps that can create the app schema under YOUR identity instead of the app''s service principal (deploy-first rule), so only run it after the first deploy. A warning about `valueFrom: postgres` not resolving is expected until Phase 2.
+
+---
+
+### Checklist
+
+- [ ] `@databricks/lakebase` installed in `package.json`
+- [ ] `server/server.ts` is **unchanged** (plugin registration happens in the Wire Lakebase Backend step)
+- [ ] `DB_SCHEMA` derived from `$APP_NAME` (hyphens to underscores)
+- [ ] `databricks.yml` has `postgres_projects` resource (no `postgres_branches` or `postgres_endpoints` — auto-created)
+- [ ] `app.yaml` has `LAKEBASE_ENDPOINT` with `valueFrom: postgres` and `DB_SCHEMA` as static value
+- [ ] The Step 7 gate passes (`bundle validate`, then lint, typecheck, build and test; optional `databricks apps validate` only after the first deploy; its `valueFrom: postgres` warning is expected before then)
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, append to `$APP_ROOT/.vibecoding-state.md` with:
+- Step name (`## Setup Lakebase`)
+- Key variable values (`DB_SCHEMA`, bundle resource project_id, `PROFILE`)
+- Any resolved issues or workarounds encountered during this phase
+- **Critical Notes for Next Phase:**
+  - DO NOT remove `postgres_projects` from `databricks.yml` after Phase 1 deploy — Terraform state tracks it
+  - Phase 2 redeploy is idempotent; Terraform sees no diff and skips the resource',
+'You are a full-stack developer adding the Lakebase (PostgreSQL) package to an existing AppKit application and configuring bundle resources for deployment. This is a **config-only** step — install the npm package and configure YAML files, but do NOT modify `server.ts`. Plugin registration happens in the **Wire Lakebase Backend** step.
+
+Key requirements:
+
+- Install `@databricks/lakebase` npm package (do NOT register the plugin in `server.ts` yet)
+- Declare `postgres_projects` resource in `databricks.yml` (do NOT declare `postgres_branches` or `postgres_endpoints` — Lakebase auto-creates these)
+- Configure `app.yaml` with `valueFrom: postgres` for `LAKEBASE_ENDPOINT` and a static `DB_SCHEMA`
+- Derive `DB_SCHEMA` from `$APP_NAME` (hyphens to underscores) for user-scoped database isolation
+- Do NOT deploy in this step — deployment happens in the **Deploy and E2E Test** step
+- Do NOT create a Lakebase project via CLI — the bundle creates it automatically on first deploy
+- Do NOT add `lakebase()` to `server.ts` — that happens in the **Wire Lakebase Backend** step
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Setup Lakebase',
+'Install Lakebase package, declare bundle resources in databricks.yml, configure valueFrom: postgres (config-only, no server.ts changes)',
+6,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, replace the placeholders, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A scaffolded AppKit app (from **Design & Build UI**)
+- ✅ Replaced `{workspace_url}` and `{use_case_slug}` in the prompt with your values
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant adds the Lakebase plugin + bundle resource and wires the config
+**Step 4:** Confirm the package is installed and `app.yaml` references the Lakebase resource, then stop — no database code yet
+
+---
+
+## 2️⃣ What Are We Building?
+
+The **plumbing** that will let the app talk to Lakebase — not the database code itself. This step adds the AppKit **Lakebase plugin**, declares Lakebase as an app **resource**, and points the config at the right Postgres database and schema. The actual queries arrive in **Wire Lakebase Backend**.
+
+```mermaid
+flowchart LR
+  pkg["Install Lakebase plugin"] --> res["Declare Lakebase as an app resource (databricks.yml)"]
+  res --> cfg["Point app.yaml + .env at the database/schema"]
+  cfg --> later["Wire Lakebase Backend (next)"]
+```
+
+Nothing connects yet. Declaring Lakebase as a **resource** is what lets the platform bind a real database and inject credentials at deploy time — so the app never hard-codes a connection string.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Principle | Why it matters |
+|-----------|----------------|
+| **Lakebase is the app''s operational store** | A managed, serverless Postgres built for fast app reads — the OLTP companion to the analytical lakehouse |
+| **Declare resources, don''t hard-code** | Lakebase is a declared app resource, so the platform provisions it and injects credentials — no secrets in code |
+| **Config now, code later** | Separating setup from wiring keeps each step small and easy to review |
+| **The plugin owns the connection** | AppKit''s Lakebase plugin manages pooling and OAuth token refresh, so app code just runs queries |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **The Lakebase plugin package is installed** into the AppKit project.
+2. **Lakebase is declared as a resource** in the bundle config so it can be bound at deploy.
+3. **The app config is pointed** at the target database and schema via `app.yaml` and `.env`.
+4. **The plugin stays unregistered** — registering it and writing queries happens in the next step, and the Lakebase project itself is created on first deploy.',
+'## Expected Output
+
+**Package verification:**
+
+```
+$ cd $APP_ROOT && npm ls @databricks/lakebase
+└── @databricks/lakebase@x.x.x
+```
+
+**`app.yaml` env section after this step:**
+
+```yaml
+env:
+  # ... existing env vars ...
+  - name: LAKEBASE_ENDPOINT
+    valueFrom: postgres
+  - name: DB_SCHEMA
+    value: ''{user_schema_prefix}_booking_app''
+```',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Default Section
 INSERT INTO ${catalog}.${schema}.section_input_prompts 

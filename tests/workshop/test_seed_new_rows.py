@@ -324,8 +324,8 @@ def test_split_parity_on_seed_files(seed_file, transformed):
     # +1: the Task 5 iterate_enhance v3 row 1322; +1: the Task 18 sync_from_lakebase v2 row 1323;
     # +2: the Task 19 workspace_cleanup v2 rows 1324/1325; +4: the Task 20 comments-in-the-pipeline v2 rows 1326-1329;
     # +2: the Task 21 wire_ui_agent rows 1330/1331; +8: the Task 22 rows 1332-1339;
-    # +4: the final fix wave rows 1340, 1341, 1342, 1343.
-    assert len(ours) == {F01: 48 + 3, F02: 173 + 12 + 1 + 4 + 1 + 1 + 1 + 2 + 4 + 2 + 8 + 4}[seed_file]
+    # +6: the final fix wave rows 1340, 1341, 1342, 1343, 1344, 1345.
+    assert len(ours) == {F01: 48 + 3, F02: 173 + 12 + 1 + 4 + 1 + 1 + 1 + 2 + 4 + 2 + 8 + 6}[seed_file]
 
 
 ADVERSARIAL = [
@@ -518,8 +518,8 @@ T21_IDS = [1330, 1331]
 # rows that name Provisioned Lakebase as retired: activation_table_design 1335, activation_reverse_sync 1336 and its
 # genie-code fork 1337, and the builder's insights_reverse_sync 1338/1339 (new max 1339).
 T22_IDS = [1332, 1333, 1334, 1335, 1336, 1337, 1338, 1339]
-# The final fix wave adds: the track_a_agent_eval_deploy and workspace_setup_deploy v2 defaults (real apps get status keys) 1340/1341; the gagent_describe v2 default and genie-code v3 fork (version 2 Genie column_configs fields) 1342/1343 (new max 1343).
-FINAL_FIX_IDS = [1340, 1341, 1342, 1343]
+# The final fix wave adds: the track_a_agent_eval_deploy and workspace_setup_deploy v2 defaults (real apps get status keys) 1340/1341; the gagent_describe v2 default and genie-code v3 fork (version 2 Genie column_configs fields) 1342/1343; the setup_lakebase and cursor_copilot_ui_design v2 defaults (lint/typecheck/build/test + bundle validate gate; apps validate optional) 1344/1345 (new max 1345).
+FINAL_FIX_IDS = [1340, 1341, 1342, 1343, 1344, 1345]
 POST_BASELINE_SIP = (
     set(range(1001, 1018)) | set(D57_V2_IDS) | {1033} | set(D77_V2_IDS) | set(MAIN_INSIGHTS_IDS) | set(D144_V3_IDS)
     | set(D168_V2_IDS) | set(D223_V2_IDS) | set(T5_V3_IDS) | set(T18_V2_IDS) | set(T19_V2_IDS) | set(T20_V2_IDS)
@@ -537,15 +537,15 @@ def test_populated_today_seed_files_insert_only_the_post_baseline_rows():
     # ships the three D-61 held); D-58 adds 1033; D-77 adds 1034-1036; D-144 adds 1124;
     # D-168 adds 320/321/1320/1321; D-223 adds 1125; Task 5 adds 1322; Task 18 adds 1323;
     # Task 19 adds 1324/1325; Task 20 adds 1326-1329; Task 21 adds 1330/1331;
-    # Task 22 adds 1332-1339; the final fix wave adds 1340, 1341, 1342, 1343.
+    # Task 22 adds 1332-1339; the final fix wave adds 1340, 1341, 1342, 1343, 1344, 1345.
     assert db.ledger == {(SIP, input_id) for input_id in POST_BASELINE_SIP}
-    # Only section_input_prompts' sequence moves: raised to max 1343 + 1 (1339 + 1 before the final fix wave).
-    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1344)]
+    # Only section_input_prompts' sequence moves: raised to max 1345 + 1 (1339 + 1 before the final fix wave).
+    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1346)]
     assert f"    {UC}: 0 inserted / 0 warnings" in log
     # 48 before D-144; +1 for its v3 row 1124; +4 for the D-168 v2 rows; +1 for the D-223 v2 row;
     # +1 for the Task 5 v3 row; +1 for the Task 18 v2 row; +2 for the Task 19 v2 rows; +4 for the Task 20 v2 rows;
-    # +2 for the Task 21 rows; +8 for the Task 22 rows; +4 for the final fix wave rows.
-    assert f"    {SIP}: 76 inserted / 0 warnings" in log
+    # +2 for the Task 21 rows; +8 for the Task 22 rows; +6 for the final fix wave rows.
+    assert f"    {SIP}: 78 inserted / 0 warnings" in log
 
 
 def test_populated_release_with_1009_inserts_only_1009_and_keeps_the_sequence():
@@ -557,8 +557,8 @@ def test_populated_release_with_1009_inserts_only_1009_and_keeps_the_sequence():
         ledger={(SIP, input_id) for input_id in applied},
         seqs={
             "usecase_descriptions_config_id_seq": [max(BASELINE[UC]), True, 1],
-            # Final fix wave: the applied rows now reach max 1343 (1339 before; 1305 before D-168).
-            "section_input_prompts_input_id_seq": [1343, True, 1],
+            # Final fix wave: the applied rows now reach max 1345 (1339 before; 1305 before D-168).
+            "section_input_prompts_input_id_seq": [1345, True, 1],
         },
     )
     db.tables[SIP] |= applied
@@ -567,22 +567,22 @@ def test_populated_release_with_1009_inserts_only_1009_and_keeps_the_sequence():
     assert (SIP, 1009) in db.ledger and 1009 in db.tables[SIP]
     assert db.setvals == []
     assert f"    {SIP}: 1 inserted / 0 warnings" in log
-    # Final fix wave: 1344 / 1343 (1340 / 1339 before; 1306 / 1305 before D-168).
-    assert f"    {SIP}.input_id sequence kept at 1344 (max input_id 1343)" in log
+    # Final fix wave: 1346 / 1345 (1340 / 1339 before; 1306 / 1305 before D-168).
+    assert f"    {SIP}.input_id sequence kept at 1346 (max input_id 1345)" in log
     assert not any("sequence raised" in line for line in log), log
 
 
 def test_populated_release_with_d144_inserts_only_1124_and_keeps_the_sequence():
     """The D-144 release on the live install: every earlier post-baseline row is applied
-    and ledgered and the sequence sits at 1344 (1340 before the final fix wave, 1306 before D-168), so another additive run inserts the
+    and ledgered and the sequence sits at 1346 (1340 before the final fix wave, 1306 before D-168), so another additive run inserts the
     ontology_domain genie-code v3 row 1124 alone and the sequence stays (1124 is below it)."""
     applied = POST_BASELINE_SIP - set(D144_V3_IDS)
     db = _populated(
         ledger={(SIP, input_id) for input_id in applied},
         seqs={
             "usecase_descriptions_config_id_seq": [max(BASELINE[UC]), True, 1],
-            # Final fix wave: the applied rows now reach max 1343 (1339 before; 1305 before D-168).
-            "section_input_prompts_input_id_seq": [1343, True, 1],
+            # Final fix wave: the applied rows now reach max 1345 (1339 before; 1305 before D-168).
+            "section_input_prompts_input_id_seq": [1345, True, 1],
         },
     )
     db.tables[SIP] |= applied
@@ -591,21 +591,21 @@ def test_populated_release_with_d144_inserts_only_1124_and_keeps_the_sequence():
     assert (SIP, 1124) in db.ledger and 1124 in db.tables[SIP]
     assert db.setvals == []
     assert f"    {SIP}: 1 inserted / 0 warnings" in log
-    # Final fix wave: 1344 / 1343 (1340 / 1339 before; 1306 / 1305 before D-168).
-    assert f"    {SIP}.input_id sequence kept at 1344 (max input_id 1343)" in log
+    # Final fix wave: 1346 / 1345 (1340 / 1339 before; 1306 / 1305 before D-168).
+    assert f"    {SIP}.input_id sequence kept at 1346 (max input_id 1345)" in log
     assert not [s for s in db.executed if DESTRUCTIVE.match(s)]
 
 
 def test_populated_release_with_d223_inserts_only_1125_and_keeps_the_sequence():
     """The D-223 release on the live install: every earlier post-baseline row is applied
-    and ledgered and the sequence sits at 1344, so an additive run inserts the
+    and ledgered and the sequence sits at 1346, so an additive run inserts the
     skill_apply_contracts genie-code v2 row 1125 alone and the sequence stays (1125 is below it)."""
     applied = POST_BASELINE_SIP - set(D223_V2_IDS)
     db = _populated(
         ledger={(SIP, input_id) for input_id in applied},
         seqs={
             "usecase_descriptions_config_id_seq": [max(BASELINE[UC]), True, 1],
-            "section_input_prompts_input_id_seq": [1343, True, 1],
+            "section_input_prompts_input_id_seq": [1345, True, 1],
         },
     )
     db.tables[SIP] |= applied
@@ -614,7 +614,7 @@ def test_populated_release_with_d223_inserts_only_1125_and_keeps_the_sequence():
     assert (SIP, 1125) in db.ledger and 1125 in db.tables[SIP]
     assert db.setvals == []
     assert f"    {SIP}: 1 inserted / 0 warnings" in log
-    assert f"    {SIP}.input_id sequence kept at 1344 (max input_id 1343)" in log
+    assert f"    {SIP}.input_id sequence kept at 1346 (max input_id 1345)" in log
     assert not [s for s in db.executed if DESTRUCTIVE.match(s)]
 
 
@@ -638,13 +638,13 @@ def test_populated_release_with_d57_inserts_the_15_v2_rows_and_raises_the_sequen
         + T18_V2_IDS + T19_V2_IDS + T20_V2_IDS + T21_IDS + T22_IDS + FINAL_FIX_IDS
     )
     assert db.ledger == {(SIP, input_id) for input_id in POST_BASELINE_SIP}
-    # Final fix wave: max input_id 1343 + 1 (1339 + 1 before its rows; 1306 before D-168).
-    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1344)]
+    # Final fix wave: max input_id 1345 + 1 (1339 + 1 before its rows; 1306 before D-168).
+    assert db.setvals == [(f"{SCHEMA}.section_input_prompts_input_id_seq", 1346)]
     # 31 before D-144; +1 for its v3 row 1124; +4 for the D-168 v2 rows; +1 for the D-223 v2 row;
     # +1 for the Task 5 v3 row; +1 for the Task 18 v2 row; +2 for the Task 19 v2 rows; +4 for the Task 20 v2 rows;
-    # +2 for the Task 21 rows; +8 for the Task 22 rows; +4 for the final fix wave rows.
-    assert f"    {SIP}: 59 inserted / 0 warnings" in log
-    assert f"    {SIP}.input_id sequence raised 1018 -> 1344" in log
+    # +2 for the Task 21 rows; +8 for the Task 22 rows; +6 for the final fix wave rows.
+    assert f"    {SIP}: 61 inserted / 0 warnings" in log
+    assert f"    {SIP}.input_id sequence raised 1018 -> 1346" in log
 
 
 def _active_index_keys(seed_file):
