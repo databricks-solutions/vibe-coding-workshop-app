@@ -1480,8 +1480,11 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
         
         _patch = {}
         if _needs_app_name:
+            # Without a use-case suffix the vibe-coding fallback is for this read only: the
+            # learner picks a use case later, and a persisted fallback would never re-derive.
             params['user_app_name'] = derive_user_app_name(_created_by, _uc_name)
-            _patch['user_app_name'] = params['user_app_name']
+            if _suffix:
+                _patch['user_app_name'] = params['user_app_name']
             logger.info(f"[Session Params] Derived user_app_name: {params['user_app_name']} for session {session_id}")
         
         if _suffix:

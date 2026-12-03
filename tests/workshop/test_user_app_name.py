@@ -118,9 +118,25 @@ def test_stored_name_of_30_is_kept(monkeypatch):
     assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == keep
 
 
-def test_long_stored_name_with_no_use_case_is_rederived_and_persisted(monkeypatch):
+def test_no_use_case_serves_the_fallback_without_persisting(monkeypatch):
+    row = dict(ROW, use_case=None)
+    writes = _install_fakes(monkeypatch, row)
+    assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-vibe-coding"
+    assert writes == []
+    assert _route_value() == "jane-d-vibe-coding"
+
+
+def test_use_case_chosen_later_derives_and_persists(monkeypatch):
+    writes = _install_fakes(monkeypatch, dict(ROW, use_case=None))
+    assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-vibe-coding"
+    assert writes == []
+    writes = _install_fakes(monkeypatch, ROW)
+    assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-fleet-ops"
+    assert json.loads(writes[0][0])["user_app_name"] == "jane-d-fleet-ops"
+
+
+def test_long_stored_name_with_no_use_case_uses_fallback_unpersisted(monkeypatch):
     row = dict(ROW, use_case=None)
     writes = _install_fakes(monkeypatch, row, {"user_app_name": "x" * 31})
     assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-vibe-coding"
-    assert [json.loads(w[0]) for w in writes] == [{"user_app_name": "jane-d-vibe-coding"}]
-    assert _route_value() == "jane-d-vibe-coding"
+    assert writes == []
