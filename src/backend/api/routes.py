@@ -1451,6 +1451,10 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
             params.update(session_overrides)
             logger.debug(f"[Session Params] Applied {len(session_overrides)} session overrides for session {session_id}")
     
+    # A saved app name over 30 characters can't be deployed: treat it as missing and re-derive.
+    if len(str(params.get('user_app_name') or '')) > APP_NAME_STORED_MAX:
+        params.pop('user_app_name', None)
+
     # Derive user_schema_prefix, user_app_name, use_case_slug, and use_case_file_prefix on-the-fly if any is missing
     _needs_schema = results and 'user_schema_prefix' not in params
     _needs_app_name = results and 'user_app_name' not in params
@@ -1490,8 +1494,7 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
                 logger.info(f"[Session Params] Derived user_schema_prefix: {params['user_schema_prefix']} (accelerator={_is_accelerator}) for session {session_id}")
             
             if _needs_app_name:
-                _user_part_hyphen = _user_part.replace('_', '-')
-                params['user_app_name'] = f"{_user_part_hyphen}-{_uc_slug_hyphen}"
+                params['user_app_name'] = derive_user_app_name(_created_by, _uc_name)
                 _patch['user_app_name'] = params['user_app_name']
                 logger.info(f"[Session Params] Derived user_app_name: {params['user_app_name']} for session {session_id}")
             
@@ -5055,18 +5058,17 @@ async def get_session_parameters(session_id: str, response: Response) -> List[Se
         effective_params = get_effective_workshop_parameters(session_id)
         user_schema_prefix = effective_params.get('user_schema_prefix', '')
         
-        session_meta_sql = f"SELECT created_by FROM {schema}.sessions WHERE session_id = %s"
+        session_meta_sql = f"SELECT created_by, use_case, use_case_label FROM {schema}.sessions WHERE session_id = %s"
         session_meta = execute_query(session_meta_sql, (session_id,))
         created_by = (session_meta[0].get('created_by', '') if session_meta else '') or ''
         
         user_app_name = effective_params.get('user_app_name', '')
         if not user_app_name and created_by and '@' in created_by:
-            _local = created_by.split('@')[0]
-            _parts = _local.split('.')
-            _first = _parts[0].lower()
-            _last_init = _parts[1][0].lower() if len(_parts) > 1 and _parts[1] else ''
-            _user_part = f"{_first}-{_last_init}" if _last_init else _first
-            user_app_name = f"{_user_part}-vibe-coding"
+            use_case = (
+                (effective_params.get('custom_use_case_label') or '').strip()
+                or (session_meta[0].get('use_case') or session_meta[0].get('use_case_label') or '')
+            )
+            user_app_name = derive_user_app_name(created_by, use_case)
         
         for vkey, vlabel, vval in [
             ('created_by', 'Session Owner Email', created_by),
@@ -5489,6 +5491,7 @@ except ImportError:
         return False
 
 
+from src.backend.workshop.naming import APP_NAME_STORED_MAX, derive_user_app_name, user_part  # noqa: E402
 from src.backend.workshop.gate_merge import _merge_app_gates  # noqa: E402,F401 — one implementation (moved)
 
 
@@ -5502,13 +5505,7 @@ def derive_user_schema_prefix(current_user: Optional[str], uc_name: Optional[str
     on an accelerator level, else the use-case name as a slug; None without either.
     Shared by /session/update-metadata and the MCP track switch."""
     import re as _re
-    _user_part = "user"
-    if current_user and '@' in current_user:
-        _local = current_user.split('@')[0]
-        _parts = _local.split('.')
-        _first = _parts[0].lower()
-        _last_init = _parts[1][0].lower() if len(_parts) > 1 and _parts[1] else ''
-        _user_part = f"{_first}_{_last_init}" if _last_init else _first
+    _user_part = user_part(current_user, '_')
     if is_accelerator:
         _wp = get_workshop_parameters_sync()
         _suffix = _wp.get('chapter_3_lakehouse_schema', 'vibe_coding')
