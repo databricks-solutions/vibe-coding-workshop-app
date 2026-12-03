@@ -784,7 +784,7 @@ $ curl -s http://localhost:8000 | head -1
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- cursor_copilot_ui_design v2: the checklist gate is `databricks bundle validate` + `npm run lint && npm run typecheck && npm run build && npm test`; `databricks apps validate` is optional, only after the first deploy (supersedes input_id 3)
+-- cursor_copilot_ui_design v2: the checklist gate is bundle validate + the lint/typecheck/build/test gate; `databricks apps validate` is optional, only after the first deploy (supersedes input_id 3)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
 VALUES
@@ -1826,7 +1826,7 @@ graph LR
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- workspace_setup_deploy v2: the `apps get` check reads `.app_status.state` RUNNING + `.compute_status.state` ACTIVE (there is no `.status.state`); the pre-deploy gate is `databricks bundle validate` + `npm run lint && npm run typecheck && npm run build && npm test`, and `databricks apps validate` is optional, only after the first deploy (supersedes input_id 4)
+-- workspace_setup_deploy v2: the `apps get` check reads `.app_status.state` RUNNING + `.compute_status.state` ACTIVE (there is no `.status.state`); the pre-deploy gate is bundle validate + the lint/typecheck/build/test gate, and `databricks apps validate` is optional, only after the first deploy (supersedes input_id 4)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
 VALUES
@@ -8840,7 +8840,7 @@ env:
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- setup_lakebase v2: Step 7 gates on `databricks bundle validate` + `npm run lint && npm run typecheck && npm run build && npm test`; `databricks apps validate` is optional, only after the first deploy (it boots the server locally and can create the Lakebase schema under the learner's identity) (supersedes input_id 16)
+-- setup_lakebase v2: Step 7 gates on bundle validate + the lint/typecheck/build/test gate; `databricks apps validate` is optional, only after the first deploy (it boots the server locally and can create the Lakebase schema under the learner's identity) (supersedes input_id 16)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
 VALUES
