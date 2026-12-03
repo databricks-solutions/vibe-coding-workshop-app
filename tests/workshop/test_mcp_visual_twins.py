@@ -499,6 +499,8 @@ def test_fence_detection_uses_strip():
 # Task 22 fix-1 v2 rows 1335-1339 (Provisioned Lakebase is named as retired).
 # track_a_agent_eval_deploy and workspace_setup_deploy (default) re-captured for their v2 defaults 1340/1341
 # (final fix wave: apps get reads app_status/compute_status; workspace_setup_deploy's apps validate is optional).
+# gagent_describe re-captured for its v2 default 1342 and genie-code v3 fork 1343 (final fix wave: only the
+# version 2 column_configs fields enable_format_assistance / enable_entity_matching).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -556,8 +558,8 @@ WEB_GOLDEN = {
     "gaccel_productionize|genie-code": "84b22bcb1861fe5461ca6fd51f9177bd6789f2b2106de78ff633b1034fd8242a",
     "gagent_benchmarks|default": "49ddff8cf9cca56d90b1f808dec131c94a8ca7da1a549122b7a4c9578799ef98",
     "gagent_benchmarks|genie-code": "d0c3a5ca8d78a093352d6a710acf806346c72fd958a9a729b92734c8347ede1e",
-    "gagent_describe|default": "0851a79e26d81bcdc1d1319d944028991f3795419a2c27676b3239375cf0d9a7",
-    "gagent_describe|genie-code": "0026cca9087fa779be46b1db58ceaf1ee57a2ff08bbbedd58f0ca95f6e8cf175",
+    "gagent_describe|default": "3c09ff3feae9201036efc57b2cf935f7b8e812fb7fe7668853b3da490af19467",
+    "gagent_describe|genie-code": "329cfc597ebb2f0fa6bf4ec07bd63cba8138307ba96bd86771271d35067ffb71",
     "gagent_instructions|default": "05e632b11de8f900cd6065bc7ee421bc593677280b52bf482a31655eca82447c",
     "gagent_instructions|genie-code": "a7be61c70fd22b24c412a90acad421c3652035d3ffff86684afa64d0617f48c6",
     "gagent_optimize|default": "9aca8e37b945384f48116abe3ba37da85293be3021ee04abc019bad6edd40383",

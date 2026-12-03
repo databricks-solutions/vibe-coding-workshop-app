@@ -331,7 +331,9 @@ PENDING = {}
 
 # D-144 (genie-default-ontology): ontology_domain's served genie-code row is the v3
 # 1124 (1030 with its R7-falsified position clause reworded); v1 936 and v2 1030 stay active.
-SERVED_ID = {"ontology_domain": 1124}
+# Final fix wave: gagent_describe's served genie-code row is the v3 1343 (1023 with only the version 2
+# column_configs fields); v1 934 and v2 1023 stay active.
+SERVED_ID = {"ontology_domain": 1124, "gagent_describe": 1343}
 
 
 def _in_code(body):
@@ -459,8 +461,9 @@ def test_g7_v2_defines_state_file():
     # 320/1320: the v2 Insights copies of gaccel_activation (insights_activation); 321/1321: insights_alerts, given the same preamble (D-139).
     # D-168: their v1 rows 300/1300/305/1305 hold main 2.6.0's text, which has no <STATE_FILE>.
     # 1124: the D-144 v3 of 1030 (ontology_domain), which keeps 1030's preamble byte-for-byte.
+    # 1343: the final-fix v3 of 1023 (gagent_describe), which keeps 1023's preamble byte-for-byte.
     # 1033: the D-58 v1 workspace_cleanup fork that Task 19's v2 1325 supersedes (v1 stays active).
-    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"], 1033} | {320, 1320, 321, 1321} | {SERVED_ID["ontology_domain"]}
+    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"], 1033} | {320, 1320, 321, 1321} | set(SERVED_ID.values())
     for pk, row in users.items():
         body = row["input_template"]
         assert body.count(STATE_FILE_DEFINITION) == 1, f"{pk} does not define <STATE_FILE> exactly once"

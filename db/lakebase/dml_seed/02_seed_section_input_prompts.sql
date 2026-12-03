@@ -24727,6 +24727,109 @@ Some workspaces return the Metric View under `tables` instead of `metric_views` 
 'Help me create a Genie space from my PRD personas, attach the Metric View and its detail tables, and let me review the config before it''s created.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- gagent_describe v2: the expected_output column_configs sample uses the version 2 fields `enable_format_assistance` / `enable_entity_matching` (v1 `build_value_dictionary` is rejected in a version 2 export) (supersedes input_id 65)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1342, 'gagent_describe',
+'**Create a Genie Agent scoped from the PRD personas. Attach the governed Metric View for measures AND its base detail table(s) one grain below for row-level questions, then review the serialized config before you create the space.**
+
+Read `docs/design_prd.md`, `docs/genie_brief.md`, and `.vibecoding-state.md` first — the agent''s users and topics come straight from the PRD''s personas and User Journeys, and the exact Metric View name is the one recorded in state.
+
+**Prior step, implicit approval.** If Step 5 left a synonym diff shown but not yet applied to the Metric View, my running this prompt approves it: apply those synonyms to the Metric View first, then create the agent.
+
+Create a Genie space (Genie Agent) for {use_case_title}. This agent answers questions about what my team reviews for {use_case_title}. Its users are the PRD personas, and they typically ask about the top two or three topics in the brief.
+
+Attach two kinds of data source, both read from `.vibecoding-state.md`:
+
+- The governed **Metric View** (the FQN recorded in state) — the source for every measure/metric.
+- The **base detail table(s) one grain below** that Metric View (the fact table(s) it aggregates from), which still carry the row-level and narrative columns — individual records, descriptions, free text — the Metric View drops. Attach these so the agent can answer "show / list / export the individual records" questions the Metric View structurally can''t.
+
+Do NOT attach the whole raw `{chapter_3_lakehouse_catalog}.{chapter_3_lakehouse_schema}` schema — only the Metric View plus the one-grain-below detail table(s). On the detail table''s lookup columns (the identifiers and categories users name), enable entity matching so user-named values resolve.
+
+Validate the config and, after creation, confirm the Metric View actually resolved before you call the step done. The live workspace may store the Metric View under `data_sources.tables` rather than `data_sources.metric_views` — either is fine as long as it validates and resolves; don''t fail the step over the slot name.
+
+Show me the space''s serialized config before you create it, then create it.
+
+Once the space is created and confirmed, print a clickable link to it — `{host}/genie/rooms/{genie_space_id}?o={o}` (`host` = your workspace URL, `o` = the workspace id) — so I can open it directly for the next steps.
+
+Record the space id and the gate result in `.vibecoding-state.md`.',
+'',
+'Describe the Genie Agent (Genie Accelerator)',
+'Create a Genie space (Genie Agent) from the PRD personas, attach the governed Metric View for measures plus its base detail table(s) one grain below for row-level questions, validate the config, and review before creating',
+65,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` and write every artifact under it.
+
+## 1️⃣ How To Apply
+
+Copy the prompt, paste it into a Genie Code Agent chat, and press Enter. Review the serialized config (that the Metric View is attached for measures and the base detail table(s) for row-level questions, and that the config validates and the Metric View resolves), then let Genie Code create the space and capture its id.
+
+## 2️⃣ What Are We Building?
+
+A **Genie Agent** (space) scoped to `{use_case_title}`, with the governed Metric View as its measure source **and** the base detail table(s) one grain below for row-level questions, plus a plain-language description of what it answers. Its space id is saved to `.vibecoding-state.md` for the next steps.
+
+```mermaid
+flowchart LR
+  mv["governed Metric View<br/>(measures)"] --> space["Genie space (Agent)"]
+  detail["base detail table(s)<br/>one grain below (row detail)"] --> space
+  prd["PRD personas<br/>+ User Journeys"] --> space
+  space --> cfg["validate + review config<br/>(MV resolves; slot-agnostic)"]
+  cfg -->|"create"| id["space id → .vibecoding-state.md"]
+```
+
+The agent answers **metrics** from the governed Metric View (never re-deriving them off raw tables) and **row-level detail** from the one-grain-below table — the two together cover the PRD journeys the Metric View alone can''t.
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How it''s used here |
+|----------|-------------------|
+| **MV for measures, detail for rows** | The governed Metric View answers every metric via `MEASURE()`; the base detail table(s) one grain below answer row-level/listing questions the MV can''t |
+| **Not the whole raw schema** | Only the Metric View + its one-grain-below detail table(s) are attached, never the upstream raw schema |
+| **Entity matching on lookups** | Entity matching on the detail table''s identifier/category columns resolves the values users name |
+| **PRD-driven scope** | Users and topics come from PRD personas/journeys, not invented |
+| **Validate + confirm resolves** | The config is validated and the Metric View is confirmed to resolve before the step is done — the slot key (`metric_views` vs `tables`) is not asserted |
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Read the scope + sources** — Genie Code reads `design_prd.md` + brief for the personas/topics, and reads the Metric View FQN and its base detail table(s) from `.vibecoding-state.md`.
+2. **Mint the shell** — it creates the space with `createAsset(assetType:"genie", …)`.
+3. **Attach + describe** — it attaches the Metric View (measures) and the one-grain-below detail table(s) (row detail), enables entity matching on the detail lookup columns, and writes a plain-language scope.
+4. **Validate, review, create** — it validates the config, shows it, creates on your OK, then confirms the Metric View resolved and saves the space id to state.
+
+### Reference: the PATCH gotcha (and the slot)
+
+Populate the space with `PATCH /api/2.0/genie/spaces/{id}` — **never** `PATCH /api/2.0/data-rooms/{id}`, which wipes the config. This runs from a workspace/Genie surface, not a bundle-editor page. The live API may return the Metric View under `data_sources.tables`; validate and confirm it resolves rather than asserting the slot.',
+'## Expected Deliverables
+
+- A live Genie space (Genie Agent) for `{use_case_title}` with a plain-language scope
+- The governed Metric View attached for measures AND the base detail table(s) one grain below for row-level questions (not the whole raw schema)
+- Entity matching enabled on the detail table''s lookup columns
+- Config validated and the Metric View confirmed to resolve (slot-agnostic — `metric_views` or `tables`)
+- Space id saved to `.vibecoding-state.md`
+
+**Sample — the data_sources shape (yours will differ):**
+
+```json
+{
+  "data_sources": {
+    "metric_views": ["{lakehouse_default_catalog}.{user_schema_prefix}_gold.fleet_defect_history_metrics"],
+    "tables": [
+      {
+        "identifier": "{chapter_3_lakehouse_catalog}.{chapter_3_lakehouse_schema}.defect_report",
+        "column_configs": [
+          {"column_name": "aircraft_registration", "enable_format_assistance": true, "enable_entity_matching": true}
+        ]
+      }
+    ]
+  },
+  "title": "{use_case_title} — Agent"
+}
+```
+
+Some workspaces return the Metric View under `tables` instead of `metric_views` — validate and confirm it resolves rather than asserting the slot.',
+'Help me create a Genie space from my PRD personas, attach the Metric View and its detail tables, and let me review the config before it''s created.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Step 7 (Genie Accelerator · Genie Agent): Author Instructions - bypass_llm=TRUE (Type B; PATCH serialized_space, one lean text_instructions entry)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -25228,6 +25331,49 @@ Record the space id and the gate result in `<STATE_FILE>`.
 **➡️ Next step.** Author lean general instructions (Step 7) — a `MEASURE()`-vs-detail routing rule and a scope boundary.',
 '',
 true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
+-- gagent_describe (genie-code fork) v3: column_configs use only the version 2 fields `enable_format_assistance` / `enable_entity_matching`; the v1 names are rejected in a version 2 export (supersedes input_id 1023)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1343, 'gagent_describe', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+**Create a Genie Agent scoped from the PRD personas. Attach the governed Metric View (for measures) AND its base detail table(s) one grain below (for row-level questions), validate the serialized config, and review it before you create the space.**
+
+**Genie Code navigation:** the space is minted with the native `createAsset(assetType:"genie", tableIdentifiers=[…])` shell, then populated with `PATCH /api/2.0/genie/spaces/{id}` using the full body. **Never `PATCH /api/2.0/data-rooms/{id}`** — it silently wipes the space. Run this from a **workspace / Genie surface**, not a bundle-editor page. Leans on `semantic-layer/04-genie-space-export-import-api` (the `serialized_space` contract, the `_assert_sql_arrays` validator, and `sort_genie_config`) and `03-genie-space-patterns`.
+
+Read `<ARTIFACT_ROOT>/docs/design_prd.md`, `<ARTIFACT_ROOT>/docs/genie_brief.md`, and `<STATE_FILE>` first — the agent''s users and the topics it covers come straight from the PRD''s personas and User Journeys, and the exact Metric View FQN is the one recorded in state.
+
+**Prior step, implicit approval.** If Step 5 left a synonym diff shown but not yet applied to the Metric View, my running this prompt approves it: rebuild the Metric View with those synonyms (`CREATE OR REPLACE`) and record it in `<STATE_FILE>` first, then create the agent. Don''t re-ask about the previous step.
+
+Create a Genie space (Genie Agent) for {use_case_title}. This agent answers questions about what my team reviews for {use_case_title}. Its users are the PRD personas, and they typically ask about the top two or three topics in the brief.
+
+Attach two kinds of data source, read from `<STATE_FILE>`:
+
+- The governed **Metric View** (the FQN recorded in state) — the source for every measure/metric.
+- The **base detail table(s) one grain below** that Metric View (the fact table(s) it aggregates from), which still carry the row-level and narrative columns — individual records, descriptions, free text — the Metric View drops. Attach these so the agent can answer "show / list / export the individual records" questions the Metric View structurally can''t.
+
+Do NOT attach the whole raw `{chapter_3_lakehouse_catalog}.{chapter_3_lakehouse_schema}` schema — only the Metric View plus the one-grain-below detail table(s). On the detail table''s lookup columns (the identifiers and categories users name), set `column_configs` with the version 2 fields `enable_format_assistance` and `enable_entity_matching` (the v1 names `get_example_values` / `build_value_dictionary` are rejected in a version 2 export).
+
+Build the full `serialized_space`, run `_assert_sql_arrays` and `sort_genie_config` on it before the POST/PATCH, then after creation GET it back with `?include_serialized_space=true` and confirm the Metric View resolved. The live workspace may return the Metric View under `data_sources.tables` rather than `data_sources.metric_views` — accept either as long as it validates and resolves; do not fail the step over the slot name.
+
+Show me the space''s serialized config before you create it, then create it.
+
+**Open + auto-navigate (so the space-scoped tools/skills load).** Once the space is created and GET-confirmed, call `openAsset(assetType:"genie", assetId=<genie_space_id>)` to navigate me onto the new space''s page — Genie Code''s space-scoped native tools/skills only load on the asset page, and the next steps (Author Instructions → Verified Queries → Optimize) run there. `openAsset` is best-effort for `genie` assets, so ALWAYS print a clickable link as the guaranteed fallback: `{host}/genie/rooms/{genie_space_id}?o={o}`, built with the pre-authenticated `w` (`host = w.config.host`, `o = w.get_workspace_id()`).
+
+Record the space id and the gate result in `<STATE_FILE>`.
+
+**State-lock:** after the space is created, append this step''s Per-Step Log entry, gate result, and the captured `genie_space_id` to `<STATE_FILE>`, then re-read to confirm the write landed.
+
+**Gate:** `Agent scaffolded` — a live Genie space exists for `{use_case_title}` with a plain-language scope; the governed Metric View is attached for measures AND the base detail table(s) one grain below are attached for row-level questions (the whole raw schema is NOT attached); the config was validated (`_assert_sql_arrays`) and the Metric View is GET-confirmed to resolve (slot-agnostic); the serialized config was reviewed before creation; the space id is recorded in `<STATE_FILE>`.
+
+**➡️ Next step.** Author lean general instructions (Step 7) — a `MEASURE()`-vs-detail routing rule and a scope boundary.',
+'',
+true, 3, true, current_timestamp(), current_timestamp(), current_user());
 
 -- gagent_optimize (genie-code fork) — native page-locked benchmark loop (runBenchmarks/getBenchmarkResults + benchmark-failure-analysis skill), append-only 6-mode fixers, 2-3 iterations, ask_genie fallback; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
