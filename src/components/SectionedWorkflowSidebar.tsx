@@ -5,6 +5,8 @@ import { StepStatusLegend } from './StepStatusLegend';
 import type { WorkflowSection } from '../constants/workflowSections';
 import { STEP_PRESENTATION, isStepRequired } from '../constants/workflowSections';
 import { SessionParametersPopover } from './session';
+import { computeProgress, firstIncompleteStep } from '../constants/progress';
+import type { ProgressCounts } from '../constants/progress';
 
 interface SectionedWorkflowSidebarProps {
   completedSteps: Set<number>;
@@ -18,6 +20,8 @@ interface SectionedWorkflowSidebarProps {
   visibleSections: WorkflowSection[];
   sessionId: string | null;
   onParametersChanged?: () => void;
+  /** Reports {completed,total} (only when they change) so the header menu shows the same numbers. */
+  onProgressChange?: (counts: { completed: number; total: number }) => void;
 }
 
 export function SectionedWorkflowSidebar({
@@ -32,6 +36,7 @@ export function SectionedWorkflowSidebar({
   visibleSections,
   sessionId,
   onParametersChanged,
+  onProgressChange,
 }: SectionedWorkflowSidebarProps) {
   // Check if step 4 (UI Design) is complete
   const isStep4Complete = completedSteps.has(4);
@@ -52,11 +57,14 @@ export function SectionedWorkflowSidebar({
   };
 
   // Overall progress - based on visible sections only
-  const totalSteps = visibleSections.reduce((acc, s) => acc + s.steps.length, 0);
-  const totalCompleted = visibleSections.reduce((acc, section) => {
-    return acc + section.steps.filter(s => isStepDoneOrSkipped(s.number)).length;
-  }, 0);
-  const progressPercent = Math.round((totalCompleted / totalSteps) * 100);
+  const progress: ProgressCounts = computeProgress(visibleSections, isStepDoneOrSkipped);
+  const { completed: totalCompleted, total: totalSteps, percent: progressPercent } = progress;
+  const nextStep = firstIncompleteStep(visibleSections, isStepDoneOrSkipped);
+
+  // Primitive deps: the callback only fires when the numbers actually change.
+  useEffect(() => {
+    onProgressChange?.({ completed: totalCompleted, total: totalSteps });
+  }, [onProgressChange, totalCompleted, totalSteps]);
 
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
 
@@ -98,6 +106,16 @@ export function SectionedWorkflowSidebar({
             {totalCompleted}/{totalSteps}
           </span>
         </div>
+        {nextStep && (
+          <button
+            type="button"
+            onClick={() => onStepClick(nextStep.number)}
+            className="mt-2 w-full text-left text-ui-xs text-primary hover:underline focus-visible:underline focus-visible:outline-none truncate"
+            title={`Next incomplete: Step ${nextStep.number} · ${(nextStep.sectionTag && STEP_PRESENTATION[nextStep.sectionTag]?.title) || nextStep.title}`}
+          >
+            Next incomplete: Step {nextStep.number} · {(nextStep.sectionTag && STEP_PRESENTATION[nextStep.sectionTag]?.title) || nextStep.title} →
+          </button>
+        )}
       </div>
 
       {/* Top Legend */}

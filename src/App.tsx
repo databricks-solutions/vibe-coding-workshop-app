@@ -127,6 +127,14 @@ export default function App() {
   // The stored step-20 output was cut off at the token limit (session_parameters.truncated_step_20).
   const [step20Truncated, setStep20Truncated] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
+  // Sidebar progress (visible steps done/skipped over visible total), reported by
+  // WorkflowDiagram so the header menu shows exactly what the sidebar shows.
+  const [sidebarProgress, setSidebarProgress] = useState({ completed: 0, total: 0 });
+  const handleProgressChange = useCallback((next: { completed: number; total: number }) => {
+    setSidebarProgress(prev =>
+      prev.completed === next.completed && prev.total === next.total ? prev : next,
+    );
+  }, []);
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [prerequisitesCompleted, setPrerequisitesCompleted] = useState(false);
   const [codingAssistant, setCodingAssistant] = useState<string | null>(null);
@@ -1939,8 +1947,8 @@ export default function App() {
                         shareUrl={shareUrl}
                         isSaving={isSaving}
                         currentUser={currentUser}
-                        completedSteps={completedSteps.size}
-                        totalSteps={20}
+                        completedSteps={sidebarProgress.completed}
+                        totalSteps={sidebarProgress.total}
                         onSave={() => setShowSaveDialog(true)}
                         onLoadSession={() => setShowSessionList(true)}
                         onNewSession={() => setShowNewSessionConfirm(true)}
@@ -1984,6 +1992,7 @@ export default function App() {
                   ) : (
                   <WorkflowDiagram
                     sessionId={sessionId}
+                    onProgressChange={handleProgressChange}
                     stepPrompts={stepPrompts}
                     step20Truncated={step20Truncated}
                     completedSteps={projectedCompletedSteps}

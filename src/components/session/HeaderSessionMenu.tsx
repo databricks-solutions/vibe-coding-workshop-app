@@ -100,7 +100,7 @@ export function HeaderSessionMenu({
           <div className="hidden sm:flex w-10 h-1 bg-secondary rounded-full overflow-hidden">
             <div 
               className="h-full bg-primary rounded-full transition-all duration-300"
-              style={{ width: `${(completedSteps / totalSteps) * 100}%` }}
+              style={{ width: `${totalSteps > 0 ? (completedSteps / totalSteps) * 100 : 0}%` }}
             />
           </div>
         )}

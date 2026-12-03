@@ -80,6 +80,8 @@ const SET_UP_PROJECT_STEP_ID = 2;
 
 interface WorkflowDiagramProps {
   sessionId: string | null;
+  /** Sidebar progress (visible steps done/skipped over visible total), for the header menu. */
+  onProgressChange?: (counts: { completed: number; total: number }) => void;
   stepPrompts: Record<number, string>;
   completedSteps: Set<number>;
   selectedIndustry: string;
@@ -182,6 +184,7 @@ function SectionDivider({ section }: { section: typeof WORKFLOW_SECTIONS[0] }) {
 
 export function WorkflowDiagram({
   sessionId,
+  onProgressChange,
   stepPrompts,
   completedSteps,
   selectedIndustry,
@@ -3641,6 +3644,7 @@ export function WorkflowDiagram({
                   visibleSections={visibleSections}
                   sessionId={sessionId}
                   onParametersChanged={() => setParamRefreshKey(k => k + 1)}
+                  onProgressChange={onProgressChange}
                 />
               </div>
 
