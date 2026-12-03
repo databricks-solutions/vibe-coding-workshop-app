@@ -17160,6 +17160,188 @@ The skill executes a deterministic 8-phase walk with idempotent guards at every 
 - [ ] **Idempotency check:** running this prompt a second time produces zero new schemas, zero new volumes, zero changed sections in the state file (modulo `resolved_at`), and zero errors.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- uc_resources_foundation v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 200)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1347, 'uc_resources_foundation',
+'Provision the Unity Catalog **schemas + managed volumes** that every downstream agent skill assumes (MLflow OTel tables, Knowledge Assistant, agent memory, benchmark persistence, monitoring) for the **{use_case_slug}** agent. Today the workspace has no agent-scoped UC homes; after this prompt runs, two schemas (`{db_schema}_agent` and `{db_schema}_ops`) and the canonical managed volumes exist and are ready to consume.
+
+This will involve the following steps:
+
+- **Derive user-scoped names** — compute `APP_NAME`, `DB_SCHEMA`, `AGENT_APP_NAME`, and `AGENT_RESOURCE_PREFIX` from your Databricks identity so multiple workshop attendees never collide
+- **Create the agent + ops schemas** — `CREATE SCHEMA IF NOT EXISTS` for `{lakehouse_default_catalog}.{db_schema}_agent` and `{lakehouse_default_catalog}.{db_schema}_ops`
+- **Provision managed volumes** — create the canonical `knowledge_sources` and `agent_outputs` volumes in the agent schema, plus any extras from `docs/agent_tool_plan.yaml.resource_grants.required_volumes[]`
+- **Stay idempotent** — every operation tolerates pre-existing schemas/volumes (warm workspaces from earlier runs are fine)
+- **Capture state for downstream skills** — emit the volume map + convenience paths (`knowledge_source_path`, `agent_outputs_path`) so MLflow tracing, KA, memory, benchmarks, and monitoring can resolve them
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**How this prompt chains with the prior step (skill invocations):**
+
+### Step 1: Derive User-Scoped Names
+
+Use the same identity-derived naming pattern as the AppKit and Lakebase prompts. These values keep AppKit apps, Lakebase schemas, UC schemas, volumes, and the Track A Agent App isolated per user and use case.
+
+```bash
+PROFILE="{databricks_cli_profile}"  # From Session Settings → Profile (default DEFAULT)
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+
+if [ ${#APP_NAME} -gt 26 ]; then
+  APP_NAME=$(echo "$APP_NAME" | cut -c1-26 | sed ''s/-$//'')
+  echo "Truncated AppKit app name to: $APP_NAME"
+fi
+
+DB_SCHEMA=$(echo "$APP_NAME" | tr ''-'' ''_'')
+AGENT_APP_NAME="${APP_NAME}-agent"
+
+if [ ${#AGENT_APP_NAME} -gt 26 ]; then
+  AGENT_APP_NAME="$(echo "$APP_NAME" | cut -c1-22 | sed ''s/-$//'')-agt"
+  echo "Truncated agent app name to: $AGENT_APP_NAME"
+fi
+
+AGENT_RESOURCE_PREFIX=$(echo "$AGENT_APP_NAME" | tr ''-'' ''_'')
+echo "APP_NAME=$APP_NAME  DB_SCHEMA=$DB_SCHEMA  AGENT_APP_NAME=$AGENT_APP_NAME"
+```
+
+Use the resolved values as `{user_app_name}`, `{db_schema}`, `{agent_app_name}`, and `{agent_resource_prefix}` in the skill parameters below.
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "uc_resources_foundation"`, `require_prior_gate: [{prompt_id: "workspace_setup_deploy", gate: "Infrastructure healthy"}, {prompt_id: "agent_tool_selection", gate: "Agent tool plan ready"}]` (accepts `"Infrastructure healthy with warnings"`).
+2. `skills/vibecoding-state` op `hydrate_from_files` — params: `agent_spec_yaml: "docs/agent_spec.yaml"`, `agent_tool_plan_yaml: "docs/agent_tool_plan.yaml"`, `ui_design_md: "docs/ui_design.md"`, `prd_path: "docs/design_prd.md"`, `state_path: "$APP_ROOT/.vibecoding-state.md"`. This populates `state://AgentSpec`, `state://AppSpec` (UI), and `state://Spec Provenance` from the design pair so downstream MLflow SDLC prompts (50–56) can keep reading `state://AgentSpec.*` / `state://AppSpec.*` without rewrites. `state://DataSpec` is stamped `optional: true` when no Lakehouse track has populated it. The operation is idempotent: re-running with the same YAML files is a no-op (the `resolved_at` timestamp may drift). It halts only if a required input file is missing, if `agent_spec.yaml.agent.model` is empty, or if any value in the design pair is still wrapped in `{...}` — in those cases re-run prompts 38 / 39 with real values.
+3. @genai-agents/foundation/00-uc-resources-foundation/SKILL.md — params:
+   - `uc_catalog: "{lakehouse_default_catalog}"`
+   - `agent_schema: "{db_schema}_agent"`
+   - `ops_schema: "{db_schema}_ops"`
+   - `warehouse_id: "{default_warehouse}"`
+   - `required_volumes:` default list, extended by `docs/agent_tool_plan.yaml.resource_grants.required_volumes[]` after applying the same `{db_schema}_` prefix to each extra volume name.
+     - `{ name: "{db_schema}_knowledge_sources", schema: "agent", comment: "KA + retrieval source files" }`
+     - `{ name: "{db_schema}_agent_outputs",     schema: "agent", comment: "Tool-generated artifacts (CSV, charts)" }`
+   - **Returns:** `agent_schema`, `ops_schema`, `uc_volumes` (map of actual volume name → `/Volumes/...` path), and convenience aliases `knowledge_source_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`) and `agent_outputs_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs`).
+   - **Idempotency contract:** every operation is idempotent — `CREATE SCHEMA IF NOT EXISTS`, and `WorkspaceClient.volumes.create(...)` wrapped to treat `databricks.sdk.errors.AlreadyExists` as success. Pre-existing schemas/volumes (whether created by a prior run, by a use-case asset bundle, or by another user) MUST NOT cause a failure. The skill MUST always emit the captured map even on a warm workspace where every resource already exists.
+4. `skills/vibecoding-state` op `exit` — params: `prompt_id: "uc_resources_foundation"`, `gate: "UC resources ready"`, `captured: {app_name, db_schema, agent_app_name, agent_resource_prefix, agent_schema, ops_schema, uc_volumes, knowledge_source_path, agent_outputs_path, hydrated_from_files: true, resolver_version: "3.0"}`.
+
+**Gate:** `UC resources ready` — both schemas exist (`SHOW SCHEMAS IN {lakehouse_default_catalog}` lists them), every entry in `uc_volumes` is reachable via `WorkspaceClient.volumes.read(...)`, and `knowledge_source_path` points to `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`. Pre-existing resources are explicitly acceptable — the gate proves *existence*, not *first-time creation*.
+
+If a PRD exists at @docs/design_prd.md, reference it for business requirements, user personas, and workflows.',
+'',
+'Phase 1 / Agent Foundation — UC Resources Foundation',
+'Create the agent + ops UC schemas and managed volumes once for any downstream skill (MLflow OTeL, KA, memory, benchmarks, monitoring)',
+41,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent thread** in your Coding Assistant, and paste it. The agent will load `genai-agents/foundation/00-uc-resources-foundation/SKILL.md` and create the agent + ops schemas plus the canonical managed volumes for this `{use_case_slug}`.
+
+### Upstream Prerequisites
+
+This is the first prompt in the **Agent Foundation** phase. It depends only on the workspace preflight, the Agent Spec / Tool Plan design pair, and the AppKit + Lakebase steps that precede this section. Confirm each is complete before pasting:
+
+Required:
+- [ ] `workspace_setup_deploy` (input_id 4) — `{lakehouse_default_catalog}` and `{default_warehouse}` resolved. The `Infrastructure healthy` gate (or `Infrastructure healthy with warnings`) is the explicit prior-gate this prompt requires.
+- [ ] `agent_spec_design` (input_id 217) — `docs/agent_spec.yaml` exists (the Agent Spec drives Tool Plan selection).
+- [ ] `agent_tool_selection` (input_id 218) — `docs/agent_tool_plan.yaml` exists with the gate `Agent tool plan ready`.
+- [ ] AppKit + Lakebase context from steps 04-07 — `$APP_ROOT/.vibecoding-state.md` carries `APP_NAME`, `DB_SCHEMA`, app URL, workspace URL, app API routes, and Lakebase wiring notes.
+
+Optional bring-your-own tool inputs (only required when the corresponding tool family is selected in `docs/agent_tool_plan.yaml.selected_tools[]`):
+- SQL MCP — provide `agent_sql_catalog`, `agent_sql_schema`, optional table allowlist, and a SQL warehouse the agent can read with read-only guardrails.
+- Genie — provide an existing `genie_space_id` if you want the agent to call Genie; this prompt does not provision a Genie Space.
+- Vector Search — provide an existing endpoint + index name.
+- UC Functions — provide fully qualified function names the agent should call.
+
+Bronze metadata, Bronze layer creation, and Genie Space creation are **not** prerequisites for this prompt. They are optional backends, not gates.
+
+### Prerequisite
+
+`workspace_setup_deploy` (input_id 4) completed: catalog + warehouse resolved as `{lakehouse_default_catalog}` and `{default_warehouse}`. `agent_tool_selection` (input_id 218) completed so `docs/agent_tool_plan.yaml` is available. Do **not** run this prompt before the workspace preflight or before the Tool Plan exists.
+
+### Steps to Apply
+
+**Step 1: Start New Agent Thread** — open your Coding Assistant, start a new Agent thread.
+
+**Step 2: Paste the Prompt** — paste this entire prompt; the AI will invoke the foundation 00 skill and create resources idempotently.
+
+**Step 3: Verify** — `databricks volumes list {lakehouse_default_catalog} {db_schema}_agent --output json | jq ''.volumes[].full_name''` should list `{db_schema}_knowledge_sources` and `{db_schema}_agent_outputs`. `databricks unity-catalog schemas list --catalog-name {lakehouse_default_catalog} --output json | jq ''.schemas[] | select(.name | endswith("_agent") or endswith("_ops")) | .full_name''` should list both schemas.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are provisioning the **two UC schemas + canonical managed volumes** that every later Track A and SDLC prompt assumes already exists. This is the foundation-of-foundations: idempotent, user-scoped, and consumed by KA, MLflow tracing, agent runtime, sign-off, monitoring, and benchmarks.
+
+```
+{lakehouse_default_catalog}
+├── {db_schema}_agent                    (consumed by KA, MLflow tracing, agent runtime)
+│   ├── {db_schema}_knowledge_sources    (volume — KA source files)
+│   └── {db_schema}_agent_outputs        (volume — tool-generated artifacts)
+└── {db_schema}_ops                      (consumed by sign-off, monitoring, alerts)
+    ├── otel_*  (4 Delta tables — written by 41 MLflow Tracing)
+    ├── signoffs/v1/decision.md          (written by 53 Human Review)
+    └── benchmarks                       (written by 50 Eval Datasets)
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **`{db_schema}_agent`** | Runtime-resource schema: Knowledge Assistant source volume, agent_outputs volume, MLflow OTel tables | One namespace for everything the running agent reads/writes |
+| **`{db_schema}_ops`** | Governance/observability schema: sign-offs, benchmarks, monitoring artifacts | RBAC differs from runtime — operators can grant `_ops` access without exposing live tools |
+| **MANAGED volumes** | UC-managed storage paths (`/Volumes/{catalog}/{schema}/{volume}`) | Agent code never sees a raw cloud path; UC handles encryption, lineage, retention |
+| **`AGENT_RESOURCE_PREFIX`** | Identity-derived prefix (`{firstname}_{lastinitial}_{slug}`) used for all agent-scoped names | Keeps every learner''s agent isolated; the 26-char Databricks Apps name limit is enforced via truncation |
+| **Idempotency contract** | Every `CREATE` is `IF NOT EXISTS`; `volumes.create()` treats `AlreadyExists` as success | Running this prompt twice produces zero new resources and zero errors — a warm workspace is a valid terminal state |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **User-scoped naming** | `{firstname}-{lastinitial}-{use_case_slug}` keeps every learner''s agent isolated; truncated to ≤26 chars (Databricks Apps limit) before being lowercased and underscored into `{db_schema}`. |
+| **Two schemas, not one** | `_agent` (runtime resources) is separated from `_ops` (governance/observability) so RBAC differs cleanly — operators get `_ops` without seeing live KA/agent tool storage. |
+| **MANAGED volumes** | UC manages storage; the agent never sees a raw cloud path. Encryption, lineage, and retention are inherited from the catalog policy. |
+| **Idempotency contract** | Every `CREATE` is `IF NOT EXISTS` and the skill treats `AlreadyExists` as success. Running this prompt twice produces zero new resources — pre-existing schemas/volumes are explicitly acceptable. |
+| **Foundation-of-foundations** | Every later skill reads the captured `agent_schema`, `ops_schema`, `knowledge_source_path`, `agent_outputs_path` from state instead of recomputing them — there is exactly one source of truth for these values. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+The skill executes a deterministic 8-phase walk with idempotent guards at every step:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | Read `$APP_ROOT/.vibecoding-state.md`; pull captured values from earlier phases | Prior state |
+| **Phase 0.5 (hydrate)** | `vibecoding-state` op `hydrate_from_files` reads `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, `docs/ui_design.md`, and `docs/design_prd.md` and writes `## Agent`, `## UI`, `## Spec Provenance` (and `## Resources` as `optional: true` if no Lakehouse track ran). Stamps `resolver_version: "3.0"` and `hydrated_from_files: true`. Idempotent on rerun. | Hydrated state objects |
+| **Phase 1** | Resolve identity from `databricks current-user me` → derive `APP_NAME`, `DB_SCHEMA`, `AGENT_APP_NAME`, `AGENT_RESOURCE_PREFIX` | Identity-scoped names |
+| **Phase 2** | `CREATE SCHEMA IF NOT EXISTS {catalog}.{db_schema}_agent` | Agent schema |
+| **Phase 3** | `CREATE SCHEMA IF NOT EXISTS {catalog}.{db_schema}_ops` | Ops schema |
+| **Phase 4** | `volumes.create(...)` for `{db_schema}_knowledge_sources` (KA source files) — wrap `AlreadyExists` as success | KA volume |
+| **Phase 5** | `volumes.create(...)` for `{db_schema}_agent_outputs` (tool-generated artifacts) — same idempotent wrap | Outputs volume |
+| **Phase 6** | Plus any extra volumes from `docs/agent_tool_plan.yaml.resource_grants.required_volumes[]`, prefixed with `{db_schema}_` | Optional volumes |
+| **Phase 7** | `vibecoding-state` op `exit` captures `app_name`, `db_schema`, `agent_app_name`, `agent_resource_prefix`, `agent_schema`, `ops_schema`, `uc_volumes`, `knowledge_source_path`, `agent_outputs_path`, `hydrated_from_files: true`, and `resolver_version: "3.0"` | State hand-off |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Infrastructure healthy` (from `workspace_setup_deploy`, accepts `Infrastructure healthy with warnings`) AND `Agent tool plan ready` (from `agent_tool_selection`) | `UC resources ready` (consumed by 41, 42, 43, 44, 45, 46) | `app_name`, `db_schema`, `agent_app_name`, `agent_resource_prefix`, `agent_schema`, `ops_schema`, `uc_volumes`, `knowledge_source_path`, `agent_outputs_path` |',
+'### Resources Created (or Pre-existing — Both Acceptable)
+- [ ] UC schema `{lakehouse_default_catalog}.{db_schema}_agent` exists (created or already there)
+- [ ] UC schema `{lakehouse_default_catalog}.{db_schema}_ops` exists (created or already there)
+- [ ] MANAGED volume `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources` exists (empty is OK — F5 stages content later; an already-populated volume is also OK)
+- [ ] MANAGED volume `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs` exists
+- [ ] `app_name`, `db_schema`, `agent_app_name`, `agent_schema`, `ops_schema`, `uc_volumes`, `knowledge_source_path`, and `agent_outputs_path` all captured
+- [ ] All consuming skills (F2, F5, Track A 05, SDLC 02/04/07) can now assume these resources exist
+- [ ] **State hydration:** `$APP_ROOT/.vibecoding-state.md` now contains populated `## Agent`, `## UI`, and `## Spec Provenance` sections sourced from `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, `docs/ui_design.md`, and `docs/design_prd.md`. `## Spec Provenance.resolver_version` reads `"3.0"` and `## Spec Provenance.hydrated_from_files` reads `true`. `## Resources` is either populated (Lakehouse track present) or stamped `optional: true` (Agents-only path).
+- [ ] **Downstream contract:** every prompt that reads `state://AgentSpec.*`, `state://AppSpec.*`, or `state://Spec Provenance.*` resolves to the file-derived values. SDLC quality-suite prompts (50–56) can run without an additional resolve step.
+- [ ] **Idempotency check:** running this prompt a second time produces zero new schemas, zero new volumes, zero changed sections in the state file (modulo `resolved_at`), and zero errors.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- uc_resources_foundation (genie-code fork) — prescriptive paths + directives; identity via the pre-authenticated WorkspaceClient (no profile flag), fully qualified hydrate paths under <ARTIFACT_ROOT>/<APP_ROOT>, skill via readSkillFile; the two schemas and the managed volumes are provisioned by literal IF NOT EXISTS DDL through a fail-closed run_ddl, as the 00-uc-resources-foundation skill does (RULE_10 foundation carve-out, D-56/D-56a); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -17302,6 +17484,149 @@ In `executeCode`: `w.schemas.get("{lakehouse_default_catalog}.{db_schema}_agent"
 If a PRD exists at `<ARTIFACT_ROOT>/docs/design_prd.md`, reference it for business requirements, user personas, and workflows.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- uc_resources_foundation (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 1009)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1348, 'uc_resources_foundation', 'genie-code',
+'Provision the Unity Catalog **schemas + managed volumes** that every downstream agent skill assumes (MLflow OTel tables, Knowledge Assistant, agent memory, benchmark persistence, monitoring) for the **{use_case_slug}** agent. Today the workspace has no agent-scoped UC homes; after this prompt runs, two schemas (`{db_schema}_agent` and `{db_schema}_ops`) and the canonical managed volumes exist and are ready to consume.
+
+This will involve the following steps:
+
+- **Resolve your roots and enter** — `<ARTIFACT_ROOT>` / `<APP_ROOT>` and the prior gates.
+- **Hydrate state from the design pair** — fully qualified file paths.
+- **Derive user-scoped names** — compute `APP_NAME`, `DB_SCHEMA`, `AGENT_APP_NAME`, and `AGENT_RESOURCE_PREFIX` from your Databricks identity so multiple workshop attendees never collide
+- **Create the agent + ops schemas** — only if they do not exist, for `{lakehouse_default_catalog}.{db_schema}_agent` and `{lakehouse_default_catalog}.{db_schema}_ops`
+- **Provision managed volumes** — create the canonical `knowledge_sources` and `agent_outputs` volumes in the agent schema, plus any extras from `resource_grants.required_volumes[]` in `<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml`
+- **Stay idempotent** — every operation tolerates pre-existing schemas/volumes (warm workspaces from earlier runs are fine)
+- **Capture state for downstream skills** — emit the volume map + convenience paths (`knowledge_source_path`, `agent_outputs_path`) so MLflow tracing, KA, memory, benchmarks, and monitoring can resolve them
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions. Every file is named by its fully qualified path under `<ARTIFACT_ROOT>` or `<APP_ROOT>`; every skill is read with `readSkillFile` by its full `skill_ref_root`-prefixed path; every CLI call goes through `runDatabricksCli` with NO profile flag and every SDK call runs in `executeCode` on serverless with the pre-authenticated `WorkspaceClient` (Genie Code is already authenticated to this workspace — the Session Settings profile `{databricks_cli_profile}` is an IDE setting and is NOT used here).**
+
+### Step 0 — Resolve your roots and enter (once, before anything else)
+
+Run `skills/vibecoding-state` operation `resolve_root`, then `enter` — params: `prompt_id: "uc_resources_foundation"`, `require_prior_gate: [{prompt_id: "workspace_setup_deploy", gate: "Infrastructure healthy"}, {prompt_id: "agent_tool_selection", gate: "Agent tool plan ready"}]` (accepts `"Infrastructure healthy with warnings"`). Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `<ARTIFACT_ROOT>` = `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo — NOT the page''s current working directory. The design pair lives at `<ARTIFACT_ROOT>/docs/agent_spec.yaml` and `<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml`.
+- `<APP_ROOT>` = `<ARTIFACT_ROOT>/<app_name>` — the AppKit app dir; its live state file is `<APP_ROOT>/.vibecoding-state.md`.
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `warehouse_id` = `{default_warehouse}`
+
+**First:** Read `<APP_ROOT>/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases. If `enter` reports either prior gate is unmet, STOP and finish that prompt first.
+
+### Step 1 — Load the skills by their FULL `skill_ref_root`-prefixed paths
+
+Read them in ONE batched `readSkillFile` turn — NEVER a bare `@…` mention, NEVER a repo-relative path:
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — how CLI, SQL and SDK calls run on Genie Code.
+2. `readSkillFile("skills/vibe-coding-workshop/genai-agents/foundation/00-uc-resources-foundation/SKILL.md")` — the provisioning contract (its frontmatter declares `clients: [ide_cli, genie_code]`: the schemas + volumes come from the same idempotent DDL on both clients).
+
+When a skill names further references, load each the same way (prefix its repo-relative path with `skill_ref_root`).
+
+### Step 2 — Hydrate state from the design pair
+
+Run `skills/vibecoding-state` op `hydrate_from_files` — params: `agent_spec_yaml: "<ARTIFACT_ROOT>/docs/agent_spec.yaml"`, `agent_tool_plan_yaml: "<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml"`, `ui_design_md: "<ARTIFACT_ROOT>/docs/ui_design.md"`, `prd_path: "<ARTIFACT_ROOT>/docs/design_prd.md"`, `state_path: "<APP_ROOT>/.vibecoding-state.md"` (substitute the resolved roots — fully qualified paths, never relative). This populates `state://AgentSpec`, `state://AppSpec` (UI), and `state://Spec Provenance` from the design pair so downstream MLflow SDLC prompts (50–56) can keep reading `state://AgentSpec.*` / `state://AppSpec.*` without rewrites. `state://DataSpec` is stamped `optional: true` when no Lakehouse track has populated it. The operation is idempotent: re-running with the same YAML files is a no-op (the `resolved_at` timestamp may drift). It halts only if a required input file is missing, if `agent.model` in the Agent Spec is empty, or if any value in the design pair is still wrapped in `{...}` — in those cases re-run prompts 38 / 39 with real values.
+
+### Step 3 — Derive user-scoped names
+
+Use the same identity-derived naming pattern as the AppKit and Lakebase prompts. These values keep AppKit apps, Lakebase schemas, UC schemas, volumes, and the Track A Agent App isolated per user and use case. Run in `executeCode` (no shell, no `jq`):
+
+```python
+from databricks.sdk import WorkspaceClient
+w = WorkspaceClient()  # pre-authenticated on Genie Code
+EMAIL = w.current_user.me().user_name
+local = EMAIL.split("@")[0]
+FIRSTNAME = local.split(".")[0]
+LASTINITIAL = (local.split(".")[1] if "." in local else "")[:1]
+APP_PREFIX = FIRSTNAME + "-" + LASTINITIAL
+APP_NAME = APP_PREFIX + "-" + "{use_case_slug}"
+if len(APP_NAME) > 26:
+    APP_NAME = APP_NAME[:26].rstrip("-")
+    print("Truncated AppKit app name to:", APP_NAME)
+DB_SCHEMA = APP_NAME.replace("-", "_")
+AGENT_APP_NAME = APP_NAME + "-agent"
+if len(AGENT_APP_NAME) > 26:
+    AGENT_APP_NAME = APP_NAME[:22].rstrip("-") + "-agt"
+    print("Truncated agent app name to:", AGENT_APP_NAME)
+AGENT_RESOURCE_PREFIX = AGENT_APP_NAME.replace("-", "_")
+print("APP_NAME=" + APP_NAME, "DB_SCHEMA=" + DB_SCHEMA, "AGENT_APP_NAME=" + AGENT_APP_NAME)
+```
+
+(The CLI equivalent is `databricks current-user me --output json` via `runDatabricksCli`, with no profile flag.) Use the resolved values as `{user_app_name}`, `{db_schema}`, `{agent_app_name}`, and `{agent_resource_prefix}` in the steps below.
+
+### Step 4 — Provision the schemas + volumes exactly as the skill prescribes
+
+Run the `00-uc-resources-foundation` skill''s provisioning in `executeCode` on serverless with the pre-authenticated `w` from Step 3, in the skill''s fail-closed shape: every statement goes through `run_ddl`, which runs it on the warehouse `{default_warehouse}` with `w.statement_execution.execute_statement`, polls `w.statement_execution.get_statement` until the statement is terminal (cancelling it and raising `TimeoutError` if it never is), and raises unless it SUCCEEDED. `IF NOT EXISTS` is the idempotency: a pre-existing schema or volume (from a prior run, a use-case asset bundle, or another user) succeeds unchanged, so a warm workspace still emits the full captured map. In every statement string, `{db_schema}` is the resolved `DB_SCHEMA` from Step 3.
+
+```python
+import time
+from databricks.sdk.service.sql import StatementState
+
+DDL_TIMEOUT_S = 300
+
+def run_ddl(statement):
+    """Run one DDL statement to a terminal state; raise unless it SUCCEEDED (fail closed)."""
+    resp = w.statement_execution.execute_statement(
+        warehouse_id="{default_warehouse}", statement=statement, wait_timeout="30s",
+    )
+    deadline = time.monotonic() + DDL_TIMEOUT_S
+    while resp.status.state in (StatementState.PENDING, StatementState.RUNNING):
+        if time.monotonic() > deadline:
+            w.statement_execution.cancel_execution(resp.statement_id)
+            raise TimeoutError("DDL still " + resp.status.state.value + " after " + str(DDL_TIMEOUT_S) + "s: " + statement)
+        time.sleep(2)
+        resp = w.statement_execution.get_statement(resp.statement_id)
+    if resp.status.state != StatementState.SUCCEEDED:  # FAILED / CANCELED / CLOSED
+        error = resp.status.error.message if resp.status.error else "no error message"
+        raise RuntimeError("DDL " + resp.status.state.value + ": " + error + " (" + statement + ")")
+
+# 1. The agent and ops schemas
+run_ddl("CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent")
+run_ddl("CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_ops")
+
+# 2. MANAGED volumes: (statement, /Volumes path) pairs; append the extras below before the loop
+VOLUMES = [
+    ("CREATE VOLUME IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent.{db_schema}_knowledge_sources",
+     "/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources"),
+    ("CREATE VOLUME IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent.{db_schema}_agent_outputs",
+     "/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs"),
+]
+uc_volumes = {}
+for statement, path in VOLUMES:
+    run_ddl(statement)  # raises unless SUCCEEDED, so only confirmed volumes are captured
+    uc_volumes[path.rsplit("/", 1)[1]] = path
+print(uc_volumes)
+```
+
+**Extra volumes:** for each entry of `resource_grants.required_volumes[]` in `<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml`, prefix its name with `{db_schema}_` (call the result `{db_schema}_{extra_volume}`) and append one pair of the same form to `VOLUMES` before the loop runs:
+
+```python
+    ("CREATE VOLUME IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent.{db_schema}_{extra_volume}",
+     "/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_{extra_volume}"),
+```
+
+(For an entry whose `schema` is `ops`, use `{db_schema}_ops` in place of `{db_schema}_agent` in both strings.)
+
+- **Returns:** `agent_schema` (= `{db_schema}_agent`), `ops_schema` (= `{db_schema}_ops`), `uc_volumes` (map of actual volume name → `/Volumes/...` path), and convenience aliases `knowledge_source_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`) and `agent_outputs_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs`).
+
+Provision ONLY these two schemas and these volumes: no tables, no catalog, no other Unity Catalog objects, and no SDK provisioning calls. If the catalog `{lakehouse_default_catalog}` does not exist, or `run_ddl` raises because you lack the privilege to add schemas to it, STOP and report the error; do NOT switch to another catalog.
+
+### Step 5 — Verify (read-only)
+
+In `executeCode`: `w.schemas.get("{lakehouse_default_catalog}.{db_schema}_agent")` and `..._ops` both return, and every entry in `uc_volumes` is reachable via `w.volumes.read(...)`. Or through `runDatabricksCli`: `databricks volumes list {lakehouse_default_catalog} {db_schema}_agent --output json` lists `{db_schema}_knowledge_sources` and `{db_schema}_agent_outputs`, and `databricks schemas list {lakehouse_default_catalog} --output json` lists both schemas.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "uc_resources_foundation"`, `gate: "UC resources ready"`, `captured: {app_name, db_schema, agent_app_name, agent_resource_prefix, agent_schema, ops_schema, uc_volumes, knowledge_source_path, agent_outputs_path, hydrated_from_files: true, resolver_version: "3.0"}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate the canonical live state file at `<app_root>/.vibecoding-state.md` (`<APP_ROOT>` above; never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `UC resources ready` — both schemas exist (`SHOW SCHEMAS IN {lakehouse_default_catalog}` lists them), every entry in `uc_volumes` is reachable via `WorkspaceClient.volumes.read(...)`, and `knowledge_source_path` points to `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`. Pre-existing resources are explicitly acceptable — the gate proves *existence*, not *first-time creation*.
+
+If a PRD exists at `<ARTIFACT_ROOT>/docs/design_prd.md`, reference it for business requirements, user personas, and workflows.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 41 / order 41: Phase 1 / Agent Foundation - MLflow Tracing + UC OTel Storage
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -19381,6 +19706,136 @@ When you paste the prompt, the AI walks the proxy install in five phases:
 - [ ] 3-probe e2e test passes (direct agent, AppKit SP-only, AppKit with forwarded OBO)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- appkit_agent_app_proxy_chat v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 207)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1349, 'appkit_agent_app_proxy_chat',
+'Wire the existing AppKit dashboard `{user_app_name}` to the separately-deployed Track A Agent App `{agent_app_name}` (running at `{agent_app_url}`) through an in-app `/api/chat` proxy. The Agent App is a Databricks App (FastAPI host with `/invocations`), not a Model Serving endpoint, so this uses a vanilla `server.extend()` proxy with OBO forwarding instead of the AppKit Serving plugin. Today the AppKit dashboard has no chat surface; after this prompt runs, `/chat` streams chat against the Agent App with the user''s OBO token forwarded byte-for-byte.
+
+This will involve the following steps:
+
+- **Declare the Agent App as `CAN_USE` resource** — patch `$APP_ROOT/databricks.yml` to declare the Agent App as a bundle resource named `agent-backend`
+- **Expose `AGENT_APP_URL` in `app.yaml`** — bind `AGENT_APP_URL` via `valueFrom: agent-backend` so swapping environments (dev/staging/prod) requires no code change
+- **Write the `server.extend()` proxy** — add `POST /api/chat` that forwards `x-forwarded-access-token` verbatim and bridges Agent-App SSE into the format the AppKit chat page understands
+- **Mount the chat page** — wire the AppKit chat React page at `/chat` to consume the proxy stream
+- **Run the 3-probe e2e test** — direct agent / AppKit SP-only / AppKit with forwarded OBO must all pass to prove the auth wiring is correct
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains the AppKit app identity (`APP_NAME`) and Lakebase values from prior phases.
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "appkit_agent_app_proxy_chat"`, `require_prior_gate: {prompt_id: "track_a_agent_eval_deploy", gate: "Agent App RUNNING"}`.
+2. @apps_lakebase/skills/06d-appkit-agent-app-proxy/SKILL.md — params:
+   - `app_dir: "$APP_ROOT"` (= `<artifact_root>/<app_name>`, the top-level AppKit app dir)
+   - `agent_app_name: "{agent_app_name}"`
+   - `agent_app_url: "{agent_app_url}"`
+   - `chat_route: "/api/chat"`
+   - `chat_page: "/chat"`
+   - `databricks_yml_resource: {type: "app", name: "agent-backend", permission: "CAN_USE"}`
+   - `app_yaml_env: {AGENT_APP_URL: {valueFrom: "agent-backend"}}`
+   - `streaming: "dual-format"`
+   - `obo_forwarding: true` (verbatim `x-forwarded-access-token`)
+   - `verification: {cmd: "bash apps_lakebase/skills/06d-appkit-agent-app-proxy/scripts/test-agent-app-proxy.sh --appkit-app {user_app_name} --agent-app {agent_app_name}", behavior: "3 probes pass"}`
+   - Wires the AppKit frontend to the Agent App backend via a vanilla `server.extend()` proxy with SP + OBO auth layers. Does **not** use the Serving plugin — the backend is a Databricks App, not a Model Serving endpoint.
+3. `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_agent_app_proxy_chat"`, `gate: "AppKit ↔ Agent App proxy live"`.
+
+**Gate:** `AppKit ↔ Agent App proxy live` — streaming chat works on `/chat` against the Agent App; the 3-probe e2e test (direct agent, AppKit SP-only, AppKit with forwarded OBO) passes.',
+'',
+'Phase 3 / AppKit Integration — AppKit ↔ Agent App Proxy (streaming chat)',
+'Wire AppKit dashboard to a Databricks Agent App via server.extend() proxy with SP + OBO and dual-format streaming',
+48,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. This installs the new `06d-appkit-agent-app-proxy` skill which is purpose-built for Agent App backends — distinct from the legacy Serving plugin which only targets Model Serving endpoints.
+
+### Prerequisite
+- `Agent App RUNNING` gate captured in state with `agent_app_url`, `agent_app_name`
+- AppKit dashboard from earlier prompts already deployed
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI patches `$APP_ROOT/databricks.yml` to declare the Agent App as a `CAN_USE` resource named `agent-backend`.
+3. AI patches `app.yaml` to expose `AGENT_APP_URL` via `valueFrom`.
+4. AI generates the `server.extend()` proxy at `/api/chat` that forwards `x-forwarded-access-token` and bridges the dual-format SSE stream to the AppKit chat page at `/chat`.
+5. AI runs the 3-probe e2e script to confirm the proxy works end-to-end.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are wiring an existing AppKit dashboard to a separately-deployed **Track A Agent App** through an in-app proxy route. The Agent App is a Databricks App (FastAPI host with `/invocations`), not a Model Serving endpoint, so we do **not** use the AppKit Serving plugin. Instead, the AppKit backend extends its FastAPI server with a `/api/chat` route that forwards the user''s OBO token and bridges Agent-App SSE into the format the AppKit chat page understands.
+
+```
+Browser (user)                    AppKit App                  Agent App (Track A)
+┌──────────┐    /chat            ┌──────────────────┐       ┌────────────────────┐
+│ Chat UI  │ ─────────────────►  │ React page +     │       │ FastAPI host       │
+│          │                     │  /api/chat route │       │  /invocations      │
+│          │  SSE stream         │   (server.extend)│       │  @invoke / @stream │
+│          │ ◀─────────────────  │  ┌────────────┐  │       │                    │
+└──────────┘                     │  │ proxy      │  │       └────────────────────┘
+                                 │  │ x-forwarded│  │ ───►  databricks.yml:
+                                 │  │ -access-   │  │       resources:
+                                 │  │   token    │  │         agent-backend:
+                                 │  │ verbatim   │  │           type: app
+                                 │  └────────────┘  │           permission: CAN_USE
+                                 └──────────────────┘       app.yaml:
+                                                              AGENT_APP_URL:
+                                                                valueFrom: agent-backend
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **server.extend() proxy** | Vanilla FastAPI route added by AppKit''s extension hook | Only path that supports an Agent App backend; the Serving plugin only targets Model Serving |
+| **`x-forwarded-access-token`** | Header AppKit injects with the end user''s OBO token | Verbatim forwarding lets the Agent App act as the user, not the AppKit SP |
+| **`agent-backend` resource** | A `databricks.yml` `app` resource with `CAN_USE` permission | Materializes the trust relationship in the bundle; `databricks bundle deploy` provisions the grant |
+| **`valueFrom: agent-backend`** | `app.yaml` env binding that resolves to the resource''s URL | Swap dev/staging/prod by changing the bundle target — no code edit |
+| **Dual-format streaming** | Agent App emits one SSE shape; AppKit chat expects another | Proxy translates per-event so the existing chat UI renders without a rewrite |
+| **3-probe e2e** | Direct agent / AppKit-SP-only / AppKit-with-OBO | All three must pass to prove auth wiring; the SP-only probe catches missing-OBO bugs |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Vanilla `server.extend()` proxy** | The AppKit Serving plugin only targets Model Serving endpoints. The Agent App is a Databricks App, so we proxy app-to-app via a custom FastAPI route — no plugin shortcut. |
+| **Verbatim OBO forwarding** | `x-forwarded-access-token` is forwarded byte-for-byte; the Agent App reuses the end-user''s identity for tool calls, preserving UC RLS and audit trails. |
+| **Dual-format streaming bridge** | The proxy translates Agent-App SSE events into AppKit chat-page SSE events on the fly so the existing chat UI works without modification. |
+| **`valueFrom` indirection** | `AGENT_APP_URL` resolves through the `agent-backend` resource in `app.yaml`, so swapping deploy targets (dev/staging/prod) requires no code change — only a bundle target switch. |
+| **Three-probe smoke test** | Direct agent, AppKit-with-SP-only, AppKit-with-OBO; all three must pass before the gate fires. The SP-only probe catches the "forgot to forward the user token" failure mode. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI walks the proxy install in five phases:
+
+| Phase | What the AI Does | Where It Writes |
+|-------|------------------|-----------------|
+| 1. Declare resource | Add `agent-backend` `app` resource with `CAN_USE` | `$APP_ROOT/databricks.yml` |
+| 2. Expose env var | Bind `AGENT_APP_URL` via `valueFrom: agent-backend` | `$APP_ROOT/app.yaml` |
+| 3. Write proxy route | `server.extend()` adds `POST /api/chat` that forwards `x-forwarded-access-token` and bridges SSE | AppKit backend extension module |
+| 4. Wire chat page | React chat page hits `/api/chat`; consumes proxy SSE | AppKit frontend route at `/chat` |
+| 5. Run 3-probe e2e | `test-agent-app-proxy.sh` hits direct agent, AppKit SP-only, AppKit-with-OBO | Smoke output captured before gate exit |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Agent App RUNNING` (from `track_a_agent_eval_deploy`, with `agent_app_url`, `agent_app_name`) | `AppKit ↔ Agent App proxy live` | `/chat` page renders streaming chat against the Agent App with OBO; 3-probe e2e green |',
+'### Resources Created
+- [ ] `$APP_ROOT/databricks.yml` declares the Agent App as `agent-backend` resource
+- [ ] `$APP_ROOT/app.yaml` exposes `AGENT_APP_URL` via `valueFrom: agent-backend`
+- [ ] `/api/chat` proxy route streams against the Agent App with OBO header forwarding
+- [ ] `/chat` AppKit page renders streaming chat
+- [ ] 3-probe e2e test passes (direct agent, AppKit SP-only, AppKit with forwarded OBO)',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- appkit_agent_app_proxy_chat (genie-code fork) — prescriptive paths; proxy authored under <APP_ROOT>; redeploy via SDK SNAPSHOT; 3-probe e2e via the 3-hop OAuth session (no bash script, no localhost); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -19451,6 +19906,77 @@ Load every further reference the skills name the same way (prefix with `skill_re
 **Gate:** `AppKit ↔ Agent App proxy live` — `/chat` streams chat against the Agent App with OBO forwarding; all three probes pass via the 3-hop OAuth session against the DEPLOYED URLs. NO bash test script, NO `curl`+`auth token`, NO localhost check was used.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- appkit_agent_app_proxy_chat (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 918)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1350, 'appkit_agent_app_proxy_chat', 'genie-code',
+'Add an on-behalf-of (OBO) proxy so the AppKit app''s chat calls reach a separate Agent App. Before this step the two apps are disconnected; after it, `<APP_ROOT>` carries the `server.extend()` proxy plus grants, redeploys via SNAPSHOT, and a 3-probe OAuth end-to-end confirms the chat path works.
+
+This will involve the following steps:
+
+- **Load the skills** — read the proxy and agent-app skills by their full `skill_ref_root`-prefixed paths.
+- **Author the proxy and grants** — write the `server.extend()` proxy under `<APP_ROOT>` (files only).
+- **Redeploy and probe** — redeploy via SDK SNAPSHOT, then run the 3-probe OAuth end-to-end.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT run the bash test script or open localhost. The `server.extend()` proxy is authored under `<APP_ROOT>`; the AppKit app redeploys via the SDK SNAPSHOT call; the 3-probe e2e runs through the 3-hop OAuth `requests.Session()`.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER run `bash …/test-agent-app-proxy.sh` and NEVER open `http://localhost:8000`.** Genie Code has no local Node toolchain and the script''s `curl + databricks auth token` is hard-blocked. Run the 3 probes via the 3-hop OAuth `requests.Session()` against the DEPLOYED AppKit + Agent App URLs (`genie-code-environment` §7 / `app-verification.md`).
+
+❌ **DO NOT rely on `databricks apps deploy` via `runDatabricksCli`** for the AppKit host — use the SDK SNAPSHOT call (`w.apps.deploy(..., mode=SNAPSHOT)`); the Node/Vite build runs server-side.
+
+✅ The things you run directly are (a) authoring the proxy + `databricks.yml`/`app.yaml` edits under `<APP_ROOT>`, (b) the SDK SNAPSHOT redeploy via `executeCode`, and (c) the 3-hop OAuth 3-probe e2e.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "appkit_agent_app_proxy_chat"` and `require_prior_gate: {prompt_id: "track_a_agent_eval_deploy", gate: "Agent App RUNNING"}`. Read these resolved values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `app_root` = `<artifact_root>/{user_app_name}` — the top-level AppKit app dir (NOT under `apps_lakebase/`). Referred to below as `<APP_ROOT>`.
+- `app_deploy.verb` = `apps deploy` (resolves to the SDK SNAPSHOT call on Genie Code)
+- `{agent_app_name}`, `{agent_app_url}` = the separately-deployed Track A Agent App''s name + URL, from the `track_a_agent_eval_deploy` `exit` capture in `.vibecoding-state.md` (the proxy declares `{agent_app_name}` as the `agent-backend` `CAN_USE` resource and binds `AGENT_APP_URL` to `{agent_app_url}`)
+- Workspace: `{workspace_url}`
+
+**First:** read `<APP_ROOT>/.vibecoding-state.md` (full `<artifact_root>`-anchored path) for `APP_NAME`, Lakebase values, and `agent_app_url`/`agent_app_name`. If `enter` reports the Agent App gate is unmet, STOP.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` using its `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention. **The root-level `skills/` come FIRST as the highest-priority guardrails.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — §4 (server-side build) + §7 (deployed-app OAuth). Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06d-appkit-agent-app-proxy/SKILL.md")` — the vanilla `server.extend()` proxy with SP + OBO and dual-format streaming. **Replace its `bash …/test-agent-app-proxy.sh` verification with the OAuth 3-probe e2e in Step 3.**
+3. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/references/app-verification.md")` — the reusable 3-hop OAuth `requests.Session()` snippet.
+
+Load every further reference the skills name the same way (prefix with `skill_ref_root`). `AGENTS.md` root context does not carry across Genie Code threads.
+
+### Step 2 — Author the proxy + grants under `<APP_ROOT>` (write files only)
+
+- Patch `<APP_ROOT>/databricks.yml` to declare the Agent App as a `CAN_USE` resource named `agent-backend`.
+- Patch `<APP_ROOT>/app.yaml` to bind `AGENT_APP_URL` via `valueFrom: agent-backend`.
+- Add the `server.extend()` `POST /api/chat` proxy that forwards `x-forwarded-access-token` verbatim and bridges the Agent-App SSE into the AppKit chat-page format.
+- Mount the AppKit chat React page at `/chat` consuming the proxy stream.
+
+### Step 3 — Redeploy via SDK SNAPSHOT, then run the 3-probe e2e (OAuth)
+
+1. Redeploy the AppKit app: `w.apps.deploy(<app_name>, AppDeployment(source_code_path="<APP_ROOT>", mode=AppDeploymentMode.SNAPSHOT))`; poll to `SUCCEEDED`, compute `ACTIVE`.
+2. 3-probe e2e via the 3-hop OAuth `requests.Session()` (no bash, no localhost):
+   - **Direct agent** — POST a question to `<agent_app_url>/invocations`; expect 200 + agent response.
+   - **AppKit SP-only** — call `/api/chat` WITHOUT forwarding the user token; this probe catches a missing-OBO bug.
+   - **AppKit with forwarded OBO** — call `/api/chat` with the user''s OBO token forwarded; expect a streamed answer with the user''s identity.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_agent_app_proxy_chat"`, `gate: "AppKit ↔ Agent App proxy live"`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `AppKit ↔ Agent App proxy live` — `/chat` streams chat against the Agent App with OBO forwarding; all three probes pass via the 3-hop OAuth session against the DEPLOYED URLs. NO bash test script, NO `curl`+`auth token`, NO localhost check was used.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 48 / order 48: Phase 3 / AppKit Integration - Chatbot Feedback -> MLflow Trace Assessments
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -19620,6 +20146,174 @@ When you paste the prompt, the AI walks five sub-installs across two apps:
 - [ ] App passes 3–5 minute idle resilience re-test',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- appkit_chat_feedback_mlflow v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 208)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1351, 'appkit_chat_feedback_mlflow',
+'Add end-user feedback (👍 / 👎 + optional comment) on each chat response in the AppKit dashboard `{user_app_name}`, persisting every click as an MLflow trace `Assessment` (`user_feedback`, `source_type=HUMAN`) on the originating Agent App `{agent_app_name}` trace. This is the end-user EITL (Evaluator In The Loop) entry point: today there is no thumb / comment surface; after this prompt runs, chat history is persisted in Lakebase (`{lakebase_host}`), the AppKit chat page exposes thumb controls, the Agent App''s `/feedback` endpoint calls `mlflow.log_feedback(...)`, and the new feedback experiment lives at `{mlflow_feedback_experiment_path}`.
+
+**Feedback experiment-path derivation (REQUIRED — do not deviate).** `{mlflow_feedback_experiment_path}` MUST be `/Users/<user_email>/mlflow/{user_app_name}-feedback`, where `<user_email>` is the operator''s email (read from `Global Variables.User email` in `.vibecoding-state.md`) and `{user_app_name}` is the same `${FIRSTNAME}-${LASTINITIAL}-${use_case_slug}` identity that backs `APP_NAME` (e.g. `/Users/jane.doe@example.com/mlflow/jane-d-stayfinder-feedback`). This guarantees concurrent attendees on a shared workspace cannot collide on a single feedback experiment, and the MLflow UI never lists a generic `Default` / `Tracing` / `feedback` / `my-app-feedback` entry. Read the pinned value from `state://Resources.mlflow_feedback_experiment_path` if `vibecoding-state.migrate_canonical` has already populated it (it should have, at the same prompt that resolved `$APP_NAME`); otherwise derive it here using the formula above and capture the resolved path back into state. Forbidden leaves (HARD STOP if encountered): `feedback`, `Feedback`, `Default`, `my-app-feedback`, `/Shared/feedback`, `/Shared/my-app-feedback`, or any leaf not suffixed with `{user_app_name}-feedback`.
+
+This will involve the following steps:
+
+- **Add the chat history sidebar** — install OBO-scoped Lakebase chat persistence + sidebar navigation with ephemeral fallback when Lakebase is unreachable
+- **Plumb the `trace_id`** — return `trace_id` from `@invoke` and emit a final `{type: "done", trace_id}` SSE event from `@stream` so the chat page can anchor feedback to the right trace
+- **Expose `/feedback` on the Agent App** — wire the route that calls `mlflow.log_feedback(...)` with `Assessment(name="user_feedback", source_type="HUMAN", source_id=<user email via OBO>)`
+- **Wire the thumb controls** — add 👍 / 👎 buttons to the AppKit chat page that POST `{trace_id, value, dimension}` through the existing `/api/chat` proxy
+- **Persist feedback as MLflow assessments** — write to `{mlflow_feedback_experiment_path}` so end-user signal joins the same monitoring + dataset pipeline as SME labels and continuous-eval scorers
+- **Smoke-test the round-trip + idle** — send a turn, click 👎, refresh the trace, then wait 3–5 min idle and re-test to confirm wake-up resilience
+
+This prompt assumes the canonical two-app path: AppKit `/api/chat` → Agent App `/invocations` → MLflow trace. Do not switch to the legacy Serving plugin path.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains the AppKit app identity (`APP_NAME`) and Lakebase values from prior phases.
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "appkit_chat_feedback_mlflow"`, `require_prior_gate: {prompt_id: "appkit_agent_app_proxy_chat", gate: "AppKit ↔ Agent App proxy live"}`.
+2. @apps_lakebase/skills/07-appkit-chat-history/SKILL.md — params:
+   - `app_dir: "$APP_ROOT"` (= `<artifact_root>/<app_name>`, the top-level AppKit app dir)
+   - `lakebase_host: "{lakebase_host}"`
+   - `sidebar_enabled: true`
+   - `navigation: "by_conversation"`
+   - `identity: "OBO"`
+   - `auto_title: true`
+   - `ephemeral_fallback: true`
+   - `streaming_proxy: "two-app-agent-proxy"` (proxy route streams via `/api/chat` from `06d-appkit-agent-app-proxy`, forwards OBO to the Agent App, persists messages, and captures MLflow `trace_id` for feedback linking)
+3. @genai-agents/sdlc/04c-end-user-feedback/SKILL.md — params:
+   - `agent_app_dir: "$AGENT_APP_ROOT"` (= `<artifact_root>/<agent_app_name>`, the top-level Track A agent app dir)
+   - `feedback_route: "/feedback"`
+   - `trace_id_source: "invoke_response_field"` (return `trace_id` from `@invoke`; for `@stream` send a final `{type: "done", trace_id}` SSE event)
+   - `assessment_name: "user_feedback"`
+   - `source_type: "HUMAN"`
+   - `user_id_resolver: "OBO"`
+   - `dimensions: ["accuracy", "helpfulness", "relevance"]`
+   - `support_update_delete: true`
+   - Owns the **Python `mlflow.log_feedback(...)` write-path** in the Track A Agent App.
+4. @apps_lakebase/skills/08-appkit-feedback/SKILL.md — params:
+   - `app_dir: "$APP_ROOT"` (= `<artifact_root>/<app_name>`, the top-level AppKit app dir)
+   - `mlflow_feedback_experiment_name: "{mlflow_feedback_experiment_path}"`
+   - `mlflow_api: "Assessments"`
+   - `auth: "client.config.authenticate()"`
+   - `controls: ["thumbs_up", "thumbs_down"]`
+   - `link_to_mlflow_traces: true`
+   - `python_contract: "genai-agents/sdlc/04c-end-user-feedback"`
+   - `capture_into_state: ["mlflow_feedback_experiment_path"]`
+5. **Inline steps:** `databricks experiments create --name "{mlflow_feedback_experiment_path}"` (capture path), then deploy and run E2E including idle resilience (wait 3–5 min then re-test). Verify the round-trip: send a chat turn, click 👎, refresh the trace in the MLflow UI and confirm the `user_feedback=false` assessment with `source_type=HUMAN, source_id=<your email>` is attached.
+6. `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_chat_feedback_mlflow"`, `gate: "Deployed + idle resilience passed + 04c round-trip verified"`, `captured: {mlflow_feedback_experiment_path}`.
+
+**Gate:** `Deployed + idle resilience passed + 04c round-trip verified` — sidebar + history works; thumbs-up/down linked to MLflow traces via `mlflow.log_feedback(...)` from the Track A Agent App; an end-to-end 👎 round-trip shows up in the MLflow trace UI; the app survives 3–5 min idle.',
+'',
+'Phase 3 / AppKit Integration — Chatbot Feedback → MLflow Trace Assessments (Expert-in-the-Loop, End-User)',
+'Chat history sidebar + thumbs up/down captured as MLflow user_feedback assessments (HUMAN source)',
+49,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. This is the user-facing landing of the **expert-in-the-loop phase** — every end-user thumbs click becomes a `user_feedback` assessment (`source_type=HUMAN`) on the underlying MLflow trace, feeding the same monitoring + dataset pipeline as SME labels from `mlflow_agent_human_review`.
+
+### Prerequisite
+- `AppKit ↔ Agent App proxy live` gate captured in state
+- Lakebase project provisioned (chat history persistence)
+- `agent_app_name` captured in state
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI installs `07-appkit-chat-history` (sidebar + per-conversation navigation + OBO identity + ephemeral fallback).
+3. AI installs `04c-end-user-feedback` on the Agent App side: returns `trace_id` from `@invoke`, emits a final `{type: "done", trace_id}` SSE event from `@stream`, exposes `/feedback` REST endpoint that calls `mlflow.log_feedback(...)`.
+4. AI installs `08-appkit-feedback` on the AppKit side: thumbs up/down controls bound to the `/feedback` REST endpoint with the matching contract.
+5. AI creates the `{mlflow_feedback_experiment_path}` experiment and runs the 👎 round-trip verification.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are turning every end-user thumbs click in the AppKit chat into an MLflow trace assessment so end-user signal lands in the **same** dataset pipeline that SME labels (Skill 53) and continuous-eval (Skill 56) feed off. The key plumbing is the `trace_id`: `@invoke` returns it in the response body; `@stream` emits a final `{type: "done", trace_id}` SSE event. The chat page captures it per turn and attaches it to the feedback POST. The proxy forwards OBO; the Agent App calls `mlflow.log_feedback(...)`.
+
+```
+@invoke returns trace_id        @stream emits {type:"done", trace_id} as final SSE event
+            │                                          │
+            └────────────────────┬─────────────────────┘
+                                 ▼
+            AppKit chat page captures trace_id per turn
+                                 │
+        User clicks thumbs-down  ▼
+            │            POST /api/feedback
+            ▼              { trace_id, value: false,
+                             dimension: "accuracy" | "helpfulness" | "relevance" }
+            │                    │
+            ▼                    ▼
+            Proxy forwards x-forwarded-access-token
+                                 │
+                                 ▼
+                  Agent App /feedback endpoint
+                                 │
+                                 ▼
+                  mlflow.log_feedback(
+                      trace_id=trace_id,
+                      assessment=Assessment(name="user_feedback",
+                                           value=False,
+                                           source=AssessmentSource(
+                                               source_type="HUMAN",
+                                               source_id=user_email)))
+                                 │
+                                 ▼
+                  MLflow trace UI shows assessment
+                  (joins benchmark + monitoring pipelines)
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **`user_feedback` assessment** | An MLflow `Assessment` named `user_feedback` with a boolean value | Same schema as SME labels; both sources roll up in dataset / monitoring queries |
+| **`source_type=HUMAN`** | Provenance flag that distinguishes humans from judges | End-user clicks are weighted alongside SME labels, not against scorer means |
+| **`trace_id` plumbing** | Returned from `@invoke`, emitted in the final `done` SSE event from `@stream` | Without it the feedback row has no anchor — it cannot join MLflow trace tables |
+| **Lakebase chat history** | OBO-scoped conversation persistence with ephemeral fallback | Survives app restarts; falls back to in-memory if Lakebase is unreachable |
+| **`mlflow.log_feedback(...)`** | Python API that writes an `Assessment` to a trace | Owned by Skill `04c-end-user-feedback` on the **agent-app side**; AppKit only POSTs |
+| **Idle resilience** | App survives 3-5 min idle and re-tests cleanly | Databricks Apps spin down when idle; the round-trip test must wake them and re-pass |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **`source_type=HUMAN` for end-user signal** | End-user feedback joins SME labels in the same MLflow trace-assessment schema; both feed continuous-eval and dataset growth — there is no second pipeline to maintain. |
+| **`trace_id` plumbing** | `@invoke` returns `trace_id` in the response; `@stream` emits a final `{type: "done", trace_id}` SSE event so the front-end can attach feedback to the right trace. No magic correlation. |
+| **Idle resilience matters** | Databricks Apps idle after 3-5 min; the round-trip test must include an idle period and re-test to catch wake-up bugs that only manifest after cold start. |
+| **Lakebase for chat history** | Conversations persist OBO-scoped in Lakebase; ephemeral fallback if Lakebase is unreachable so the chat does not hard-fail on a dependency hiccup. |
+| **Two endpoints, one contract** | `04c-end-user-feedback` owns the Python `mlflow.log_feedback(...)` write; `08-appkit-feedback` owns the AppKit-side wiring; both bind to the same dimension list (`accuracy / helpfulness / relevance`). |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI walks five sub-installs across two apps:
+
+| Phase | What the AI Does | Where It Writes |
+|-------|------------------|-----------------|
+| 1. Chat history | Install `07-appkit-chat-history`: Lakebase persistence, OBO scoping, sidebar UI | AppKit app dir (`$APP_ROOT`) |
+| 2. Agent feedback | Install `04c-end-user-feedback`: `/feedback` REST + `mlflow.log_feedback(...)` on every POST; emit final `done` SSE with `trace_id` | Agent app dir (`$AGENT_APP_ROOT`) |
+| 3. AppKit feedback | Install `08-appkit-feedback`: thumbs up/down controls bound to the `/feedback` route; capture `trace_id` per turn | AppKit chat page |
+| 4. Experiment | Create `{mlflow_feedback_experiment_path}` and capture path into state | MLflow experiment + state file |
+| 5. Round-trip + idle | Send a turn, click thumbs-down, refresh trace, wait 3-5 min idle, re-test | Verification log before gate exit |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `AppKit ↔ Agent App proxy live` (from `appkit_agent_app_proxy_chat`) | `Deployed + idle resilience passed + 04c round-trip verified` | `mlflow_feedback_experiment_path`; one `user_feedback` assessment with `source_type=HUMAN` visible on a trace |',
+'### Resources Created
+- [ ] Chat history sidebar live; conversations persisted in Lakebase
+- [ ] `/feedback` REST endpoint on the Agent App invokes `mlflow.log_feedback(...)`
+- [ ] AppKit thumbs-up/down controls wired to `/feedback`
+- [ ] MLflow experiment at `{mlflow_feedback_experiment_path}` created
+- [ ] At least one `user_feedback` assessment visible in the MLflow trace UI with `source_type=HUMAN`
+- [ ] App passes 3–5 minute idle resilience re-test',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- appkit_chat_feedback_mlflow (genie-code fork) — prescriptive paths; chat history + feedback authored under <APP_ROOT>, agent feedback under <AGENT_APP_ROOT>; redeploy via SDK SNAPSHOT; verify via OAuth session (no localhost); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -19688,6 +20382,75 @@ Load every further reference the skills name the same way (prefix with `skill_re
 **Gate:** `Deployed + idle resilience passed + 04c round-trip verified` — sidebar + history works; thumbs up/down linked to MLflow traces via `mlflow.log_feedback(...)` from the Track A Agent App; an end-to-end 👎 round-trip shows up in the MLflow trace UI (verified through the 3-hop OAuth session against the DEPLOYED URL); the app survives 3-5 min idle. NO localhost check, NO `curl`+`auth token`.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- appkit_chat_feedback_mlflow (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 919)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1352, 'appkit_chat_feedback_mlflow', 'genie-code',
+'Persist chat history and wire thumbs feedback to MLflow. Before this step chats are ephemeral; after it, `<APP_ROOT>` stores conversations and a `/feedback` write-path (under the agent app) logs thumbs as MLflow assessments — verified end-to-end over OAuth.
+
+This will involve the following steps:
+
+- **Load the skills** — read the chat-history and feedback skills by their full `skill_ref_root`-prefixed paths.
+- **Author chat history and feedback** — write the persistence and feedback code (files only).
+- **Redeploy and verify** — redeploy both hosts via SDK SNAPSHOT, then verify over OAuth.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT open localhost. AppKit chat history + thumbs feedback are authored under `<APP_ROOT>`; the agent''s `/feedback` write-path under `<AGENT_APP_ROOT>`; redeploy via the SDK SNAPSHOT call; verify through the 3-hop OAuth session.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER open `http://localhost:8000` and NEVER `curl`+`databricks auth token`.** Verify the feedback round-trip through the 3-hop OAuth `requests.Session()` against the DEPLOYED AppKit URL, and inspect MLflow assessments via `executeCode` (`genie-code-environment` §7).
+
+❌ **DO NOT rely on `databricks apps deploy` via `runDatabricksCli`** for either host — use the SDK SNAPSHOT call; builds run server-side.
+
+✅ The things you run directly are (a) authoring the chat-history/feedback code under `<APP_ROOT>` and the agent `/feedback` path under `<AGENT_APP_ROOT>`, (b) SDK SNAPSHOT redeploys, and (c) the OAuth round-trip + MLflow assessment check.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "appkit_chat_feedback_mlflow"` and `require_prior_gate: {prompt_id: "appkit_agent_app_proxy_chat", gate: "AppKit ↔ Agent App proxy live"}`. Read these resolved values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `app_root` = `<artifact_root>/{user_app_name}` — the top-level AppKit app dir. Referred to below as `<APP_ROOT>`.
+- `agent_app_root` = `<artifact_root>/{agent_app_name}` — the top-level Track A agent app dir. Referred to below as `<AGENT_APP_ROOT>`.
+- `lakebase_host` = `{lakebase_host}`; `mlflow_feedback_experiment_path` = `{mlflow_feedback_experiment_path}` — MUST be `/Users/<user_email>/mlflow/{user_app_name}-feedback` (the same `${FIRSTNAME}-${LASTINITIAL}-${use_case_slug}` identity that backs `APP_NAME`), so concurrent attendees never collide; HARD STOP on a generic leaf like `feedback` / `Default` / `my-app-feedback`
+- Workspace: `{workspace_url}`
+
+**First:** read `<APP_ROOT>/.vibecoding-state.md` for `APP_NAME` + Lakebase values. If `enter` reports the prior gate is unmet, STOP.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` using its `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention. **The root-level `skills/` come FIRST as the highest-priority guardrails.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — §4 (server-side build) + §7 (deployed-app OAuth). Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/07-appkit-chat-history/SKILL.md")` — Lakebase chat persistence, OBO scoping, sidebar UI (authored under `<APP_ROOT>`).
+3. `readSkillFile("skills/vibe-coding-workshop/genai-agents/sdlc/04c-end-user-feedback/SKILL.md")` — the Python `mlflow.log_feedback(...)` write-path + `/feedback` route in the Agent App (authored under `<AGENT_APP_ROOT>`); return `trace_id` from `@invoke`, final `{type:"done", trace_id}` SSE from `@stream`.
+4. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/08-appkit-feedback/SKILL.md")` — thumbs up/down controls bound to `/feedback` + MLflow Assessments (authored under `<APP_ROOT>`); auth via `client.config.authenticate()`.
+5. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/references/app-verification.md")` — the 3-hop OAuth `requests.Session()` snippet.
+
+Load every further reference the skills name the same way (prefix with `skill_ref_root`). `AGENTS.md` root context does not carry across Genie Code threads.
+
+### Step 2 — Author chat history + feedback (write files only)
+
+- Under `<APP_ROOT>`: Lakebase-backed chat history (per-conversation sidebar, OBO-scoped, auto-title, ephemeral fallback); thumbs up/down controls capturing `trace_id` per turn and writing MLflow Assessments to `{mlflow_feedback_experiment_path}`.
+- Under `<AGENT_APP_ROOT>`: the `/feedback` REST route that calls `mlflow.log_feedback(...)` on every POST and emits the final `done` SSE with `trace_id`.
+- Create the MLflow feedback experiment `{mlflow_feedback_experiment_path}` and capture its path into state.
+
+### Step 3 — Redeploy both hosts via SDK SNAPSHOT, then verify (OAuth)
+
+1. Redeploy the AppKit app (`w.apps.deploy(<app_name>, AppDeployment(source_code_path="<APP_ROOT>", mode=SNAPSHOT))`) and, if the agent `/feedback` path changed, the agent app (`source_code_path="<AGENT_APP_ROOT>"`). Poll each to `SUCCEEDED`, compute `ACTIVE`.
+2. Through the 3-hop OAuth `requests.Session()`: send a chat turn, click thumbs-down (POST `/feedback`), then confirm via `executeCode` that an MLflow Assessment row appears for that `trace_id` at `{mlflow_feedback_experiment_path}`. Wait 3-5 min idle and re-test to confirm persistence.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_chat_feedback_mlflow"`, `gate: "Deployed + idle resilience passed + 04c round-trip verified"`, `captured: {mlflow_feedback_experiment_path}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Deployed + idle resilience passed + 04c round-trip verified` — sidebar + history works; thumbs up/down linked to MLflow traces via `mlflow.log_feedback(...)` from the Track A Agent App; an end-to-end 👎 round-trip shows up in the MLflow trace UI (verified through the 3-hop OAuth session against the DEPLOYED URL); the app survives 3-5 min idle. NO localhost check, NO `curl`+`auth token`.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- =============================================================================
 -- AGENTS ACCELERATOR — MLflow for Gen-AI (Steps 47-54)

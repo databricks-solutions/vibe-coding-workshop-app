@@ -505,6 +505,8 @@ def test_fence_detection_uses_strip():
 # the gate is bundle validate + lint/typecheck/build/test; apps validate is optional after the first deploy).
 # sync_from_lakebase (genie-code) re-captured for its v2 fork 1346 (final fix wave: the `databricks database`
 # CLI group is named as retired Provisioned Lakebase).
+# uc_resources_foundation, appkit_agent_app_proxy_chat and appkit_chat_feedback_mlflow (default and genie-code)
+# re-captured for their v2 rows 1347-1352 (learner experience: the app is named with {user_app_name}).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -528,10 +530,10 @@ WEB_GOLDEN = {
     "agent_tool_selection|genie-code": "d1afbacac3eddff9cff780add114028427cc6ded3717c49e7a9c4efee03c9809",
     "aibi_dashboard|default": "f2245bb2f6b5a57ef87d513934bff66df6e0da5a9edd3711294547815a6b892d",
     "aibi_dashboard|genie-code": "8303111db87e7b112c70a9007c0302471ee4061497d7b3c22a0b6ca3bd4a5a79",
-    "appkit_agent_app_proxy_chat|default": "3241ca06c07b49f1a1f56e908aed6693d9f12c4962fa9854e3b28ba742b1ffa8",
-    "appkit_agent_app_proxy_chat|genie-code": "7d9029e7cbceae3beacf2c40cee4f2532e04f0902daf19740528e7c06d19b469",
-    "appkit_chat_feedback_mlflow|default": "bac749801c0c580d04ee31b1104ee6b73360ae230b7753d3b3deee5f4bb50863",
-    "appkit_chat_feedback_mlflow|genie-code": "5fc8734216bb07e7fce4ac3fff0a6e05cd21109ca2fabb44f2fc0f1b769c03ce",
+"appkit_agent_app_proxy_chat|default": "f7733905c52f867ad8bc27d14e1146344d8f33db89efa26ca076bf41cb97ca25",
+"appkit_agent_app_proxy_chat|genie-code": "7bc5dca5fe7a95d9df8d476f87af673a3e2847ba9fbf08f1f2ab2a91c614412c",
+"appkit_chat_feedback_mlflow|default": "5ee1d23e077d6af5e808514ffb89611eb5dd8cad3a4e7d3462cc244b9efe0c01",
+"appkit_chat_feedback_mlflow|genie-code": "dcc68b3b3871bb8d74bd0308c9345475b1a0697ffa96db4946e86f9798628203",
     "bronze_layer_creation_upload|default": "2f25f34dcc14c9c023a7472c435a3177ac15f864083996e2d4e09ccd55c4173c",
     "bronze_layer_creation_upload|genie-code": "2f25f34dcc14c9c023a7472c435a3177ac15f864083996e2d4e09ccd55c4173c",
     "bronze_layer_creation|default": "7d24eadae62176d987d69912ca10505a4eb6f2cfe6e005ced394b43033633ec7",
@@ -665,8 +667,8 @@ WEB_GOLDEN = {
     "track_a_agent_eval_deploy|genie-code": "f899e02aedecc5f61041aee5271d34a539c19ca186d011f23492da5123be1099",
     "track_a_agent_ka_genie_tools|default": "d258744e38dd7ccb484522ac9d13a5ec9b4e50a4a4a36b2b8c4c1b3f811eb9fc",
     "track_a_agent_ka_genie_tools|genie-code": "2802b995501489b313fc19ecbd708dfd9cee92ad048837a93f3d1f134706b229",
-    "uc_resources_foundation|default": "517ba9575e0032b1650d132a8a5e518cc13ffa1bb5fa51114d092b1aadda51df",
-    "uc_resources_foundation|genie-code": "c79a1a8f2c167422ebafaf1073455c902dd2bb7fae3186144680cc89ea08e00a",
+"uc_resources_foundation|default": "9d76a61b7c7b096e695b1a2dab214cee1674c214d39e2fbc3cad64f7fcf4b49c",
+"uc_resources_foundation|genie-code": "43e30aab213e965ebdb64a9cd0e3e0ee44fa1a3b4adef43f7b213b69632da576",
     "use_case_selection|default": "1f849668d60b6c53757546c0b4e996b4a40ff361b5d6421f00393e723ec349ba",
     "use_case_selection|genie-code": "1f849668d60b6c53757546c0b4e996b4a40ff361b5d6421f00393e723ec349ba",
     "usecase_plan|default": "02771dfeaee3168661511993d5fd804b06b62fc76e81d613dbe5f4b1fbcfce28",

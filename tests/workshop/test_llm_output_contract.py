@@ -240,7 +240,9 @@ def test_c4_no_other_row_changed(tmp_path):
     # 1332/1333/1334: the Task 22 track_a rows (`lakebase_instance` -> `lakebase_project`);
     # 1335-1339: the Task 22 fix-1 rows that name Provisioned Lakebase as retired.
     # 1340, 1341, 1342, 1343, 1344, 1345, 1346: the final fix wave rows (the track_a_agent_eval_deploy and workspace_setup_deploy v2 defaults (real apps get status keys) 1340/1341; the gagent_describe v2 default and genie-code v3 fork (version 2 Genie column_configs fields) 1342/1343; the setup_lakebase and cursor_copilot_ui_design v2 defaults (lint/typecheck/build/test + bundle validate gate; apps validate optional) 1344/1345; the sync_from_lakebase genie-code v2 fork (the database CLI group is retired Provisioned Lakebase) 1346).
-    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334} | {1335, 1336, 1337, 1338, 1339} | {1340, 1341, 1342, 1343, 1344, 1345, 1346}
+    # 1347-1352: the learner-experience v2 rows (uc_resources_foundation, appkit_agent_app_proxy_chat,
+    # appkit_chat_feedback_mlflow: default + genie-code fork) naming the app with {user_app_name}.
+    assert set(head) - set(base) == NEW_IDS | MAIN_INSIGHTS_IDS | {1124} | {320, 321, 1320, 1321} | {1125} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334} | {1335, 1336, 1337, 1338, 1339} | {1340, 1341, 1342, 1343, 1344, 1345, 1346} | {1347, 1348, 1349, 1350, 1351, 1352}
     assert {pk: head[pk] for pk in base if pk not in {943, 944}} == {pk: s for pk, s in base.items() if pk not in {943, 944}}
     for v1, _, _ in V2.values():
         assert _row(head[v1])["is_active"] is True
