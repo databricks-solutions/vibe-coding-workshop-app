@@ -91,7 +91,7 @@ def test_manifest_required_flags_match_the_ts_optional_sections():
     optional_numbers = {
         number for section in sections.values() if section.optional for number in section.steps
     }
-    assert {20, 21, 31, 67, 68, 69} <= optional_numbers
+    assert optional_numbers == {20, 21, 31, 67, 68, 69}
     assert not optional_numbers & {32, 33, 34, 35, 36, 37}
     optional_tags = {steps[number].section_tag for number in optional_numbers}
 
@@ -108,6 +108,37 @@ def test_manifest_required_flags_match_the_ts_optional_sections():
                         step["sectionTag"],
                     )
     assert seen > 0
+
+
+@pytest.mark.parametrize("track_id", TRACKS)
+def test_manifest_not_required_step_numbers_equal_the_ts_optional_steps_per_track(track_id):
+    """Direct TS <-> manifest parity, per track: the step numbers manifest.json
+    marks ``required: false`` equal the steps of this track that the TS
+    ``optional: true`` sections hold, parsed with the generator's own parser."""
+
+    steps, sections, _ = generate_manifest.parse_source(
+        generate_manifest.WORKFLOW_SOURCE.read_text(encoding="utf-8")
+    )
+    ts_optional = {
+        number for section in sections.values() if section.optional for number in section.steps
+    }
+    number_for_tag = {step.section_tag: number for number, step in steps.items()}
+
+    track = _raw_manifest()["tracks"][track_id]
+    for section_list in _raw_section_lists(track):
+        present = {
+            number_for_tag[step["sectionTag"]]
+            for section in section_list
+            for step in section["steps"]
+        }
+        not_required = {
+            number_for_tag[step["sectionTag"]]
+            for section in section_list
+            for step in section["steps"]
+            if step["required"] is False
+        }
+        assert not_required == ts_optional & present, track_id
+        assert not_required, track_id
 
 
 @pytest.mark.parametrize("track_id", TRACKS)
@@ -228,14 +259,16 @@ def test_mcp_structured_content_and_outline_items_carry_required(mcp_session):
     mcp_session["state"] = _resolved_state({}, tags[:cleanup_index])
 
     tools = {tool.name: tool for tool in mcp_server.mcp._tool_manager.list_tools()}
-    for name, arguments in (
-        ("vibe_get_step", {"session_id": SESSION_ID, "sectionTag": "workspace_cleanup"}),
-        ("vibe_next_step", {"session_id": SESSION_ID}),
-        ("vibe_get_step", {"session_id": SESSION_ID, "sectionTag": "project_setup"}),
+    # vibe_next_step lands on workspace_cleanup: every earlier outline gate is done.
+    for name, arguments, expected_tag, expected_required in (
+        ("vibe_get_step", {"session_id": SESSION_ID, "sectionTag": "workspace_cleanup"}, "workspace_cleanup", False),
+        ("vibe_next_step", {"session_id": SESSION_ID}, "workspace_cleanup", False),
+        ("vibe_get_step", {"session_id": SESSION_ID, "sectionTag": "project_setup"}, "project_setup", True),
     ):
         _, structured = asyncio.run(tools[name].run(arguments, convert_result=True))
         payload = structured.get("result", structured)
-        assert payload["required"] is (arguments.get("sectionTag", "workspace_cleanup") != "workspace_cleanup")
+        assert payload["sectionTag"] == expected_tag, name
+        assert payload["required"] is expected_required, (name, expected_tag)
 
     items = mcp_server._outline_items(track_id, mcp_session["state"])
     assert {item.sectionTag: item.required for item in items}["workspace_cleanup"] is False

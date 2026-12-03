@@ -412,10 +412,10 @@ export function WorkflowStep({
             <h3 className={`text-ui-lg font-semibold text-foreground leading-tight ${isComplete ? 'line-through opacity-50' : ''}`}>
               {title}
             </h3>
-            {/* Display-only Required tag (optional steps carry none) */}
-            {stepNumber !== undefined && isStepRequired(stepNumber) && (
+            {/* Display-only Required / Optional tag */}
+            {stepNumber !== undefined && (
               <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded flex-shrink-0">
-                Required
+                {isStepRequired(stepNumber) ? 'Required' : 'Optional'}
               </span>
             )}
             {isComplete && (

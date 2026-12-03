@@ -268,10 +268,10 @@ export function SectionedWorkflowSidebar({
                             {(step.sectionTag && STEP_PRESENTATION[step.sectionTag]?.title) || step.title}
                           </span>
 
-                          {/* Display-only Required tag (optional steps carry none) */}
-                          {isStepRequired(step.number) && (
+                          {/* Display-only: label only the exceptions (optional steps) */}
+                          {!isStepRequired(step.number) && (
                             <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded flex-shrink-0">
-                              Required
+                              Optional
                             </span>
                           )}
 
