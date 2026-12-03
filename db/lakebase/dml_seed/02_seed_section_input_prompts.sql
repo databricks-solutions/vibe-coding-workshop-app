@@ -17458,7 +17458,7 @@ Two skills run end-to-end (`04-authentication` then `05-lakebase-memory`) over 7
 - [ ] `lakebase_instance`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` captured in state',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- track_a_agent_auth_memory v2: placeholder `{lakebase_instance}` -> `{lakebase_project}` and captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key); Lakebase is Autoscaling-only, so there is no instance (supersedes input_id 205) - bypass_LLM = TRUE
+-- track_a_agent_auth_memory v2: placeholder `{lakebase_instance}` -> `{lakebase_project}` and captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key); Lakebase is Autoscaling-only, so there is no instance; the `user_api_scopes` defaults use the current names `model-serving` / `genie` (supersedes input_id 205) - bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
 VALUES
@@ -17468,7 +17468,7 @@ VALUES
 This will involve the following steps:
 
 - **Wire OBO in the handlers** — call `get_user_workspace_client(http_request)` inside `@invoke` / `@stream` so each user request gets its own scoped Databricks client
-- **Declare `user_api_scopes`** — write the OAuth scopes the agent needs (`serving.serving-endpoints`, `sql`, `unity-catalog`, plus `dashboards.genie` / `catalog.connections` if selected) into `app.yaml`
+- **Declare `user_api_scopes`** — write the OAuth scopes the agent needs (`model-serving`, `sql`, `unity-catalog`, plus `genie` / `catalog.connections` if selected) into `app.yaml`
 - **Provision short-term memory** — use `AsyncDatabricksSession` against `{lakebase_database}` keyed on `thread_id` for last-N message coherence
 - **Provision long-term memory** — use `LongTermMemory` with `databricks-gte-large-en` (1024 dims) keyed on `user_id` so facts recall across new threads
 - **Pre-LLM search + post-LLM persist** — search long-term memory before the LLM call and persist extracted facts after, so the agent never re-asks for facts the user already shared
@@ -17484,7 +17484,7 @@ This will involve the following steps:
    - `app_level_auth: "service_principal"`
    - `user_level_auth: "obo"`
    - `obo_helper: "databricks_app.utils.get_user_workspace_client"` (called inside `@invoke` / `@stream` handlers)
-   - `user_api_scopes:` derived from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes`, with default fallback `["serving.serving-endpoints", "sql", "unity-catalog"]`. If Genie is selected, include `dashboards.genie`. If external MCP UC connections are selected, include `catalog.connections`.
+   - `user_api_scopes:` derived from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes`, with default fallback `["model-serving", "sql", "unity-catalog"]`. If Genie is selected, include `genie`. These are the current scope names; `serving.serving-endpoints` and `dashboards.genie` are deprecated aliases. If external MCP UC connections are selected, include `catalog.connections`.
    - `reuse_detect_environment_helper: true`
    - `verification: ["obo_local", "sp_local", "user_api_scopes_in_app_yaml"]`
 3. @genai-agents/tracks/A-custom-agent-apps/05-lakebase-memory/SKILL.md — params:
@@ -17540,9 +17540,9 @@ HTTP request                                    Two-layer Lakebase memory
 │   http_request)             │                │  LongTermMemory              │
 │   ↓                         │                │  databricks-gte-large-en     │
 │ user_api_scopes (app.yaml): │                │  embeddings (1024 dims)      │
-│  serving.serving-endpoints, │                │  Recall by semantic search   │
+│  model-serving,             │                │  Recall by semantic search   │
 │  sql, unity-catalog,        │                │                              │
-│  dashboards.genie (if Genie)│                │ Both keyed on thread_id +    │
+│  genie (if Genie)           │                │ Both keyed on thread_id +    │
 └─────────────────────────────┘                │  user_id (OBO-derived)       │
             │                                  └──────────────────────────────┘
             ▼ falls back to                              ▲
@@ -17558,7 +17558,7 @@ HTTP request                                    Two-layer Lakebase memory
 |---------|---------------|----------------|
 | **OBO** | On-behalf-of auth — the agent uses `x-forwarded-access-token` to act as the calling end-user | Tools (KA, Genie, SQL) enforce the user''s UC permissions; the agent cannot escalate beyond them |
 | **SP fallback** | Module-level `WorkspaceClient` is service-principal-backed for non-user paths (background, healthcheck) | Module-level construction has no `http_request`; SP keeps non-user code paths working |
-| **`user_api_scopes`** | OAuth scopes declared in `app.yaml` (`serving.serving-endpoints`, `sql`, `unity-catalog`, optionally `dashboards.genie`, `catalog.connections`) | The platform issues a user token with exactly the scopes the agent needs |
+| **`user_api_scopes`** | OAuth scopes declared in `app.yaml` (`model-serving`, `sql`, `unity-catalog`, optionally `genie`, `catalog.connections`) | The platform issues a user token with exactly the scopes the agent needs |
 | **`AsyncDatabricksSession`** | Short-term memory primitive bound to `thread_id` — last N messages + current chain-of-thought | Same-thread turn 2 references turn 1; per-request OBO scoping means memory respects user identity |
 | **`LongTermMemory`** | Cross-thread store using `databricks-gte-large-en` embeddings (1024 dims), keyed on `user_id` | Recalls user-stated facts across new threads; pre-LLM search injects relevant memory into context, post-LLM persist writes new facts back |
 
@@ -17569,7 +17569,7 @@ HTTP request                                    Two-layer Lakebase memory
 | Practice | How It''s Used Here |
 |----------|--------------------|
 | **OBO inside handlers, SP at module level** | `get_user_workspace_client(http_request)` is called *inside* `@invoke` / `@stream` so each user request gets its own scoped client; module-level `WorkspaceClient` is SP-backed for non-user paths (background tasks, health probes). |
-| **Declared `user_api_scopes`** | Every OAuth scope the agent needs at user level is declared in `app.yaml` so the platform issues the right token. Genie selects `dashboards.genie`; external MCP UC connections add `catalog.connections`. |
+| **Declared `user_api_scopes`** | Every OAuth scope the agent needs at user level is declared in `app.yaml` so the platform issues the right token. Genie selects `genie`; external MCP UC connections add `catalog.connections`. |
 | **Two-layer memory by default** | Short-term gives turn-to-turn coherence; long-term gives cross-conversation recall. Both layers live in Lakebase, so identity, encryption, and backup come for free. |
 | **Pre-LLM search, post-LLM persist** | Long-term memory is searched *before* the LLM call (results inserted into context) and persisted *after* (extracted facts written back). The agent never re-asks for facts the user already shared. |
 | **Graceful degradation** | A Lakebase outage does not crash the agent; the memory layer logs the error and the agent continues with empty memory. Availability is preserved over recall. |
@@ -17584,7 +17584,7 @@ Two skills run end-to-end (`04-authentication` then `05-lakebase-memory`) over 7
 |-------|--------------|------------|
 | **Phase 0** | `vibecoding-state` op `enter` confirms `Tools wired` | Auth context |
 | **Phase 1** | Install `get_user_workspace_client(http_request)` helper inside `@invoke` / `@stream` | OBO helper wired |
-| **Phase 2** | Declare `user_api_scopes` in `app.yaml` from `agent_tool_plan.resource_grants.app_yaml_oauth_scopes` (default `["serving.serving-endpoints", "sql", "unity-catalog"]`; +`dashboards.genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected) | Scopes declared |
+| **Phase 2** | Declare `user_api_scopes` in `app.yaml` from `agent_tool_plan.resource_grants.app_yaml_oauth_scopes` (default `["model-serving", "sql", "unity-catalog"]`; +`genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected) | Scopes declared |
 | **Phase 3** | Verify both OBO + SP flows pass local probes (`obo_local`, `sp_local`, `user_api_scopes_in_app_yaml`) | Auth verified |
 | **Phase 4** | Wire short-term `AsyncDatabricksSession` per-thread; `thread_id_resolver: "request.custom_inputs.thread_id || request.conversation_id"` | Short-term store live |
 | **Phase 5** | Wire long-term `LongTermMemory` with `databricks-gte-large-en` (1024 dims); pre-LLM search, post-LLM persist; OBO-scoped sessions instantiated inside `@invoke` | Long-term store live |
@@ -17674,7 +17674,7 @@ Via `executeCode` (no server):
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
--- track_a_agent_auth_memory (genie-code fork) v2: placeholder `{lakebase_instance}` -> `{lakebase_project}`, captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key), "do NOT create instances" -> projects (supersedes input_id 916); bypass_LLM = TRUE
+-- track_a_agent_auth_memory (genie-code fork) v2: placeholder `{lakebase_instance}` -> `{lakebase_project}`, captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key), "do NOT create instances" -> projects; the `user_api_scopes` defaults use the current names `model-serving` / `genie` (supersedes input_id 916); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
  bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -17727,7 +17727,7 @@ Load every further reference the skills name the same way (prefix with `skill_re
 ### Step 2 — Author auth + memory under `<AGENT_APP_ROOT>` (write files only)
 
 - Wire OBO: call `get_user_workspace_client(http_request)` INSIDE `@invoke`/`@stream`; keep the module-level SP `WorkspaceClient` for background paths.
-- Declare `user_api_scopes` in `<AGENT_APP_ROOT>/app.yaml` from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes` (default `["serving.serving-endpoints", "sql", "unity-catalog"]`; +`dashboards.genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected).
+- Declare `user_api_scopes` in `<AGENT_APP_ROOT>/app.yaml` from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes` (default `["model-serving", "sql", "unity-catalog"]`; +`genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected). These are the current scope names; `serving.serving-endpoints` and `dashboards.genie` are deprecated aliases.
 - Short-term memory: `AsyncDatabricksSession` against `{lakebase_database}`, keyed `thread_id` (`request.custom_inputs.thread_id || request.conversation_id`).
 - Long-term memory: `LongTermMemory` with `databricks-gte-large-en` (1024 dims), keyed `user_id`; pre-LLM search + post-LLM persist; graceful degradation on Lakebase outage; sessions OBO-scoped inside `@invoke`.
 

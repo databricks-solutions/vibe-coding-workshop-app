@@ -493,7 +493,8 @@ def test_fence_detection_uses_strip():
 # wire_ui_agent re-captured for its v3 default 1330 and genie-code v2 fork 1331 (Task 21: real
 # apps get / serving-endpoints get status keys; the model-serving user scope; fix 1: SDK create_update remedy).
 # track_a_agent_ka_genie_tools and track_a_agent_auth_memory re-captured for the v2 defaults 1332/1333 and the
-# auth_memory genie-code v2 fork 1334 (Task 22: `lakebase_instance` -> `lakebase_project`).
+# auth_memory genie-code v2 fork 1334 (Task 22: `lakebase_instance` -> `lakebase_project`; final fix A-1:
+# the `user_api_scopes` defaults use `model-serving` / `genie`).
 # activation_table_design (default), activation_reverse_sync and insights_reverse_sync re-captured for the
 # Task 22 fix-1 v2 rows 1335-1339 (Provisioned Lakebase is named as retired).
 WEB_GOLDEN = {
@@ -650,8 +651,8 @@ WEB_GOLDEN = {
     "sync_from_lakebase|genie-code": "20b64b09c3604a20ffd36121b7e111d6d5b49165e1fe211c3f6402683c96bab9",
     "track_a_agent_app_clone_framework|default": "e100a9c6d48b92a4b115b9d07e34ba609cb90b59e5148d6958b1b4a342027739",
     "track_a_agent_app_clone_framework|genie-code": "57e536a72e9d196d9fe4f2ce3c1448b8500eec3a3a0323626b51e3f823c2754e",
-    "track_a_agent_auth_memory|default": "03efcb7e9875fd092718cdbcb855736f97163750eaada0b5ba1f4d61f6dcdc35",
-    "track_a_agent_auth_memory|genie-code": "bd86994014c70af5c2aa42bc8159924b90825114d3fdf9a2ceec10da3da45259",
+    "track_a_agent_auth_memory|default": "5beb4fec2dada34e3dbd2cd18919dd1e3ce7b449db50dd4f9332f1dcdc1fb979",
+    "track_a_agent_auth_memory|genie-code": "a03fd22dab61a2d3b928788379961ed5fc71c2c39bb3ae56b5ac155e4cb4bbb5",
     "track_a_agent_eval_deploy|default": "27841f771bdc8225e037af4067589eaea4b3475c847bc833335e1525bce19b02",
     "track_a_agent_eval_deploy|genie-code": "d37d1a30ebfd5169d2444c89e63bced34c026743baf97dcc95cc683a6264edae",
     "track_a_agent_ka_genie_tools|default": "d258744e38dd7ccb484522ac9d13a5ec9b4e50a4a4a36b2b8c4c1b3f811eb9fc",
