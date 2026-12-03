@@ -25,6 +25,8 @@ class StepStatus:
     title: str
     status: Status
     execution: str
+    # Display-only, from the manifest step: not consulted by the status scan.
+    required: bool = True
 
 
 @dataclass(frozen=True)
@@ -162,6 +164,7 @@ def outline(track_id: str, session: SessionState) -> list[StepStatus]:
                 title=step.title,
                 status=status,
                 execution=step.execution,
+                required=step.required,
             )
         )
 

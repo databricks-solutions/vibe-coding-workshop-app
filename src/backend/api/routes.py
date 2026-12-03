@@ -6098,6 +6098,7 @@ class TrackOutlineItem(BaseModel):
     title: str
     status: Literal["done", "current", "locked", "skipped"]
     execution: str
+    required: bool
 
 
 class TrackOutlineResponse(BaseModel):

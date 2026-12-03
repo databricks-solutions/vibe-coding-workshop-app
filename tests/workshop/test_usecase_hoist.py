@@ -214,12 +214,14 @@ def _undo_r7(track_data):
 
 def _undo_task5(tracks):
     """Task 5 added prd_document to iterate_enhance's consumes (every track with a PRD
-    step); drop it so the base comparison stays exact."""
+    step); drop it so the base comparison stays exact. The display-only per-step
+    ``required`` key (learner-experience Task 2) postdates the base too; drop it."""
 
     tracks = copy.deepcopy(tracks)
     for data in tracks.values():
         for section in _all_sections(data):
             for step in section["steps"]:
+                step.pop("required", None)
                 if step["sectionTag"] == "iterate_enhance":
                     step["consumes"] = [key for key in step["consumes"] if key != "prd_document"]
     return tracks

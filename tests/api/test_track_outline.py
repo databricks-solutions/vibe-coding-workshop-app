@@ -77,10 +77,10 @@ def test_explicit_genie_track_matches_engine_outline(client, stub_session):
     assert body["track"] == GENIE_TRACK
     assert body["session_id"] == "sess-genie"
     assert body["outline"] == _expected_outline(GENIE_TRACK, record)
-    # Flat MCP parity: no section grouping / metadata, exactly four keys per item.
+    # Flat MCP parity: no section grouping / metadata, exactly five keys per item.
     assert body["outline"], "expected a non-empty outline"
     for item in body["outline"]:
-        assert set(item.keys()) == {"sectionTag", "title", "status", "execution"}
+        assert set(item.keys()) == {"sectionTag", "title", "status", "execution", "required"}
 
 
 # --- T1-B2 LEGACY None / '300' (non-negotiable) -------------------------------

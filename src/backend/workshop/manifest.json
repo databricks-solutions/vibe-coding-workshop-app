@@ -103,7 +103,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -121,7 +122,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -145,7 +147,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 4,
@@ -161,7 +164,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -187,7 +191,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 6,
@@ -205,7 +210,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -229,7 +235,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -263,7 +270,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -281,7 +289,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -305,7 +314,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 4,
@@ -321,7 +331,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -345,7 +356,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 6,
@@ -361,7 +373,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 7,
@@ -377,7 +390,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -403,7 +417,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 9,
@@ -421,7 +436,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -445,7 +461,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -503,7 +520,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -521,7 +539,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -547,7 +566,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -565,7 +585,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -583,7 +604,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -601,7 +623,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -619,7 +642,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -635,7 +659,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -661,7 +686,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 10,
@@ -679,7 +705,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -703,7 +730,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -734,7 +762,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 2,
@@ -752,7 +781,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -776,7 +806,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 4,
@@ -792,7 +823,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -816,7 +848,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 6,
@@ -832,7 +865,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 7,
@@ -848,7 +882,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -872,7 +907,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 9,
@@ -890,7 +926,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.bronze"
+                  "flag": "medallion.bronze",
+                  "required": true
                 },
                 {
                   "order": 10,
@@ -908,7 +945,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.bronze"
+                  "flag": "medallion.bronze",
+                  "required": true
                 },
                 {
                   "order": 11,
@@ -926,7 +964,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.silver"
+                  "flag": "medallion.silver",
+                  "required": true
                 },
                 {
                   "order": 12,
@@ -944,7 +983,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.gold"
+                  "flag": "medallion.gold",
+                  "required": true
                 },
                 {
                   "order": 13,
@@ -962,7 +1002,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.gold"
+                  "flag": "medallion.gold",
+                  "required": true
                 },
                 {
                   "order": 14,
@@ -978,7 +1019,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -1004,7 +1046,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 },
                 {
                   "order": 16,
@@ -1022,7 +1065,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 }
               ]
             },
@@ -1046,7 +1090,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 }
               ]
             }
@@ -1129,7 +1174,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -1147,7 +1193,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -1173,7 +1220,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -1191,7 +1239,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -1209,7 +1258,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -1227,7 +1277,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -1245,7 +1296,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -1261,7 +1313,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -1288,7 +1341,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -1307,7 +1361,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.dashboard"
+              "flag": "ai.dashboard",
+              "required": true
             },
             {
               "order": 11,
@@ -1325,7 +1380,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 12,
@@ -1341,7 +1397,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -1357,7 +1414,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 14,
@@ -1376,7 +1434,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.agent"
+              "flag": "ai.agent",
+              "required": true
             }
           ]
         },
@@ -1402,7 +1461,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 16,
@@ -1420,7 +1480,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -1444,7 +1505,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -1475,7 +1537,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 2,
@@ -1493,7 +1556,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -1517,7 +1581,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 4,
@@ -1533,7 +1598,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -1557,7 +1623,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 6,
@@ -1573,7 +1640,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 7,
@@ -1589,7 +1657,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -1613,7 +1682,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 9,
@@ -1631,7 +1701,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.bronze"
+                  "flag": "medallion.bronze",
+                  "required": true
                 },
                 {
                   "order": 10,
@@ -1649,7 +1720,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.bronze"
+                  "flag": "medallion.bronze",
+                  "required": true
                 },
                 {
                   "order": 11,
@@ -1667,7 +1739,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.silver"
+                  "flag": "medallion.silver",
+                  "required": true
                 },
                 {
                   "order": 12,
@@ -1685,7 +1758,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.gold"
+                  "flag": "medallion.gold",
+                  "required": true
                 },
                 {
                   "order": 13,
@@ -1703,7 +1777,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.gold"
+                  "flag": "medallion.gold",
+                  "required": true
                 },
                 {
                   "order": 14,
@@ -1719,7 +1794,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -1746,7 +1822,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 16,
@@ -1765,7 +1842,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.dashboard"
+                  "flag": "ai.dashboard",
+                  "required": true
                 },
                 {
                   "order": 17,
@@ -1783,7 +1861,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.genie"
+                  "flag": "ai.genie",
+                  "required": true
                 },
                 {
                   "order": 18,
@@ -1799,7 +1878,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 19,
@@ -1815,7 +1895,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.genie"
+                  "flag": "ai.genie",
+                  "required": true
                 },
                 {
                   "order": 20,
@@ -1834,7 +1915,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.agent"
+                  "flag": "ai.agent",
+                  "required": true
                 },
                 {
                   "order": 21,
@@ -1852,7 +1934,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.agent"
+                  "flag": "ai.agent",
+                  "required": true
                 }
               ]
             },
@@ -1878,7 +1961,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 },
                 {
                   "order": 23,
@@ -1896,7 +1980,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 }
               ]
             },
@@ -1920,7 +2005,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 }
               ]
             }
@@ -2003,7 +2089,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -2021,7 +2108,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -2045,7 +2133,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 4,
@@ -2061,7 +2150,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -2085,7 +2175,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 6,
@@ -2101,7 +2192,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 7,
@@ -2117,7 +2209,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -2141,7 +2234,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 9,
@@ -2159,7 +2253,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 10,
@@ -2177,7 +2272,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 11,
@@ -2195,7 +2291,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 12,
@@ -2213,7 +2310,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 13,
@@ -2231,7 +2329,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 14,
@@ -2247,7 +2346,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -2274,7 +2374,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 16,
@@ -2293,7 +2394,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.dashboard"
+              "flag": "ai.dashboard",
+              "required": true
             },
             {
               "order": 17,
@@ -2311,7 +2413,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 18,
@@ -2327,7 +2430,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 19,
@@ -2343,7 +2447,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 20,
@@ -2362,7 +2467,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.agent"
+              "flag": "ai.agent",
+              "required": true
             },
             {
               "order": 21,
@@ -2380,7 +2486,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.agent"
+              "flag": "ai.agent",
+              "required": true
             }
           ]
         },
@@ -2406,7 +2513,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 23,
@@ -2424,7 +2532,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -2448,7 +2557,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -2479,7 +2589,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 2,
@@ -2497,7 +2608,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -2523,7 +2635,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.bronze"
+                  "flag": "medallion.bronze",
+                  "required": true
                 },
                 {
                   "order": 4,
@@ -2541,7 +2654,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.bronze"
+                  "flag": "medallion.bronze",
+                  "required": true
                 },
                 {
                   "order": 5,
@@ -2559,7 +2673,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.silver"
+                  "flag": "medallion.silver",
+                  "required": true
                 },
                 {
                   "order": 6,
@@ -2577,7 +2692,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.gold"
+                  "flag": "medallion.gold",
+                  "required": true
                 },
                 {
                   "order": 7,
@@ -2595,7 +2711,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "medallion.gold"
+                  "flag": "medallion.gold",
+                  "required": true
                 },
                 {
                   "order": 8,
@@ -2611,7 +2728,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -2638,7 +2756,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 10,
@@ -2656,7 +2775,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.genie"
+                  "flag": "ai.genie",
+                  "required": true
                 },
                 {
                   "order": 11,
@@ -2675,7 +2795,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.dashboard"
+                  "flag": "ai.dashboard",
+                  "required": true
                 },
                 {
                   "order": 12,
@@ -2691,7 +2812,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 13,
@@ -2707,7 +2829,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.genie"
+                  "flag": "ai.genie",
+                  "required": true
                 },
                 {
                   "order": 14,
@@ -2726,7 +2849,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": "ai.agent"
+                  "flag": "ai.agent",
+                  "required": true
                 }
               ]
             },
@@ -2755,7 +2879,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 16,
@@ -2771,7 +2896,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 17,
@@ -2790,7 +2916,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 18,
@@ -2808,7 +2935,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 19,
@@ -2824,7 +2952,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 },
                 {
                   "order": 20,
@@ -2840,7 +2969,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": true
                 }
               ]
             },
@@ -2866,7 +2996,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 },
                 {
                   "order": 22,
@@ -2884,7 +3015,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 }
               ]
             },
@@ -2908,7 +3040,8 @@
                     "ui",
                     "mcp"
                   ],
-                  "flag": null
+                  "flag": null,
+                  "required": false
                 }
               ]
             }
@@ -2991,7 +3124,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -3009,7 +3143,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -3035,7 +3170,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -3053,7 +3189,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -3071,7 +3208,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -3089,7 +3227,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -3107,7 +3246,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -3123,7 +3263,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -3150,7 +3291,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -3169,7 +3311,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.dashboard"
+              "flag": "ai.dashboard",
+              "required": true
             },
             {
               "order": 11,
@@ -3187,7 +3330,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 12,
@@ -3203,7 +3347,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -3219,7 +3364,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 14,
@@ -3238,7 +3384,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.agent"
+              "flag": "ai.agent",
+              "required": true
             }
           ]
         },
@@ -3264,7 +3411,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 16,
@@ -3282,7 +3430,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -3306,7 +3455,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -3360,7 +3510,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -3378,7 +3529,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -3402,7 +3554,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeLakehouse"
+              "flag": "includeLakehouse",
+              "required": true
             },
             {
               "order": 4,
@@ -3421,7 +3574,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeLakehouse"
+              "flag": "includeLakehouse",
+              "required": true
             },
             {
               "order": 5,
@@ -3439,7 +3593,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeLakehouse"
+              "flag": "includeLakehouse",
+              "required": true
             },
             {
               "order": 6,
@@ -3455,7 +3610,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeLakehouse"
+              "flag": "includeLakehouse",
+              "required": true
             }
           ]
         },
@@ -3479,7 +3635,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 8,
@@ -3495,7 +3652,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 9,
@@ -3511,7 +3669,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -3527,7 +3686,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 11,
@@ -3543,7 +3703,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -3567,7 +3728,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -3583,7 +3745,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 14,
@@ -3599,7 +3762,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 15,
@@ -3615,7 +3779,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 16,
@@ -3631,7 +3796,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 17,
@@ -3650,7 +3816,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -3674,7 +3841,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeGenieOntology"
+              "flag": "includeGenieOntology",
+              "required": false
             },
             {
               "order": 19,
@@ -3690,7 +3858,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeGenieOntology"
+              "flag": "includeGenieOntology",
+              "required": false
             },
             {
               "order": 20,
@@ -3706,7 +3875,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "includeGenieOntology"
+              "flag": "includeGenieOntology",
+              "required": false
             }
           ]
         },
@@ -3733,7 +3903,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 22,
@@ -3754,7 +3925,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 23,
@@ -3770,7 +3942,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 24,
@@ -3789,7 +3962,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 25,
@@ -3807,7 +3981,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 26,
@@ -3823,7 +3998,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 27,
@@ -3841,7 +4017,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 28,
@@ -3857,7 +4034,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -3883,7 +4061,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 30,
@@ -3901,7 +4080,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -3925,7 +4105,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -3983,7 +4164,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -4001,7 +4183,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4027,7 +4210,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -4045,7 +4229,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -4063,7 +4248,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -4081,7 +4267,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -4099,7 +4286,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -4115,7 +4303,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4141,7 +4330,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 10,
@@ -4159,7 +4349,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -4183,7 +4374,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -4217,7 +4409,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4241,7 +4434,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 3,
@@ -4259,7 +4453,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 4,
@@ -4277,7 +4472,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 5,
@@ -4295,7 +4491,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 6,
@@ -4313,7 +4510,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4337,7 +4535,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 8,
@@ -4355,7 +4554,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -4379,7 +4579,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -4413,7 +4614,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -4431,7 +4633,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4455,7 +4658,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 4,
@@ -4471,7 +4675,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4495,7 +4700,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 6,
@@ -4511,7 +4717,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 7,
@@ -4527,7 +4734,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4551,7 +4759,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 9,
@@ -4569,7 +4778,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -4587,7 +4797,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 11,
@@ -4605,7 +4816,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 12,
@@ -4623,7 +4835,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -4641,7 +4854,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 14,
@@ -4659,7 +4873,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 15,
@@ -4677,7 +4892,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 16,
@@ -4695,7 +4911,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 17,
@@ -4713,7 +4930,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 18,
@@ -4731,7 +4949,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4757,7 +4976,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 20,
@@ -4775,7 +4995,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 21,
@@ -4793,7 +5014,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 22,
@@ -4811,7 +5033,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 23,
@@ -4829,7 +5052,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 24,
@@ -4847,7 +5071,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 25,
@@ -4865,7 +5090,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 26,
@@ -4883,7 +5109,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -4909,7 +5136,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 28,
@@ -4927,7 +5155,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -4951,7 +5180,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -5009,7 +5239,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -5027,7 +5258,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5053,7 +5285,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -5071,7 +5304,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -5089,7 +5323,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -5107,7 +5342,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -5125,7 +5361,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -5141,7 +5378,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5167,7 +5405,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 10,
@@ -5185,7 +5424,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -5209,7 +5449,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -5290,7 +5531,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -5308,7 +5550,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5334,7 +5577,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -5352,7 +5596,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -5370,7 +5615,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -5388,7 +5634,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -5406,7 +5653,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -5422,7 +5670,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5449,7 +5698,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -5467,7 +5717,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 11,
@@ -5486,7 +5737,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.dashboard"
+              "flag": "ai.dashboard",
+              "required": true
             },
             {
               "order": 12,
@@ -5502,7 +5754,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -5518,7 +5771,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 14,
@@ -5537,7 +5791,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.agent"
+              "flag": "ai.agent",
+              "required": true
             }
           ]
         },
@@ -5563,7 +5818,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 16,
@@ -5581,7 +5837,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -5605,7 +5862,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -5678,7 +5936,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -5696,7 +5955,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5722,7 +5982,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -5740,7 +6001,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -5758,7 +6020,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -5776,7 +6039,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -5794,7 +6058,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -5810,7 +6075,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5837,7 +6103,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -5855,7 +6122,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 11,
@@ -5874,7 +6142,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.dashboard"
+              "flag": "ai.dashboard",
+              "required": true
             },
             {
               "order": 12,
@@ -5890,7 +6159,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -5906,7 +6176,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             }
           ]
         },
@@ -5935,7 +6206,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 15,
@@ -5951,7 +6223,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -5977,7 +6250,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 17,
@@ -5995,7 +6269,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -6019,7 +6294,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }
@@ -6100,7 +6376,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 2,
@@ -6118,7 +6395,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -6144,7 +6422,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 4,
@@ -6162,7 +6441,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.bronze"
+              "flag": "medallion.bronze",
+              "required": true
             },
             {
               "order": 5,
@@ -6180,7 +6460,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.silver"
+              "flag": "medallion.silver",
+              "required": true
             },
             {
               "order": 6,
@@ -6198,7 +6479,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 7,
@@ -6216,7 +6498,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "medallion.gold"
+              "flag": "medallion.gold",
+              "required": true
             },
             {
               "order": 8,
@@ -6232,7 +6515,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -6259,7 +6543,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 10,
@@ -6277,7 +6562,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 11,
@@ -6296,7 +6582,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.dashboard"
+              "flag": "ai.dashboard",
+              "required": true
             },
             {
               "order": 12,
@@ -6312,7 +6599,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 13,
@@ -6328,7 +6616,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.genie"
+              "flag": "ai.genie",
+              "required": true
             },
             {
               "order": 14,
@@ -6347,7 +6636,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": "ai.agent"
+              "flag": "ai.agent",
+              "required": true
             }
           ]
         },
@@ -6376,7 +6666,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 16,
@@ -6392,7 +6683,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 17,
@@ -6411,7 +6703,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 18,
@@ -6429,7 +6722,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 19,
@@ -6445,7 +6739,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             },
             {
               "order": 20,
@@ -6461,7 +6756,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": true
             }
           ]
         },
@@ -6487,7 +6783,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             },
             {
               "order": 22,
@@ -6505,7 +6802,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         },
@@ -6529,7 +6827,8 @@
                 "ui",
                 "mcp"
               ],
-              "flag": null
+              "flag": null,
+              "required": false
             }
           ]
         }

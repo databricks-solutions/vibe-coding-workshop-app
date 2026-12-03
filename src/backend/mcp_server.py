@@ -157,6 +157,7 @@ class OutlineItem(BaseModel):
     title: str
     status: Literal["done", "current", "locked", "skipped"]
     execution: str
+    required: bool
 
 
 class StepReference(BaseModel):
@@ -215,6 +216,9 @@ class ExplainabilityPayload(BaseModel):
     consumes: list[str]
     produces: str | None
     execution: Literal["agent-doable", "ui-driven", "hybrid"]
+    # Display-only: False on steps the learner may leave out (an optional
+    # section). Gating, order and skipping are unchanged.
+    required: bool = True
     next: StepReference
     interaction: dict[str, Interaction | None] | None = None
     orientation: str | None = None
@@ -1471,6 +1475,7 @@ def _step_payload(
         consumes=list(step.consumes),
         produces=step.produces,
         execution=step.execution,
+        required=step.required,
         next=_next_reference(track, state, step),
         interaction=_interaction_payload(step.sectionTag),
         orientation=orientation,

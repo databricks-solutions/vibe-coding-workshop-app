@@ -31,6 +31,9 @@ class SourceSection:
     title: str
     focus: str
     steps: list[int]
+    # Display-only ``optional: true`` on the TS section: its steps emit
+    # ``"required": false``. Never affects gating or order.
+    optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -303,6 +306,13 @@ def _field(body: str, name: str) -> str:
     return _ts_string(match.group(1))
 
 
+def _bool_field(body: str, name: str, default: bool = False) -> bool:
+    match = re.search(rf"\b{name}:\s*(true|false)\b", body)
+    if not match:
+        return default
+    return match.group(1) == "true"
+
+
 def _int_list(body: str, name: str) -> list[int]:
     match = re.search(rf"\b{name}:\s*\[([^\]]*)\]", body, re.S)
     if not match:
@@ -343,6 +353,7 @@ def parse_source(source: str) -> tuple[dict[int, SourceStep], dict[str, SourceSe
             title=_field(body, "title"),
             focus=_field(body, "focus"),
             steps=_int_list(body, "steps"),
+            optional=_bool_field(body, "optional"),
         )
 
     level_start = source.index("export const WORKSHOP_LEVELS")
@@ -450,7 +461,16 @@ def _filtered_sections(
                     if i16 < i17:
                         section_steps[i16], section_steps[i17] = section_steps[i17], section_steps[i16]
         if section_steps:
-            filtered.append(SourceSection(section.section_id, section.chapter, section.title, section.focus, section_steps))
+            filtered.append(
+                SourceSection(
+                    section.section_id,
+                    section.chapter,
+                    section.title,
+                    section.focus,
+                    section_steps,
+                    section.optional,
+                )
+            )
 
     if is_reverse:
         filtered.sort(
@@ -470,6 +490,7 @@ def _metadata(
     lakehouse_tags: set[str],
     consumes_by_step: dict[int, list[str]],
     produces_by_step: dict[int, str],
+    optional_numbers: set[int],
 ) -> dict[str, Any]:
     data: dict[str, Any] = {
         "order": 0,
@@ -483,6 +504,9 @@ def _metadata(
         "execution": "agent-doable",
         "surfaces": ["ui", "mcp"],
         "flag": None,
+        # Display-only (isStepRequired in workflowSections.ts): false when any
+        # ``optional`` section holds the step, explicit true everywhere else.
+        "required": step.number not in optional_numbers,
     }
     if step.section_tag in GENIE_STEP_METADATA:
         data.update(GENIE_STEP_METADATA[step.section_tag])
@@ -611,6 +635,11 @@ def _serialize_sections(
     )
     present_numbers = {number for section in ordered_sections for number in section.steps}
     consumes_by_step, produces_by_step = _chaining_metadata(track_id, present_numbers)
+    # A step is optional when ANY section that holds it is (mirrors isStepRequired),
+    # so the shared activation steps 32-37 stay required.
+    optional_numbers = {
+        number for section in sections.values() if section.optional for number in section.steps
+    }
     track_steps: list[dict[str, Any]] = []
     previous_tag: str | None = None
     serialized_sections: list[dict[str, Any]] = []
@@ -626,6 +655,7 @@ def _serialize_sections(
                 lakehouse_tags,
                 consumes_by_step,
                 produces_by_step,
+                optional_numbers,
             )
             # Sub-toggle stamping (AI/medallion, default TRUE). Never overrides a
             # genie-scoped flag set by _metadata; a step maps to at most one flag.

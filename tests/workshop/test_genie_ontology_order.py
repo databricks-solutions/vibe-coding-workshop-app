@@ -83,8 +83,11 @@ def _with_task5_consume(track_id, steps):
 
 
 def _shape(steps):
-    """Everything a step carries except its 1-based position."""
-    return [{k: v for k, v in asdict(step).items() if k != "order"} for step in steps]
+    """Everything a step carries except its 1-based position and the display-only
+    ``required`` flag (learner-experience Task 2 postdates the base manifest)."""
+    return [
+        {k: v for k, v in asdict(step).items() if k not in ("order", "required")} for step in steps
+    ]
 
 
 # --- O1 / O2: the order ------------------------------------------------------------

@@ -388,6 +388,8 @@ export interface TrackOutlineItem {
   title: string;
   status: 'done' | 'current' | 'locked' | 'skipped';
   execution: string;
+  // Display-only: false on steps in an optional section. Not used for gating.
+  required: boolean;
 }
 
 export interface TrackOutlineResponse {
