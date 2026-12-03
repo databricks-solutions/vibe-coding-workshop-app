@@ -38,7 +38,8 @@ APP_TRACKS = ("app-only", "app-database")
 INDUSTRY = "travel"
 USE_CASE = "ai_driven_booking"
 # (section_tag -> (fork input_id, default input_id)) for the forks this PR adds.
-NEW_FORKS = {"workspace_setup_deploy": (1001, 4), "redeploy_test": (1002, 15)}
+# workspace_setup_deploy: the v2 default 1341 (real apps get status keys; optional apps validate) supersedes 4.
+NEW_FORKS = {"workspace_setup_deploy": (1001, 1341), "redeploy_test": (1002, 15)}
 
 _WORKSHOP_PARAMS = {
     "workspace_url": "https://example.cloud.databricks.com",

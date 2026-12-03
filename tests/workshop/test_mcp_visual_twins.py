@@ -497,6 +497,8 @@ def test_fence_detection_uses_strip():
 # the `user_api_scopes` defaults use `model-serving` / `genie`).
 # activation_table_design (default), activation_reverse_sync and insights_reverse_sync re-captured for the
 # Task 22 fix-1 v2 rows 1335-1339 (Provisioned Lakebase is named as retired).
+# track_a_agent_eval_deploy and workspace_setup_deploy (default) re-captured for their v2 defaults 1340/1341
+# (final fix wave: apps get reads app_status/compute_status; workspace_setup_deploy's apps validate is optional).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -653,8 +655,8 @@ WEB_GOLDEN = {
     "track_a_agent_app_clone_framework|genie-code": "57e536a72e9d196d9fe4f2ce3c1448b8500eec3a3a0323626b51e3f823c2754e",
     "track_a_agent_auth_memory|default": "5beb4fec2dada34e3dbd2cd18919dd1e3ce7b449db50dd4f9332f1dcdc1fb979",
     "track_a_agent_auth_memory|genie-code": "a03fd22dab61a2d3b928788379961ed5fc71c2c39bb3ae56b5ac155e4cb4bbb5",
-    "track_a_agent_eval_deploy|default": "27841f771bdc8225e037af4067589eaea4b3475c847bc833335e1525bce19b02",
-    "track_a_agent_eval_deploy|genie-code": "d37d1a30ebfd5169d2444c89e63bced34c026743baf97dcc95cc683a6264edae",
+    "track_a_agent_eval_deploy|default": "b40a2c231043c101bbe86f730832b62b7710a234359a1460b3d2a315409d158e",
+    "track_a_agent_eval_deploy|genie-code": "f899e02aedecc5f61041aee5271d34a539c19ca186d011f23492da5123be1099",
     "track_a_agent_ka_genie_tools|default": "d258744e38dd7ccb484522ac9d13a5ec9b4e50a4a4a36b2b8c4c1b3f811eb9fc",
     "track_a_agent_ka_genie_tools|genie-code": "2802b995501489b313fc19ecbd708dfd9cee92ad048837a93f3d1f134706b229",
     "uc_resources_foundation|default": "517ba9575e0032b1650d132a8a5e518cc13ffa1bb5fa51114d092b1aadda51df",
@@ -669,7 +671,7 @@ WEB_GOLDEN = {
     "wire_ui_lakebase|genie-code": "643d61e5e5672d47f2c3782c381b46430e559905a54458b0fa5525529fec9268",
     "workspace_cleanup|default": "4dc94b78f0d621fc04f017970e73dbfc084db50e7c768f3d8dae8070350bceea",
     "workspace_cleanup|genie-code": "1246272bfabba25376d543a00f81bec5e902c2954ee35143386a5e5c85058add",
-    "workspace_setup_deploy|default": "7ce6999d85648b1c5fc2d6291e69754891ec65e47826518c7c0029cb6af72d2b",
+    "workspace_setup_deploy|default": "18636aef22931428c4b0d26ed548066c65a526d2a35b021b17d40dfd303e135e",
     "workspace_setup_deploy|genie-code": "bf4c5216656eab9290b24999161e08a598c74f8e262d5a57e55aa0d2668a2bb8",
     # Main's Insights sections (merged into integration): web output at the merge head.
     "insights_activation|default": "bcebc745a60336c98ee262906198fa7db2c0083e72b307e6d493b3343a3ec095",
