@@ -116,3 +116,11 @@ def test_stored_name_of_30_is_kept(monkeypatch):
     keep = "a" * 30
     _install_fakes(monkeypatch, ROW, {"user_app_name": keep})
     assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == keep
+
+
+def test_long_stored_name_with_no_use_case_is_rederived_and_persisted(monkeypatch):
+    row = dict(ROW, use_case=None)
+    writes = _install_fakes(monkeypatch, row, {"user_app_name": "x" * 31})
+    assert routes.get_effective_workshop_parameters("sid")["user_app_name"] == "jane-d-vibe-coding"
+    assert [json.loads(w[0]) for w in writes] == [{"user_app_name": "jane-d-vibe-coding"}]
+    assert _route_value() == "jane-d-vibe-coding"

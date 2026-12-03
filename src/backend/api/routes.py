@@ -1468,13 +1468,7 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
             or (results[0].get('use_case') or '')
             or (results[0].get('use_case_label') or '')
         )
-        _user_part = "user"
-        if _created_by and '@' in _created_by:
-            _local = _created_by.split('@')[0]
-            _parts = _local.split('.')
-            _first = _parts[0].lower()
-            _last_init = _parts[1][0].lower() if len(_parts) > 1 and _parts[1] else ''
-            _user_part = f"{_first}_{_last_init}" if _last_init else _first
+        _user_part = user_part(_created_by, '_')
         
         _is_accelerator = results[0].get('workshop_level') in ('accelerator', 'genie-accelerator')
         if _is_accelerator:
@@ -1484,19 +1478,19 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
         else:
             _suffix = None
         
+        _patch = {}
+        if _needs_app_name:
+            params['user_app_name'] = derive_user_app_name(_created_by, _uc_name)
+            _patch['user_app_name'] = params['user_app_name']
+            logger.info(f"[Session Params] Derived user_app_name: {params['user_app_name']} for session {session_id}")
+        
         if _suffix:
-            _patch = {}
             _uc_slug_hyphen = _re.sub(r'[^a-z0-9]+', '-', (_uc_name.strip().lower() if _uc_name.strip() else 'vibe-coding')).strip('-')
             
             if _needs_schema:
                 params['user_schema_prefix'] = f"{_user_part}_{_suffix}"
                 _patch['user_schema_prefix'] = params['user_schema_prefix']
                 logger.info(f"[Session Params] Derived user_schema_prefix: {params['user_schema_prefix']} (accelerator={_is_accelerator}) for session {session_id}")
-            
-            if _needs_app_name:
-                params['user_app_name'] = derive_user_app_name(_created_by, _uc_name)
-                _patch['user_app_name'] = params['user_app_name']
-                logger.info(f"[Session Params] Derived user_app_name: {params['user_app_name']} for session {session_id}")
             
             if _needs_slug:
                 params['use_case_slug'] = _uc_slug_hyphen
@@ -1509,20 +1503,20 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
                 _patch['use_case_file_prefix'] = params['use_case_file_prefix']
                 logger.info(f"[Session Params] Derived use_case_file_prefix: {params['use_case_file_prefix']} (from use_case_name, accelerator={_is_accelerator}) for session {session_id}")
             
-            if _patch:
-                try:
-                    import json as _json
-                    _merge_sql = f"""
-                        UPDATE {schema}.sessions
-                        SET session_parameters = COALESCE(session_parameters, '{{}}'::jsonb) || %s::jsonb,
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE session_id = %s
-                    """
-                    execute_insert(_merge_sql, (_json.dumps(_patch), session_id))
-                    logger.info(f"[Session Params] Persisted {list(_patch.keys())} for session {session_id}")
-                except Exception as e:
-                    logger.warning(f"[Session Params] Failed to persist derived params: {e}")
-    
+        if _patch:
+            try:
+                import json as _json
+                _merge_sql = f"""
+                    UPDATE {schema}.sessions
+                    SET session_parameters = COALESCE(session_parameters, '{{}}'::jsonb) || %s::jsonb,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE session_id = %s
+                """
+                execute_insert(_merge_sql, (_json.dumps(_patch), session_id))
+                logger.info(f"[Session Params] Persisted {list(_patch.keys())} for session {session_id}")
+            except Exception as e:
+                logger.warning(f"[Session Params] Failed to persist derived params: {e}")
+
     return params
 
 
