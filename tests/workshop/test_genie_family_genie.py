@@ -6,8 +6,9 @@ cache. Both opt-in flags (includeLakehouse, includeGenieOntology) are on, so the
 outline is the full 31-step manifest outline.
 
 G1 inventory: every outline step is a genie-code fork (FORK_ID: the 26 shipped forks
-   plus 1017 genie_silver_metadata and the D-58 workspace_cleanup fork 1033, with 15
-   of them served by their D-57 v2 rows in 1018-1032, 1023/1028/1029 shipped by D-70)
+   plus 1017 genie_silver_metadata and the workspace_cleanup fork (D-58 1033, served by
+   its Task 19 v2 1325), with 15 of them served by their D-57 v2 rows in 1018-1032,
+   1023/1028/1029 shipped by D-70)
    or a recorded no-fork with a reason (NO_FORK); the union equals the outline
    exactly.
 G2 served source: a genie-code session gets every FORK_ID row; a non-genie session
@@ -23,7 +24,7 @@ G5 the hybrid / ui-driven execution classes stay as shipped.
 G6 (D-57) each shipped v2 row in 1018-1032 is its v1 fork once the added root block + state-file
    definition is removed and `<ARTIFACT_ROOT>/docs/` -> `docs/`, `<STATE_FILE>` ->
    `.vibecoding-state.md` are reversed (the 1017-vs-114 pattern); v1 stays active.
-G7 every row that uses `<STATE_FILE>` (the v2 rows and 1033) defines it with the one
+G7 every row that uses `<STATE_FILE>` (the v2 rows, 1033 and 1325) defines it with the one
    fixed sentence.
 S3 with v1 and v2 both active, the genie-code resolver serves v2 (DISTINCT ON ...
    version DESC) and the shared help fields still come from the Default row.
@@ -57,7 +58,8 @@ SESSION_PARAMS = dict(GENIE_PARAMS, **FLAGS)
 FORK_ID = {
     "gold_layer_design": 903,
     "gold_layer_pipeline": 904,
-    "deploy_lakehouse_assets": 905,
+    # Task 20: the v2 fork 1329 (column-comment check) supersedes 905.
+    "deploy_lakehouse_assets": 1329,
     "semlayer_locate": 1018,
     "semlayer_profile": 1019,
     "semlayer_measures": 1020,
@@ -71,7 +73,8 @@ FORK_ID = {
     "gaccel_dashboard": 1028,
     "gaccel_activation": 1029,
     "activation_table_design": 924,
-    "activation_reverse_sync": 925,
+    # Task 22: the v2 fork 1337 (the Provisioned `database` API is named as retired) supersedes 925.
+    "activation_reverse_sync": 1337,
     "activation_app_design": 926,
     "activation_build_wire": 927,
     "activation_wire_lakebase": 928,
@@ -82,7 +85,8 @@ FORK_ID = {
     "ontology_routing": 1032,
     "redeploy_test": 1002,
     "genie_silver_metadata": 1017,
-    "workspace_cleanup": 1033,
+    # Task 19: the v2 fork 1325 (Autoscaling-only cleanup) supersedes the D-58 fork 1033.
+    "workspace_cleanup": 1325,
 }
 # D-57: section_tag -> the v1 fork each v2 row above supersedes (v1 stays in the seed).
 V1_ID = {
@@ -327,7 +331,9 @@ PENDING = {}
 
 # D-144 (genie-default-ontology): ontology_domain's served genie-code row is the v3
 # 1124 (1030 with its R7-falsified position clause reworded); v1 936 and v2 1030 stay active.
-SERVED_ID = {"ontology_domain": 1124}
+# Final fix wave: gagent_describe's served genie-code row is the v3 1343 (1023 with only the version 2
+# column_configs fields); v1 934 and v2 1023 stay active.
+SERVED_ID = {"ontology_domain": 1124, "gagent_describe": 1343}
 
 
 def _in_code(body):
@@ -455,7 +461,9 @@ def test_g7_v2_defines_state_file():
     # 320/1320: the v2 Insights copies of gaccel_activation (insights_activation); 321/1321: insights_alerts, given the same preamble (D-139).
     # D-168: their v1 rows 300/1300/305/1305 hold main 2.6.0's text, which has no <STATE_FILE>.
     # 1124: the D-144 v3 of 1030 (ontology_domain), which keeps 1030's preamble byte-for-byte.
-    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"]} | {320, 1320, 321, 1321} | {SERVED_ID["ontology_domain"]}
+    # 1343: the final-fix v3 of 1023 (gagent_describe), which keeps 1023's preamble byte-for-byte.
+    # 1033: the D-58 v1 workspace_cleanup fork that Task 19's v2 1325 supersedes (v1 stays active).
+    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"], 1033} | {320, 1320, 321, 1321} | set(SERVED_ID.values())
     for pk, row in users.items():
         body = row["input_template"]
         assert body.count(STATE_FILE_DEFINITION) == 1, f"{pk} does not define <STATE_FILE> exactly once"

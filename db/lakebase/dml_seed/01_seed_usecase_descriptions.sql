@@ -1677,7 +1677,7 @@ Every suggested bundle renders a **"Why this bundle"** explanation naming the gu
 - `brand_settings` — brand_id, max_offers_per_guest_per_day, discount_floor_pct, tone_profile, relevance_suppression_threshold (the persona is data)
 
 ## Technical Considerations
-- **Lakebase** (Provisioned or Autoscaling) for all tables — single Postgres schema, no Lakehouse dependency
+- **Lakebase** (Autoscaling) for all tables — single Postgres schema, no Lakehouse dependency
 - **Databricks App** (FastAPI + React) hosting the finder, composer, and queue views
 - **Genie Space** over the Lakebase tables for read-side natural language; **AI Agents** with tool-calling for write-side actions (compose, queue); **Mosaic AI** for LLM calls
 - Nightly job refreshes `affinity_scores` — simple Python scoring for the demo; external signals are seeded synthetic data served through the same app layer
@@ -1764,7 +1764,7 @@ Every recommendation renders a **"Why this offer"** explanation naming: the gues
 - `brand_settings` — brand_id, max_offers_per_guest_per_day, discount_floor_pct (max discount depth below list; floor_price is the hard floor), tone_profile, suppression_threshold (the persona is data, not prose)
 
 ## Technical Considerations
-- **Lakebase** (Provisioned or Autoscaling) for all tables — single Postgres schema; real-time inventory reads and offer-decision writes
+- **Lakebase** (Autoscaling) for all tables — single Postgres schema; real-time inventory reads and offer-decision writes
 - **Databricks App** hosting the opportunity, recommendation, and tracking views
 - **Genie Space** over the same tables for read-side natural language; **AI Agents** for write-side actions (compose the offer, commit the `offer_decisions` row) via a thin API layer over Lakebase; **Mosaic AI** for LLM calls including brand-toned offer copy
 - A scheduled job refreshes `external_signals` and expires unsold `inventory_units` at end of day
@@ -1849,7 +1849,7 @@ Every recommendation renders a **"Why this offer"** explanation naming the membe
 - `brand_settings` — brand_id, max_offers_per_member_per_day, discount_floor_pct, tone_profile, relevance_threshold (persona dials as data, not prose)
 
 ## Technical Considerations
-- **Lakebase** (Provisioned or Autoscaling) for all tables — single Postgres schema, no Lakehouse dependency
+- **Lakebase** (Autoscaling) for all tables — single Postgres schema, no Lakehouse dependency
 - **Databricks App** hosting the studio UI and launch workflow
 - **Genie Space** over the Lakebase tables for read-side natural language; an **AI Agent** for write-side launch actions; **Mosaic AI** for any LLM calls inside the agent
 - A nightly job refreshes segments, snapshots, and synthetic signal tables

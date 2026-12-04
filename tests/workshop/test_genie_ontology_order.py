@@ -25,7 +25,7 @@ import json
 import pathlib
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import pytest
 from fastapi import FastAPI
@@ -71,9 +71,23 @@ def base_manifest(tmp_path_factory):
     return manifest.load_manifest(str(path))
 
 
+def _with_task5_consume(track_id, steps):
+    """Task 5 added prd_document to iterate_enhance's consumes on every track with a PRD
+    step; apply it to the base so only the ontology move is left to compare."""
+    if track_id == "skills-accelerator":
+        return steps
+    return [
+        replace(step, consumes=[*step.consumes, "prd_document"]) if step.sectionTag == "iterate_enhance" else step
+        for step in steps
+    ]
+
+
 def _shape(steps):
-    """Everything a step carries except its 1-based position."""
-    return [{k: v for k, v in asdict(step).items() if k != "order"} for step in steps]
+    """Everything a step carries except its 1-based position and the display-only
+    ``required`` flag (learner-experience Task 2 postdates the base manifest)."""
+    return [
+        {k: v for k, v in asdict(step).items() if k not in ("order", "required")} for step in steps
+    ]
 
 
 # --- O1 / O2: the order ------------------------------------------------------------
@@ -96,7 +110,7 @@ def test_o2_ontology_off_is_identical_and_ontology_on_only_reorders(base_manifes
         for flags in _flag_combos(track):
             for inputs in _input_options(track):
                 head = engine.MANIFEST.outline_order(track_id, flags=flags, inputs=inputs)
-                base = base_manifest.outline_order(track_id, flags=flags, inputs=inputs)
+                base = _with_task5_consume(track_id, base_manifest.outline_order(track_id, flags=flags, inputs=inputs))
                 if not flags.get(ONTOLOGY_FLAG):
                     assert _shape(head) == _shape(base), (track_id, flags, inputs)
                     checked_off += 1
@@ -227,7 +241,12 @@ def test_s3_seed_only_gains_1124_and_keeps_936_and_1030(tmp_path):
     # D-168: the Insights rows 300/305/1300/1305 went back to main 2.6.0's text (v1) and
     # 44a5c26's text moved to the v2 rows 320/321/1320/1321; 943/944 updated on main (6b289a7).
     # D-223 adds the skill_apply_contracts genie-code v2 row 1125.
-    assert set(head) - set(base) == {V3_ID} | {320, 321, 1320, 1321} | {1125}
+    # Task 5 adds the iterate_enhance v3 row 1322; Task 18 adds the sync_from_lakebase v2 row 1323;
+    # Task 19 adds the workspace_cleanup v2 rows 1324/1325; Task 20 adds the v2 defaults 1326-1328 and the genie-code v2 fork 1329;
+    # Task 21 adds the wire_ui_agent v3 default 1330 and genie-code v2 fork 1331;
+    # Task 22 adds the track_a lakebase_project v2 rows 1332-1334 and the Provisioned-is-retired v2 rows 1335-1339;
+    # the final fix wave adds 1340, 1341, 1342, 1343, 1344, 1345, 1346; the learner-experience {user_app_name} rows add 1347-1352.
+    assert set(head) - set(base) == {V3_ID} | {320, 321, 1320, 1321} | {1125} | {1322} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334} | {1335, 1336, 1337, 1338, 1339} | {1340, 1341, 1342, 1343, 1344, 1345, 1346} | {1347, 1348, 1349, 1350, 1351, 1352}
     restored = {300, 305, 943, 944, 1300, 1305}
     assert {pk: head[pk] for pk in base if pk not in restored} == {pk: s for pk, s in base.items() if pk not in restored}
     assert (head[V1_ID], head[V2_ID]) == (base[V1_ID], base[V2_ID])

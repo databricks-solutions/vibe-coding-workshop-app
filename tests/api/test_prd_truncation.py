@@ -79,6 +79,18 @@ class TestPrdTruncationStructural(unittest.TestCase):
         self.assertEqual(_max_tokens_for_section("ui_design"), 8000)
         self.assertEqual(_max_tokens_for_section(None), 8000)
 
+    def test_section_override_dict_is_empty_and_consulted(self):
+        from unittest import mock
+
+        from src.backend.api import routes
+
+        self.assertEqual(routes.SECTION_MAX_OUTPUT_TOKENS, {})
+        self.assertEqual(routes._max_tokens_for_section("iterate_enhance"), 8000)
+        with mock.patch.dict(routes.SECTION_MAX_OUTPUT_TOKENS, {"iterate_enhance": 12000}):
+            self.assertEqual(routes._max_tokens_for_section("iterate_enhance"), 12000)
+            self.assertEqual(routes._max_tokens_for_section("prd_generation"), 8000)
+            self.assertEqual(routes._max_tokens_for_section(None), 8000)
+
 
 if __name__ == "__main__":
     unittest.main()

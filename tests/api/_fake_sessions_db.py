@@ -9,6 +9,7 @@ It understands exactly the statements the session write path issues:
 - the unlocked ``load_session`` SELECT (dict rows, via a patched
   ``_dict_cursor``) -> a dict;
 - the ``_session_upsert`` INSERT ... ON CONFLICT -> COALESCE-applied to the row;
+- the ``update_step_prompt`` ``SET step_prompts = … || %s::jsonb`` patch -> merged;
 - the ``session_parameters || %s::jsonb`` patch -> shallow-merged; with the
   ``|| jsonb_build_object('flags', …)`` tail the second parameter is merged
   into the stored ``flags`` object.
@@ -139,7 +140,8 @@ class FakeCursor:
             db.upserts.append(values)
             if db.row is None:
                 db.row = {"completed_gates": None, "session_parameters": None}
-            for col in ("completed_gates", "session_parameters", "captured_outputs"):
+            # session_name decides ``is_saved`` on load, so the round-trip test needs it kept.
+            for col in ("completed_gates", "session_parameters", "captured_outputs", "session_name"):
                 if values[col] is not None:  # COALESCE(EXCLUDED.x, table.x)
                     db.row[col] = values[col]
             self.rowcount = 1
@@ -157,6 +159,14 @@ class FakeCursor:
                         **json.loads(params[1]),
                     }
                 db.row["session_parameters"] = merged
+            self.rowcount = 1
+        elif text.startswith("UPDATE") and "SET step_prompts" in text and "||" in text:
+            # lakebase.update_step_prompt for steps 2-30 (optionally with workshop_level).
+            db.events.append((self.conn.index, "prompt_patch"))
+            if db.row is not None:
+                db.row["step_prompts"] = {**(db.row.get("step_prompts") or {}), **json.loads(params[0])}
+                if "workshop_level = %s" in text:
+                    db.row["workshop_level"] = params[1]
             self.rowcount = 1
         else:
             raise AssertionError(f"unexpected SQL in fake: {text[:80]}")

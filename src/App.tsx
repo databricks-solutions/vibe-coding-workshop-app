@@ -34,6 +34,7 @@ import {
   FeedbackDialog, 
   SessionListDialog 
 } from './components/session';
+import { writeDidNotSave, storeUnavailable } from './api/saveOutcome';
 import { apiClient, FALLBACK_WORKSHOP_DEFAULTS, isPristineSession, newSessionMetadata, type WorkshopDefaults } from './api/client';
 import { Plus, Menu, Eye } from 'lucide-react';
 import { orderedSectionsForRead, WORKSHOP_LEVELS, getCumulativeOverrides, USE_CASE_LEVEL_LOCK, isForwardProgression, getDisabledTagsForAIModules, ALL_AI_MODULES, getDisabledTagsForMedallionLayers, normalizeMedallionLayers, ALL_MEDALLION_LAYERS, getDisabledTagsForLakehouse, getDisabledTagsForGenieOntology, computeChainContext, stepNumbersToGates, SECTION_TAG_TO_STEP_NUMBER, type WorkshopLevel, type WorkflowDirection, type AIAgentModule, type MedallionLayer, type ChainContext } from './constants/workflowSections';
@@ -43,12 +44,16 @@ import { parseCodingAssistantsConfig, resolveDefaultTrackForAssistant, type Codi
 import { deriveCompletedStepNumbers } from './constants/deriveProgress';
 import { emptyGateBase, hydrateGateBase, gateBaseFields, applyGateWriteResult, type GateBase, type GateWrite } from './utils/gateBase';
 import { ALL_SYNC_GROUPS, canApplyRefresh, changedGroups, groupsDifferingFromLocal, sessionViewFrom, syncSnapshot, type LocalSessionState, type SyncGroup } from './utils/sessionSync';
+import { LakebaseUnavailableBanner } from './components/LakebaseUnavailableBanner';
 import { SessionSyncNotice, type SessionSyncMessage } from './components/SessionSyncNotice';
 import { TRACK_DISPLAY_NAMES } from './constants/trackNames';
 import { hasStartedWorkflow as workflowStarted } from './constants/levelLock';
 
 /** The step prompt API only stores steps 1 to 30. */
 const MAX_SAVED_STEP = 30;
+
+/** Why the "progress can't be saved" banner is showing: the store is unavailable, or a write failed. */
+type SaveProblemKind = 'unavailable' | 'write';
 
 export default function App() {
   const location = useLocation();
@@ -119,7 +124,17 @@ export default function App() {
   const [sessionDescription, setSessionDescription] = useState<string | undefined>();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [stepPrompts, setStepPrompts] = useState<Record<number, string>>({});
+  // The stored step-20 output was cut off at the token limit (session_parameters.truncated_step_20).
+  const [step20Truncated, setStep20Truncated] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
+  // Sidebar progress (visible steps done/skipped over visible total), reported by
+  // WorkflowDiagram so the header menu shows exactly what the sidebar shows.
+  const [sidebarProgress, setSidebarProgress] = useState({ completed: 0, total: 0 });
+  const handleProgressChange = useCallback((next: { completed: number; total: number }) => {
+    setSidebarProgress(prev =>
+      prev.completed === next.completed && prev.total === next.total ? prev : next,
+    );
+  }, []);
   const [skippedSteps, setSkippedSteps] = useState<Set<number>>(new Set());
   const [prerequisitesCompleted, setPrerequisitesCompleted] = useState(false);
   const [codingAssistant, setCodingAssistant] = useState<string | null>(null);
@@ -366,6 +381,16 @@ export default function App() {
   const [isCreatingNewSession, setIsCreatingNewSession] = useState(false);
   const [isCreatingFadingOut, setIsCreatingFadingOut] = useState(false);
 
+  // "Progress is not being saved" banner. Each failure kind is shown at most once
+  // per session: after the learner dismisses it, the same kind stays quiet.
+  const [saveProblem, setSaveProblem] = useState<SaveProblemKind | null>(null);
+  const dismissedSaveProblemsRef = useRef<Set<SaveProblemKind>>(new Set());
+  const reportSaveProblem = useCallback((kind: SaveProblemKind) => {
+    if (dismissedSaveProblemsRef.current.has(kind)) return;
+    setSaveProblem(current => current ?? kind);
+  }, []);
+  const [saveDialogError, setSaveDialogError] = useState<string | null>(null);
+
   const directionLocked = Object.keys(stepPrompts).some(
     k => parseInt(k) >= 4 && stepPrompts[parseInt(k)]?.trim()
   ) || Array.from(completedSteps).some(s => s >= 4);
@@ -387,6 +412,11 @@ export default function App() {
 
     // Fetch current user
     fetchCurrentUser();
+
+    // Is the session store usable? A failed probe is not itself a save problem.
+    apiClient.getSessionLakebaseStatus()
+      .then(status => { if (storeUnavailable(status)) reportSaveProblem('unavailable'); })
+      .catch(err => console.error('Error checking session storage:', err));
 
     // Fetch default catalog from workshop parameters
     apiClient.getWorkshopParameter('lakehouse_default_catalog')
@@ -541,7 +571,10 @@ export default function App() {
       setSkippedSteps(view.skippedSteps);
       lastServerGatesRef.current = hydrateGateBase(id, response.completed_gates, response.skipped_gates);
     }
-    if (has('prompts')) setStepPrompts(response.step_prompts || {});
+    if (has('prompts')) {
+      setStepPrompts(response.step_prompts || {});
+      setStep20Truncated(view.step20Truncated);
+    }
     if (has('track')) {
       // Use-case lock > real persisted workshop_level > corrected assistant
       // fallback > system default (resolveRestoredLevel).
@@ -573,6 +606,7 @@ export default function App() {
     try {
       const response = await apiClient.getDefaultSession();
       if (response.success) {
+        if (response.persisted === false) reportSaveProblem('unavailable');
         setSessionId(response.session_id);
         setSessionOwner(null);
         hydrateFromResponse(response, response.session_id);
@@ -656,6 +690,7 @@ export default function App() {
       setSessionDescription(undefined);
       setShareUrl(null);
       setStepPrompts({});
+      setStep20Truncated(false);
       setCompletedSteps(new Set());
       setSkippedSteps(new Set());
       lastServerGatesRef.current = emptyGateBase(response.session_id);
@@ -835,12 +870,15 @@ export default function App() {
     }
   }, [sessionId, levelExplicitlySelected, completedSteps, workshopLevel, readOnly, setMedallionLayers, chainContext, aiAgentsModules, medallionLayers, includeLakehouse, includeGenieOntology, engineFlagsFrom, fetchOutline, workshopDefaults]);
 
-  const handleStepPromptGenerated = useCallback((stepNumber: number, promptText: string) => {
+  const handleStepPromptGenerated = useCallback((stepNumber: number, promptText: string, truncated?: boolean) => {
     if (readOnly) return;
     setStepPrompts(prev => ({
       ...prev,
       [stepNumber]: promptText
     }));
+    // Only a finished run reports `truncated`; the periodic streaming saves leave the flag alone.
+    const recordsTruncation = stepNumber === 20 && truncated !== undefined;
+    if (recordsTruncation) setStep20Truncated(truncated);
     
     if (sessionId) {
       apiClient.updateStepPrompt({
@@ -848,9 +886,11 @@ export default function App() {
         step_number: stepNumber,
         prompt_text: promptText,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
-      }).catch(err => console.error('Error updating step prompt:', err));
+        ...(recordsTruncation ? { truncated } : {}),
+      }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
+        .catch(err => { console.error('Error updating step prompt:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, workshopLevel, readOnly]);
+  }, [sessionId, workshopLevel, readOnly, reportSaveProblem]);
 
   // Handle completed steps change and auto-save to backend
   const handleCompletedStepsChange = useCallback((newSteps: Set<number>) => {
@@ -883,11 +923,12 @@ export default function App() {
         // fallback). Optimistic checkmarks already updated above.
         .then((res) => {
           lastServerGatesRef.current = applyGateWriteResult(lastServerGatesRef.current, sid, gateWrite, res.success);
+          if (writeDidNotSave(res)) reportSaveProblem('write');
           return fetchOutline(workshopLevel, sid);
         })
-        .catch(err => console.error('Error saving completed steps:', err));
+        .catch(err => { console.error('Error saving completed steps:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, workshopLevel, readOnly, skippedSteps, compositionParams, fetchOutline]);
+  }, [sessionId, workshopLevel, readOnly, skippedSteps, compositionParams, fetchOutline, reportSaveProblem]);
 
   // Handle skipped steps change and auto-save to backend
   const handleSkippedStepsChange = useCallback((newSkipped: Set<number>) => {
@@ -911,10 +952,11 @@ export default function App() {
       })
         .then((res) => {
           lastServerGatesRef.current = applyGateWriteResult(lastServerGatesRef.current, sid, gateWrite, res.success);
+          if (writeDidNotSave(res)) reportSaveProblem('write');
         })
-        .catch(err => console.error('Error saving skipped steps:', err));
+        .catch(err => { console.error('Error saving skipped steps:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, readOnly]);
+  }, [sessionId, readOnly, reportSaveProblem]);
 
   // Handle prerequisites completion
   const handlePrerequisitesComplete = useCallback(() => {
@@ -927,9 +969,10 @@ export default function App() {
         session_id: sessionId,
         prerequisites_completed: true,
         workshop_level: workshopLevel,  // Piggyback workshop level save on progress
-      }).catch(err => console.error('Error saving prerequisites:', err));
+      }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
+        .catch(err => { console.error('Error saving prerequisites:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, workshopLevel, readOnly]);
+  }, [sessionId, workshopLevel, readOnly, reportSaveProblem]);
 
   // Handle coding assistant selection.
   //
@@ -980,9 +1023,10 @@ export default function App() {
       apiClient.updateSessionMetadata({
         session_id: sessionId,
         coding_assistant: assistantId,
-      }).catch(err => console.error('Error saving coding assistant:', err));
+      }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
+        .catch(err => { console.error('Error saving coding assistant:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, readOnly, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopLevel, chainContext, workshopDefaults, codingAssistantsConfig, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline]);
+  }, [sessionId, readOnly, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopLevel, chainContext, workshopDefaults, codingAssistantsConfig, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline, reportSaveProblem]);
 
   const handleDirectionChange = useCallback((newDirection: WorkflowDirection) => {
     if (directionLocked) return;
@@ -1140,6 +1184,7 @@ export default function App() {
     setAiAgentsModules(new Set(ALL_AI_MODULES));
     setMedallionLayers(new Set(ALL_MEDALLION_LAYERS));
     setStepPrompts(prev => (setup.resetPrompts ? { 1: setup.description } : { ...prev, 1: setup.description }));
+    if (setup.resetPrompts) setStep20Truncated(false);
     if (setup.resetPrompts && sessionId) clearLaterPrompts(sessionId, stepPrompts);
     const nextCompleted = new Set(completedSteps);
     nextCompleted.add(1);
@@ -1175,6 +1220,7 @@ export default function App() {
     if (!sessionId || readOnly) return;
     
     setIsSaving(true);
+    setSaveDialogError(null);
     const sid = sessionId;
     // The save writes the whole session from this tab's state. If Genie Code (or
     // another tab) changed anything but the name since the last refresh, take
@@ -1232,9 +1278,15 @@ export default function App() {
           window.history.replaceState({}, '', window.location.pathname);
           createNewSession();
         }
+      } else {
+        // The store answered but did not save: keep the dialog open and say so.
+        setSaveDialogError("Couldn't save. Try again.");
+        reportSaveProblem('write');
       }
     } catch (err) {
       console.error('Error saving session:', err);
+      setSaveDialogError("Couldn't save. Try again.");
+      reportSaveProblem('write');
     } finally {
       setIsSaving(false);
     }
@@ -1433,6 +1485,7 @@ export default function App() {
       setCustomUseCaseLabel(label);
       setCustomDescription(description);
       setStepPrompts({ 1: description });
+      setStep20Truncated(false);
       setCompletedSteps(new Set([1]));
       void writeTechnicalBrief(idea, newId, [1], level);
       updateIdea(idea.id, { builtRevision: idea.revision ?? 0 });
@@ -1587,7 +1640,7 @@ export default function App() {
     customUseCaseLabel, customDescription, brandUrl,
     level: workshopLevel, useCaseLockedLevel, levelExplicitlySelected,
     direction, chainContext, aiAgentsModules, medallionLayers, includeLakehouse, includeGenieOntology,
-    completedSteps, skippedSteps, stepPrompts, codingAssistant, prerequisitesCompleted,
+    completedSteps, skippedSteps, stepPrompts, step20Truncated, codingAssistant, prerequisitesCompleted,
   };
   const dismissedNewerRef = useRef<Set<string>>(new Set());
   const syncFromServer = async (): Promise<SyncGroup[]> => {
@@ -1788,6 +1841,13 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col overflow-hidden">
+        <LakebaseUnavailableBanner
+          open={saveProblem !== null}
+          onDismiss={() => {
+            if (saveProblem) dismissedSaveProblemsRef.current.add(saveProblem);
+            setSaveProblem(null);
+          }}
+        />
         <Routes>
           {/* Workflow Page (Home) */}
           <Route path="/" element={
@@ -1887,8 +1947,8 @@ export default function App() {
                         shareUrl={shareUrl}
                         isSaving={isSaving}
                         currentUser={currentUser}
-                        completedSteps={completedSteps.size}
-                        totalSteps={20}
+                        completedSteps={sidebarProgress.completed}
+                        totalSteps={sidebarProgress.total}
                         onSave={() => setShowSaveDialog(true)}
                         onLoadSession={() => setShowSessionList(true)}
                         onNewSession={() => setShowNewSessionConfirm(true)}
@@ -1932,7 +1992,9 @@ export default function App() {
                   ) : (
                   <WorkflowDiagram
                     sessionId={sessionId}
+                    onProgressChange={handleProgressChange}
                     stepPrompts={stepPrompts}
+                    step20Truncated={step20Truncated}
                     completedSteps={projectedCompletedSteps}
                     selectedIndustry={selectedIndustry}
                     selectedIndustryLabel={selectedIndustryLabel}
@@ -2095,9 +2157,10 @@ export default function App() {
       {/* Dialogs */}
       <SaveSessionDialog
         isOpen={showSaveDialog}
-        onClose={() => { setShowSaveDialog(false); setPendingNewSession(false); }}
+        onClose={() => { setShowSaveDialog(false); setPendingNewSession(false); setSaveDialogError(null); }}
         onSave={handleSaveSession}
         isSaving={isSaving}
+        submitError={saveDialogError}
         initialName={sessionName}
         initialDescription={sessionDescription}
         showFeedback={true}

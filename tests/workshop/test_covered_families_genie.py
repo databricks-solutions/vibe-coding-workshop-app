@@ -15,7 +15,7 @@ C2 fork resolution: every forked tag of these tracks resolves to its fork for a
    genie-code session and to the default row otherwise.
 C3 bundle mechanics: in every served fork body, the first `bundle run` command
    follows the bundle-editor page instruction and a dev `bundle deploy` (#115 L4).
-C4 app-deploy mechanics (D-44): 912, 929 and 930 name the SDK SNAPSHOT call via
+C4 app-deploy mechanics (D-44): 912, 929 and 1331 name the SDK SNAPSHOT call via
    executeCode as the canonical mechanism, carry the STOP-on-blocked-deploy rule,
    and mention `npm run build` only inside prohibitions.
 """
@@ -55,7 +55,8 @@ FORK_ID = {
     "silver_layer_sdp": 902,
     "gold_layer_design": 903,
     "gold_layer_pipeline": 904,
-    "deploy_lakehouse_assets": 905,
+    # Task 20: the v2 fork 1329 (column-comment check) supersedes 905.
+    "deploy_lakehouse_assets": 1329,
     "usecase_plan": 906,
     "aibi_dashboard": 907,
     "genie_space": 908,
@@ -66,17 +67,21 @@ FORK_ID = {
     "setup_lakebase": 922,
     "wire_ui_lakebase": 923,
     "activation_table_design": 924,
-    "activation_reverse_sync": 925,
+    # Task 22: the v2 fork 1337 (the Provisioned `database` API is named as retired) supersedes 925.
+    "activation_reverse_sync": 1337,
     "activation_app_design": 926,
     "activation_build_wire": 927,
     "activation_wire_lakebase": 928,
     "activation_deploy_validate": 929,
-    "wire_ui_agent": 930,
-    "sync_from_lakebase": 931,
+    # Task 21: the v2 fork 1331 (model-serving scope; app_status/compute_status) supersedes 930.
+    "wire_ui_agent": 1331,
+    # Final fix wave: the v2 fork 1346 (the `databricks database` CLI group is retired Provisioned Lakebase) supersedes 931.
+    "sync_from_lakebase": 1346,
     "workspace_setup_deploy": 1001,
     "redeploy_test": 1002,
     "optimize_genie": 1003,
-    "workspace_cleanup": 1033,
+    # Task 19: the v2 fork 1325 (Autoscaling-only cleanup) supersedes the D-58 fork 1033.
+    "workspace_cleanup": 1325,
 }
 # The recorded no-fork judgments (plan table): project_setup is virtual; prd_generation
 # is LLM over the default; bronze_table_metadata is already client-aware (D-41);

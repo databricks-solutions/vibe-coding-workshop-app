@@ -784,6 +784,356 @@ $ curl -s http://localhost:8000 | head -1
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- cursor_copilot_ui_design v2: the checklist gate is bundle validate + the lint/typecheck/build/test gate; `databricks apps validate` is optional, only after the first deploy (supersedes input_id 3)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1345, 'cursor_copilot_ui_design',
+'## Your Task
+
+You are a full-stack developer building a web application on Databricks AppKit. Your goal is to scaffold a blank AppKit project, build a UI with mock data from a PRD, and test locally.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**Workspace:** `{workspace_url}`
+
+### File Locations
+
+The app is scaffolded into its own **top-level** directory `$APP_ROOT` (= `<app_name>/` at the repo root — a sibling of `apps_lakebase/`, NOT nested inside it). This mirrors how the data-product bundle lives in its own top-level `{user_schema_prefix}_<use_case_slug>_dab/` folder, so the app''s root has parity across coding agents.
+
+| What | Where |
+|------|-------|
+| All app source, configs, server, client | `$APP_ROOT/` (top-level app dir) |
+| Design docs (PRD, UI design) | `docs/` (repo root) |
+
+All file paths below are relative to `$APP_ROOT/` unless explicitly prefixed with `docs/`.
+
+### Hard Constraints
+
+- **Workspace access:** Verify with `databricks current-user me --host {workspace_url}` before proceeding. If you get a 403, STOP and ask the user for a different workspace.
+- **Typegen noise:** `npm run dev` triggers `npm run typegen` via the `predev` hook. `TABLE_OR_VIEW_NOT_FOUND` errors are expected when no live SQL queries are configured. These do not block the app.
+- **App name:** Constructed below — do not use a shell variable named `USERNAME` (collides with system env vars on macOS/Linux).
+
+---
+
+### Step 1: Authenticate and Set Up Variables
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+# Authenticate to Databricks (creates / refreshes the named profile)
+PROFILE="{databricks_cli_profile}"
+databricks auth login --host {workspace_url} --profile $PROFILE
+
+# Derive app name from your username + use case
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+echo "App: $APP_NAME | Email: $EMAIL"
+
+# Validate and auto-truncate APP_NAME
+if [ ${#APP_NAME} -gt 26 ]; then
+  APP_NAME=$(echo "$APP_NAME" | cut -c1-26 | sed ''s/-$//'')
+  echo "Truncated to: $APP_NAME"
+fi
+if echo "$APP_NAME" | grep -q ''[^a-z0-9-]''; then
+  echo "ERROR: APP_NAME contains invalid characters: $APP_NAME"
+  echo "Must be lowercase letters, numbers, and hyphens only."
+fi
+
+# Top-level app directory (parity with {user_schema_prefix}_<use_case_slug>_dab). Run all commands from the repo root.
+APP_ROOT="$APP_NAME"
+echo "App root: $APP_ROOT"
+```
+
+**Important:** App names must be max 26 characters, lowercase letters/numbers/hyphens only (no underscores). The validation above catches issues automatically.
+
+---
+
+### Step 2: Install Agent Skills and Scaffold the AppKit App
+
+Read and follow **every step** in the `01-appkit-scaffold` skill at `@apps_lakebase/skills/01-appkit-scaffold/SKILL.md`. Do not skip any steps.
+
+The skill will guide you through:
+1. **Installing Databricks Agent Skills** — required before scaffolding. Do not skip this.
+2. **Scaffolding the AppKit project** into its own top-level directory `$APP_ROOT`
+
+**Parameters to use** (the skill needs these values):
+- **Profile:** Use `$PROFILE` (or select one via `databricks auth profiles`)
+- **App name:** Use `$APP_NAME` from Step 1
+- **Features:** None — scaffold a **blank** app (no `--features` flag)
+- **Description:** `"{use_case_slug} app"`
+- **Working directory:** Run from the **repo root** so the app is created at the top level as `$APP_ROOT/` (a sibling of `apps_lakebase/`, NOT inside it). Do **not** `cd apps_lakebase` first.
+
+After the skill completes scaffold + `npm install`, verify the bundle config:
+
+```bash
+# app.yaml has no name field (only the start command) — this is expected.
+# The app name lives in databricks.yml:
+grep "name:" $APP_ROOT/databricks.yml
+```
+
+If `databricks.yml` doesn''t contain `$APP_NAME`, update it manually.
+
+**From this point on, all file paths are relative to `$APP_ROOT/`** — this is your app root.
+
+---
+
+### Step 3: Read the PRD
+
+Review `@docs/design_prd.md` (parent `docs/` folder at repo root) to understand:
+
+- User personas and their needs
+- Key user journeys (Happy Path only)
+- Core features and requirements
+- Data requirements — what entities and relationships the UI needs to display
+
+---
+
+### Step 4: Build the App
+
+Read and follow the `02-appkit-build` skill at `@apps_lakebase/skills/02-appkit-build/SKILL.md`. The skill covers frontend components, design quality, routing, and testing. **Read every reference file the skill points to** — especially `references/llm-guardrails.md` and `references/design-quality.md` — before writing component code.
+
+**🔴 Preflight acknowledgement (before writing components).** Echo BOTH: (1) the skill''s design-quality rule in one line, AND (2) the brand identity you will theme to — the primary/secondary/accent colors and logo from the `## Branding Guidelines` section of this prompt (if present) or `@docs/design_prd.md`, plus the ONE deliberate aesthetic direction you are committing to. If no brand assets are provided, still state the aesthetic direction you are choosing.
+
+**Theme to the brand — do not ship the scaffold''s default look.** Apply the design-quality skill and the `## Branding Guidelines` section of this prompt (if present): set the `--primary`/`--secondary`/`--accent` oklch custom properties in `client/src/index.css` (edit the scaffold''s file incrementally — never regenerate it), load a distinctive display + body font pairing via `client/index.html` (avoid Inter/Roboto/Arial/system defaults), and place the brand logo in the header/navbar and as the favicon. Every color flows through CSS variables referenced by Tailwind classes (`bg-primary`, `text-primary-foreground`) — never inline hex.
+
+**Demo data strategy:** Use static mock data arrays directly in your components. All charts, tables, and data-driven components should use the `data` prop with hardcoded representative sample data. There is no live backend, no SQL warehouse, and no database at this stage — the goal is a fully functional UI with realistic-looking mock data.
+
+**Skip these parts of the build skill** (they are not relevant for a blank app):
+- SQL query file creation (`config/queries/`)
+- `npm run typegen` (type generation from SQL files)
+- `useAnalyticsQuery` hooks
+- `useMemo` on query parameters and `sql.*` helpers
+
+The backend only needs the `server()` plugin registered. The scaffold generates `.catch(console.error)` instead of `await` — **replace the entire `server/server.ts`** with:
+
+```typescript
+// REPLACE the scaffold-generated server/server.ts with this:
+import { createApp, server } from "@databricks/appkit";
+
+await createApp({
+  plugins: [server()],
+});
+```
+
+---
+
+### Step 5: Create UI Design Document
+
+Save a design overview to `@docs/ui_design.md` (parent `docs/` folder at repo root) describing:
+
+- Key screens/pages
+- Core components and their mock data sources
+- Navigation flow
+- Design direction and aesthetic choices
+- Visual and Brand: the aesthetic direction, brand palette (as `--primary`/`--secondary`/`--accent` oklch variables), typography pairing, and logo placement
+
+---
+
+### Step 6: Test Locally
+
+From your app directory (`$APP_ROOT/`):
+
+```bash
+# Free port 8000 if something is already bound to it
+lsof -ti:8000 | xargs kill -9 2>/dev/null || true
+
+npm run dev
+```
+
+**Note:** `npm run dev` triggers `npm run typegen` automatically via the `predev` hook. You may see `TABLE_OR_VIEW_NOT_FOUND` errors for queries referencing tables that don''t exist yet — this is expected and does not block the app from running.
+
+Open `http://localhost:8000` and verify:
+
+- The UI loads without console errors
+- Navigation works across pages
+- All interactive elements respond
+- Static mock data renders correctly in all components
+
+**Automated check (if browser is unavailable):**
+
+```bash
+curl -s -o /dev/null -w "%{http_code}" http://localhost:8000
+# Should return 200
+```
+
+**Visual verification** is recommended before proceeding. If you have access to the `web-devloop-tester` subagent, use it to check for console errors and layout issues.
+
+---
+
+### Summary Checklist
+
+Your job is complete when:
+
+- [ ] Databricks CLI is authenticated and `APP_NAME` is set
+- [ ] AppKit project is scaffolded at the top level as `$APP_ROOT/` (sibling of `apps_lakebase/`) as a blank app (no plugins)
+- [ ] Backend (`server/server.ts`) uses `await createApp({ plugins: [server()] })` (not `.catch(console.error)`)
+- [ ] Frontend (`client/src/`) implements key pages with mock data
+- [ ] Loading/error/empty states on every data-driven component
+- [ ] Themed to the brand — `--primary`/`--secondary`/`--accent` oklch variables set in `client/src/index.css`, brand fonts loaded, logo in header/navbar + favicon (no inline hex)
+- [ ] `tests/smoke.spec.ts` uses `data-testid` selectors (not text/role); key page elements have `data-testid` attributes
+- [ ] `@docs/ui_design.md` is created (parent docs folder)
+- [ ] `npm run dev` runs cleanly at `http://localhost:8000`
+- [ ] `databricks bundle validate` and `npm run lint && npm run typecheck && npm run build && npm test` pass (bundle config; lint, strict-mode TS errors, and smoke test regressions; use the script names in `package.json`). If your scaffold''s test script boots a local server (e.g. Playwright with a `webServer`), run it only after the first deploy, for the same reason as `apps validate`. (Optional) `databricks apps validate` — **Warning:** `databricks apps validate` boots the AppKit server locally; for Lakebase-backed apps that can create the app schema under YOUR identity instead of the app''s service principal (deploy-first rule), so only run it after the first deploy.
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, write (or append to) `$APP_ROOT/.vibecoding-state.md` with:
+- Step name (`## Scaffold, Build & Test`)
+- Key variable values (`APP_NAME`, `PROFILE`, workspace URL)
+- Any resolved issues or workarounds encountered during this phase
+
+Only proceed to deployment after local testing passes.',
+'You are a full-stack developer building a web application on Databricks AppKit. Your goal is to scaffold a blank AppKit project, implement a UI with mock data from a PRD, and test locally.
+
+Key requirements:
+
+- Scaffold a **blank** AppKit project (no plugins) using the `01-appkit-scaffold` skill
+- Read the PRD to understand user personas, journeys, and data requirements
+- Build the app using the `02-appkit-build` skill (frontend components, design quality, routing)
+- Use static mock data arrays in all components — no live backend, no SQL warehouse, no database
+- Create a UI design document describing screens, components, and navigation
+- Test locally at `http://localhost:8000` before proceeding
+
+CLI Best Practices:
+
+- Run from the repo root (the workshop project root); use `apps_lakebase/scripts/` for shared scripts
+- Run CLI commands outside the IDE sandbox to avoid SSL/TLS certificate errors
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Scaffold, Build, and Test Locally',
+'Scaffold a blank AppKit project, build UI with mock data from a PRD, test locally before deployment',
+4,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, replace the placeholders, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A completed PRD describing the app''s personas, pages, and journeys
+- ✅ Replaced `{workspace_url}` and `{use_case_slug}` in the prompt with your values
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant scaffolds a blank AppKit app and builds the UI from your PRD — on **mock data**
+**Step 4:** Confirm the app renders locally at `http://localhost:8000`, then stop — no database yet
+
+---
+
+## 2️⃣ What Are We Building?
+
+The first working version of the app: a real UI built from your PRD, running entirely on **mock data**. No database, no SQL warehouse — just the look, feel, and flows, so the design is settled before any data plumbing begins.
+
+```mermaid
+flowchart LR
+  prd["PRD (personas, pages, journeys)"] --> design["ui_design.md"]
+  design --> pages["AppKit pages + components"]
+  pages -->|"today"| mock["Mock data"]
+  pages -.->|"later"| live["Live Lakebase data"]
+```
+
+AppKit gives you a **React client** and a **Node server** in one project. Because the pages read from the app''s own API rather than hardcoded values, swapping in live data later is a contained change — not a rewrite.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Principle | Why it matters |
+|-----------|----------------|
+| **Mock-data-first** | Finishing the UI on placeholder data decouples design from data plumbing, so each can be reviewed on its own |
+| **AppKit client + server** | One TypeScript project with a React client and Node backend, type-safe end to end |
+| **A design doc as contract** | `ui_design.md` captures the pages and flows so the later wiring steps build against a fixed target |
+| **Local-first iteration** | Running on `localhost` makes design changes fast and cheap before anything is deployed |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **The assistant authenticates and scaffolds** a blank AppKit project (React client + Node server).
+2. **It reads the PRD** and designs the pages, components, and navigation.
+3. **It builds the UI on mock data**, so every page renders without a database.
+4. **It saves `ui_design.md`** and runs the app locally at `http://localhost:8000` for review.',
+'## Expected Output
+
+**Project directory tree:**
+
+```
+$APP_ROOT/
+├── app.yaml                    # App deployment configuration
+├── databricks.yml              # Databricks bundle config
+├── package.json                # Dependencies (@databricks/appkit, etc.)
+├── tsconfig.json
+├── server/
+│   └── server.ts               # AppKit backend (server plugin only)
+├── client/
+│   ├── index.html
+│   ├── vite.config.ts
+│   └── src/
+│       ├── main.tsx
+│       ├── App.tsx             # Root component with routing
+│       └── components/         # UI components with mock data
+└── tests/
+    └── smoke.spec.ts           # Smoke test (update selectors for your app)
+```
+
+Pages and components under `client/src/` will vary based on your PRD.
+
+**Terminal output — `npm run dev`:**
+
+Output format varies by AppKit version. Look for confirmation that the server is running on port 8000 and the Vite dev server is ready. You may see a Registered Routes table and `[appkit:server]`-prefixed log lines — this is normal.
+
+**Architecture — Local Development:**
+
+```mermaid
+graph LR
+    Browser["Browser<br/>localhost:8000"] --> Vite["Vite Dev Server<br/>(HMR + Proxy)"]
+    Vite --> AppKit["AppKit Backend<br/>(Node.js/Express)"]
+
+    subgraph local [Local Machine]
+        Browser
+        Vite
+        AppKit
+    end
+```
+
+**What you should see in the browser:**
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  My App                                    Dashboard | Details│
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
+│  │ Total    │  │ Active   │  │ Revenue  │  │ Growth   │   │
+│  │ Orders   │  │ Users    │  │ $12,450  │  │ +15.3%   │   │
+│  │ 1,247    │  │ 342      │  │          │  │          │   │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
+│                                                             │
+│  ┌─────────────────────────────┐  ┌────────────────────┐   │
+│  │  Orders by Status           │  │  Recent Activity   │   │
+│  │  ████████████ Completed 72% │  │  Order #1247 ...   │   │
+│  │  ██████      Pending   20% │  │  Order #1246 ...   │   │
+│  │  ███         Cancelled  8% │  │  Order #1245 ...   │   │
+│  │                             │  │  Order #1244 ...   │   │
+│  └─────────────────────────────┘  └────────────────────┘   │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Verification — curl test:**
+
+```bash
+$ curl -s http://localhost:8000 | head -1
+<!DOCTYPE html>
+```',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- cursor_copilot_ui_design (genie-code fork) — prescriptive paths + directives; BUILD-ONLY (scaffold + author UI, no local npm/localhost, deploy deferred to step 05); app authored under <APP_ROOT>; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -1475,6 +1825,512 @@ graph LR
 └──────────────────────────────┴──────────┴────────────────────────┘
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- workspace_setup_deploy v2: the `apps get` check reads `.app_status.state` RUNNING + `.compute_status.state` ACTIVE (there is no `.status.state`); the pre-deploy gate is bundle validate + the lint/typecheck/build/test gate, and `databricks apps validate` is optional, only after the first deploy (supersedes input_id 4)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1341, 'workspace_setup_deploy',
+'## Your Task
+
+Deploy the Lakebase-wired web application to Databricks Apps and run comprehensive end-to-end testing. This is the first deploy with Lakebase code — the Service Principal will create the database schema, tables, and seed data on startup.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**Workspace:** `{workspace_url}`
+
+**Working directory:** Run all commands from the **repo root**. The scaffolded AppKit app lives in its own top-level directory `$APP_ROOT/` (= `<app_name>/` at the repo root, a sibling of `apps_lakebase/` — NOT nested inside it).
+
+**Prerequisite:** Complete the **Wire Lakebase Backend** step first. Local testing must pass with mock fallback data before deployment.
+
+---
+
+### Deployment Constraints
+
+- Databricks App names must use only lowercase letters, numbers, and dashes (no underscores). Use hyphens: `my-app-name` not `my_app_name`.
+- App names are max 26 characters.
+
+---
+
+### Step 1: Set Variables and Validate Lakebase Config
+
+Derive your app name and auto-detect a CLI profile for the target workspace:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (resolved channel in `## Environment Capabilities`; SDK `w.apps.deploy(...)` fallback per `genie-code-environment`).
+
+```bash
+PROFILE="{databricks_cli_profile}"
+TARGET_HOST="{workspace_url}"
+
+# Fallback: if the session-level profile is empty, auto-detect from the workspace URL.
+if [ -z "$PROFILE" ]; then
+  PROFILE=$(databricks auth profiles --output json 2>/dev/null \
+    | jq -r --arg host "$TARGET_HOST" \
+      ''[.profiles[] | select(.host == $host)] | .[0].name // empty'')
+fi
+
+# Fallback: if still empty, prompt the user to authenticate and re-detect.
+if [ -z "$PROFILE" ]; then
+  echo "No profile found for $TARGET_HOST — creating one..."
+  databricks auth login --host "$TARGET_HOST"
+  PROFILE=$(databricks auth profiles --output json 2>/dev/null \
+    | jq -r --arg host "$TARGET_HOST" \
+      ''[.profiles[] | select(.host == $host)] | .[0].name // empty'')
+fi
+
+echo "Using profile: $PROFILE"
+
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+APP_ROOT="$APP_NAME"   # top-level app dir at the repo root (parity with {user_schema_prefix}_<use_case_slug>_dab)
+```
+
+Verify `app.yaml` has the Lakebase-specific environment variables (in addition to the generic checks the deploy skill performs):
+
+```bash
+grep "valueFrom.*postgres" $APP_ROOT/app.yaml && echo "LAKEBASE_ENDPOINT: OK"
+grep "postgres_project" $APP_ROOT/databricks.yml && echo "Bundle resources: OK"
+```
+
+Then validate the bundle config (never boots the app) and run the local quality gate:
+
+```bash
+cd $APP_ROOT && databricks bundle validate --profile $PROFILE && npm run lint && npm run typecheck && npm run build && npm test
+```
+
+Fix any errors before deploying. If your scaffold''s test script boots a local server (e.g. Playwright with a `webServer`), run it only after the first deploy, for the same reason as `apps validate`. `databricks apps validate --profile $PROFILE` is optional. **Warning:** `databricks apps validate` boots the AppKit server locally; for Lakebase-backed apps that can create the app schema under YOUR identity instead of the app''s service principal (deploy-first rule), so only run it after the first deploy.
+
+You should see `valueFrom: postgres` for `LAKEBASE_ENDPOINT` in `app.yaml` and `postgres_projects` in `databricks.yml`. The platform auto-injects `PGHOST`, `PGPORT`, `PGDATABASE`, `PGSSLMODE` from the bundle resource binding — these should NOT appear as static values in `app.yaml`.
+
+> **Do NOT declare `postgres_branches` or `postgres_endpoints`** in `databricks.yml`. Lakebase Autoscaling auto-creates the default `production` branch and `primary` endpoint with the project. Declaring them causes Terraform "already exists" errors.
+
+---
+
+### Step 1b: Complete Lakebase Two-Phase Resource Binding
+
+The **Setup Lakebase** step declared `postgres_projects` in `databricks.yml` (Phase 1). Before deploying, you must complete Phase 2: add the `app.resources.postgres` binding so `valueFrom: postgres` resolves at runtime.
+
+**If this is the first deploy** (project does not exist yet), deploy once to create the project, then discover the database ID:
+
+```bash
+cd $APP_ROOT
+databricks apps deploy --profile $PROFILE
+# Wait for deploy to complete, then:
+DB_ID=$(databricks postgres list-databases projects/$APP_NAME/branches/production \
+  --profile $PROFILE --output json | jq -r ''.[0].name'')
+echo "Database ID: $DB_ID"
+```
+
+**If the project already exists** (from a prior deploy), just discover the database ID:
+
+```bash
+DB_ID=$(databricks postgres list-databases projects/$APP_NAME/branches/production \
+  --profile $PROFILE --output json | jq -r ''.[0].name'')
+echo "Database ID: $DB_ID"
+```
+
+Then add the `resources` array to your `apps.app` resource in `databricks.yml`. Your final file should have BOTH `postgres_projects` (from Setup Lakebase) AND the new `app.resources.postgres` binding:
+
+```yaml
+# Complete databricks.yml after Phase 2 binding.
+# IMPORTANT: postgres_projects from Setup Lakebase MUST remain.
+# Only the ''resources'' array under apps.app is new.
+resources:
+  apps:
+    app:
+      name: "<APP_NAME>"
+      source_code_path: ./
+      resources:                          # <-- NEW: add this block
+        - name: "postgres"
+          postgres:
+            branch: "projects/<APP_NAME>/branches/production"
+            database: "projects/<APP_NAME>/branches/production/databases/<DB_ID>"
+            permission: "CAN_CONNECT_AND_CREATE"
+
+  postgres_projects:                      # <-- KEEP: from Setup Lakebase step
+    my_db:
+      project_id: <APP_NAME>
+      # ... existing settings from Setup Lakebase ...
+```
+
+Replace `<APP_NAME>` and `<DB_ID>` with actual values. **Keep all existing `postgres_projects` settings** — only add the `resources` array under `apps.app`.
+
+> **Why this matters:** `valueFrom: postgres` in `app.yaml` resolves against the **app''s resource list** (`apps.app.resources`), not the top-level bundle resources (`postgres_projects`). Without `app.resources.postgres`, the platform cannot inject `LAKEBASE_ENDPOINT` and the app falls back to mock data silently.
+
+For the full schema reference, see `@apps_lakebase/skills/04-appkit-plugin-add/references/plugin-lakebase.md` section "app.resources.postgres Schema Reference".
+
+---
+
+### Step 2: Deploy (SP Creates Database Objects)
+
+Read and follow the `03-appkit-deploy` skill at `@apps_lakebase/skills/03-appkit-deploy/SKILL.md`. Run all skill commands from the app root `$APP_ROOT/` (or the repo root, `cd`-ing into `$APP_ROOT` as needed).
+
+The skill covers: config validation, build, deploy, UI verification, error diagnosis (3-iteration fix loop), and workspace app limit handling.
+
+This is the first deploy with Lakebase code. The Service Principal runs the DDL in `server.ts` on startup, creating the schema, tables, and seed data. The SP owns all database objects it creates.
+
+> **Deploy-first requirement (from [agent-skills lakebase.md](https://github.com/databricks/databricks-agent-skills/blob/main/skills/databricks-apps/references/appkit/lakebase.md)):** The SP must create the schema to own it. If you ran local dev before deploying, the schema is owned by your personal credentials and the SP cannot access it. In that case, drop the schema from the Lakebase SQL Console and redeploy.
+
+> **SP permissions:** The Service Principal is auto-granted `CONNECT_AND_CREATE` via the `app.resources.postgres` binding (with `permission: CAN_CONNECT_AND_CREATE`). No manual grants are needed. If you see permission errors, verify the `app.resources.postgres` binding is declared in `databricks.yml` (see Step 1b).
+
+**Timing:** First deploys take 3-5 minutes (npm install runs on the platform). Redeployments take 1-3 minutes. Use `databricks apps logs $APP_NAME --follow --profile $PROFILE` to stream logs in real-time instead of polling repeatedly.
+
+**Important:** Always use `databricks apps deploy` — never `databricks apps start` — to push code changes. `databricks apps deploy` runs the full pipeline (build + bundle deploy + start). `apps start` only resumes a stopped app without updating code, and may hang if compute is in STOPPED state.
+
+After the skill completes, verify the app status is RUNNING before testing:
+
+```bash
+databricks apps get $APP_NAME --output json --profile $PROFILE | jq ''{app: .app_status.state, compute: .compute_status.state, url: .url}''
+
+APP_URL=$(databricks apps get $APP_NAME --output json --profile $PROFILE | jq -r ''.url'')
+echo "App URL: $APP_URL"
+```
+
+The primary readiness signal is `compute_status.state: ACTIVE`. Expect `app_status.state: RUNNING` (there is no `.status.state` field on `apps get`). A successful deploy does not by itself mean the app is running — confirm with this check. If `compute` is not `ACTIVE`, wait 30 seconds and re-check.
+
+**Warning:** `databricks bundle deploy` resets the app''s resource list to match `databricks.yml`. If no code changes are needed since the **Wire Lakebase Backend** step, you may skip redeployment — the app is already running.
+
+---
+
+### Rule: Before Testing ANY API Endpoint
+
+1. Read `server/server.ts` (or equivalent) to identify all registered routes, HTTP methods, and request body schemas
+2. For POST/PUT endpoints, extract exact field names from the INSERT/UPDATE SQL statements
+3. Read the seed data file (`server/mock-data.ts` or equivalent) for exact values needed by lookup/filter endpoints (reference numbers, emails, IDs)
+4. Construct test payloads that match the actual code — do NOT guess based on REST conventions
+5. Only test routes that actually exist in the code
+
+DO NOT guess request body fields or assume standard REST endpoints exist (e.g., `GET /api/bookings` may not exist even if `POST /api/bookings` does).
+
+> **Smoke test selectors:** If the app includes `tests/smoke.spec.ts` (from AppKit scaffold), update heading and text selectors to match your app''s actual content before running the smoke test (`npm test`). The default template assertions will fail for custom apps. See [testing.md](https://github.com/databricks/databricks-agent-skills/blob/main/skills/databricks-apps/references/testing.md).
+
+---
+
+### Step 3: Test All Backend APIs
+
+Databricks Apps require authentication. Get a bearer token, then test:
+
+```bash
+TOKEN=$(databricks auth token --profile $PROFILE | jq -r ''.access_token'')
+AUTH_HEADER="Authorization: Bearer $TOKEN"
+```
+
+> **Token expiry:** Databricks Apps bearer tokens can expire quickly. If any `curl` call returns an empty `{}` response, check the HTTP status code — it is likely 401 (expired token). The Databricks Apps proxy returns `{}` instead of a standard 401 body. Refresh the token before each test batch:
+>
+> ```bash
+> TOKEN=$(databricks auth token --profile $PROFILE | jq -r ''.access_token'')
+> ```
+
+```bash
+# Health endpoint
+curl -s -H "$AUTH_HEADER" "$APP_URL/api/health/lakebase" | jq .
+
+# Test each data endpoint used by your UI pages.
+# Replace with your actual API endpoints:
+curl -s -H "$AUTH_HEADER" "$APP_URL/api/orders" | jq .
+# curl -s -H "$AUTH_HEADER" "$APP_URL/api/bookings" | jq .
+# curl -s -H "$AUTH_HEADER" "$APP_URL/api/listings" | jq .
+# ... add all endpoints that fetch from Lakebase
+```
+
+If `curl` returns HTML (a login page) or 401, the token may have expired. Re-run the `TOKEN=...` line to refresh it.
+
+**Verify each response includes:**
+
+- `"source": "live"` (not `"mock"`) when Lakebase is connected
+- Actual data rows from your Lakebase tables
+- Health endpoint returns `{ "status": "connected", "source": "live" }`
+
+If any endpoint returns `"source": "mock"`, there is a Lakebase connection issue — proceed to Step 5.
+
+---
+
+### Step 4: Check Logs for Lakebase Connections
+
+```bash
+databricks apps logs $APP_NAME --tail-lines 100 --search lakebase --profile $PROFILE
+```
+
+You should see INFO logs showing:
+
+- `ConnectionPool initialised` — the Lakebase plugin started successfully
+- Connection attempts to Lakebase (may include retries on first connect after scale-to-zero wake)
+- `[Lakebase]` prefixed query logs with row counts for each endpoint
+
+If the `--search` flag is not supported by your CLI version, fall back to:
+
+```bash
+databricks apps logs $APP_NAME --tail-lines 100 --profile $PROFILE | grep -i lakebase
+```
+
+---
+
+### Step 5: Fix Lakebase Errors (up to 3 iterations)
+
+If Lakebase-specific errors occur (the deploy skill already handles generic AppKit errors), check the logs:
+
+```bash
+databricks apps logs $APP_NAME --tail-lines 100 --profile $PROFILE
+```
+
+#### Lakebase-Specific Errors
+
+| Error | Cause | Fix |
+|-------|-------|-----|
+| `ERR_MODULE_NOT_FOUND` for `@databricks/lakebase` | Package not installed | Verify `@databricks/lakebase` is in `package.json` dependencies; redeploy |
+| `error resolving resource postgres for env LAKEBASE_ENDPOINT: resource postgres not found` | `app.yaml` uses `valueFrom: postgres` but no `postgres` resource in `databricks.yml`; `bundle deploy` stripped it | Add the `app.resources.postgres` binding to `databricks.yml` (see Step 1b); redeploy |
+| `LAKEBASE_ENDPOINT is not set` or `PGHOST is not set` | Missing app resource binding | Verify `valueFrom: postgres` in `app.yaml` and that `apps.app.resources` has a `postgres` entry in `databricks.yml` (see Step 1b); redeploy |
+| `role "xxxxxxxx-xxxx-..." does not exist` | Service Principal lacks Lakebase role | Re-deploy the app so the SP re-creates and owns objects. If the SP was just created, grant via SQL (see Step 2 callout) |
+| `permission denied for sequence` | SP lacks GRANT on sequences for SERIAL columns | Re-deploy the app so the SP re-creates objects, or grant manually: `GRANT ALL ON ALL SEQUENCES IN SCHEMA <DB_SCHEMA> TO "<sp-id>";` |
+| `Connection attempt 1/5 failed` | Normal on first request — Lakebase autoscaling cold start | Wait and retry. The connection pool handles retries automatically |
+| `token''s identity did not match` | OAuth token mismatch | Verify `app.yaml` has correct static env vars; do NOT set `PGUSER` or `PGPASSWORD` manually |
+| `permission denied for schema` / `must be owner of schema` | Schema owned by another identity (e.g., from a prior deploy or local dev) | Drop the schema (`DROP SCHEMA <DB_SCHEMA> CASCADE;`) from the Lakebase SQL Console and redeploy so the SP re-creates it |
+
+> **Note:** If you previously ran an older version of the **Wire Lakebase Backend** step that deployed the app, you may have schema ownership conflicts. Drop the schema from the Lakebase SQL Console and redeploy to let the SP recreate it cleanly.
+
+**Fix cycle:**
+
+1. Identify the error from logs
+2. Apply the fix in `$APP_ROOT/`
+3. Redeploy: `cd $APP_ROOT && databricks apps deploy --profile $PROFILE`
+4. Wait for the app to reach RUNNING state (stream logs with `databricks apps logs $APP_NAME --follow --profile $PROFILE`)
+5. Re-test endpoints
+
+Repeat up to 3 times. If errors persist after 3 attempts, report them for manual investigation.
+
+---
+
+### Step 6: Idle Connection Test (CRITICAL)
+
+After confirming all endpoints return `"source": "live"`, wait 3-5 minutes without interacting with the app. Lakebase autoscaling instances may scale to zero during idle periods.
+
+After waiting, reload the app in your browser and re-test:
+
+```bash
+TOKEN=$(databricks auth token --profile $PROFILE | jq -r ''.access_token'')
+curl -s -H "Authorization: Bearer $TOKEN" "$APP_URL/api/health/lakebase" | jq .
+```
+
+**Expected:** Still returns `"source": "live"`. The AppKit Lakebase plugin handles automatic OAuth token refresh and connection pool recovery.
+
+If it returns `"source": "mock"` or the health check shows `"disconnected"`, check logs for `terminating connection` or `Connection attempt failed` errors:
+
+```bash
+databricks apps logs $APP_NAME --tail-lines 50 --profile $PROFILE
+```
+
+The connection pool should recover automatically after the autoscaling instance wakes. If it does not recover after 2-3 page reloads, verify pool settings configured in the **Wire Lakebase Backend** step (`lakebase({ pool: { ... } })` in `server.ts`).
+
+---
+
+### Step 7: Grant Local Development Permissions (Optional)
+
+After deployment, you can optionally grant your Databricks identity access to the Lakebase database for local development against live data.
+
+**Option 1: `databricks_superuser` via Lakebase UI (recommended — simpler)**
+
+1. Open the Lakebase Autoscaling UI (Compute > Lakebase Postgres > your project)
+2. Navigate to the Branch Overview page for `production`
+3. Click **Add role** (or **Edit role** if your OAuth role already exists)
+4. Select your Databricks identity as the principal and check the **`databricks_superuser`** system role
+
+This grants full DML access (read/write) to all objects in the branch. `databricks_superuser` has DML access but NOT DDL (create schema/table) — the SP already created objects during deploy. Reference: [AppKit Lakebase docs - Local development](https://databricks.github.io/appkit/docs/plugins/lakebase#local-development)
+
+**Option 2: Fine-grained SQL grants (for schema-level control)**
+
+```sql
+CREATE EXTENSION IF NOT EXISTS databricks_auth;
+
+DO $$
+DECLARE
+  subject TEXT := ''<YOUR_EMAIL>'';
+  schema TEXT := ''<DB_SCHEMA>'';
+BEGIN
+  PERFORM databricks_create_role(subject, ''USER'');
+  EXECUTE format(''GRANT CONNECT ON DATABASE "databricks_postgres" TO %I'', subject);
+  EXECUTE format(''GRANT ALL ON SCHEMA %s TO %I'', schema, subject);
+  EXECUTE format(''GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA %s TO %I'', schema, subject);
+  EXECUTE format(''GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA %s TO %I'', schema, subject);
+  EXECUTE format(''ALTER DEFAULT PRIVILEGES IN SCHEMA %s GRANT ALL ON TABLES TO %I'', schema, subject);
+  EXECUTE format(''ALTER DEFAULT PRIVILEGES IN SCHEMA %s GRANT ALL ON SEQUENCES TO %I'', schema, subject);
+END $$;
+```
+
+**How to run this SQL** — choose one method:
+
+1. **Lakebase SQL Console** — open the Lakebase project in the Databricks UI (Compute > Lakebase Postgres > your project), click the branch, and use the built-in SQL editor.
+
+2. **`psql` with OAuth credentials:**
+   ```bash
+   # Generate short-lived credentials (endpoint path is a REQUIRED positional argument)
+   ENDPOINT="projects/{user_app_name}/branches/production/endpoints/primary"
+   CREDS=$(databricks postgres generate-database-credential "$ENDPOINT" \
+     --profile $PROFILE --output json)
+   PGUSER="$(databricks current-user me --output json --profile $PROFILE | jq -r ''.userName'')"
+   PGPASSWORD=$(echo "$CREDS" | jq -r ''.token'')
+
+   # Connect
+   PGPASSWORD=$PGPASSWORD psql -h {LAKEBASE_HOST} -U $PGUSER -d databricks_postgres --set=sslmode=require
+   ```
+
+After granting, verify local connectivity:
+
+```bash
+cd $APP_ROOT
+lsof -ti:8000 | xargs kill -9 2>/dev/null || true
+npm run dev
+# In another terminal:
+curl -s http://localhost:8000/api/health/lakebase | jq .
+# Expected: { "status": "connected", "source": "live" }
+```
+
+---
+
+### Summary
+
+Your job is complete when:
+
+- [ ] Databricks App is deployed and running
+- [ ] Web UI is accessible at the app URL (React application, not an error page)
+- [ ] ConnectionStatus shows "Live Data" (connected to Lakebase)
+- [ ] `GET /api/health/lakebase` returns `{ "status": "connected", "source": "live" }`
+- [ ] All data API endpoints return `"source": "live"` with real data from Lakebase
+- [ ] No errors in the app logs
+- [ ] Idle connection test passes (still "Live Data" after 3-5 minutes idle)
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, append to `$APP_ROOT/.vibecoding-state.md` with:
+- Step name (`## Deploy and E2E Test`)
+- Key variable values (`APP_URL`, test results summary)
+- Any resolved issues or workarounds encountered during this phase
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "workspace_setup_deploy"`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "workspace_setup_deploy"`, `gate: "Infrastructure healthy"`, `captured: {app_name, app_url}`.
+
+**Gate:** `Infrastructure healthy` — the Lakebase-wired app is deployed and RUNNING, the health endpoint reports source live, and the idle-resilience re-test still reports live.',
+'You are a QA engineer deploying and running end-to-end tests for an AppKit web application with Lakebase. Your goal is to deploy the Lakebase-wired app to Databricks Apps (where the Service Principal creates database objects on first boot), verify Lakebase connectivity and API correctness, and test connection resilience after idle periods.
+
+Key requirements:
+
+- Validate Lakebase config in `app.yaml` before deploying
+- Deploy using the `03-appkit-deploy` skill (SP creates schema/tables on first boot)
+- Test all backend API endpoints with bearer token authentication
+- Check app logs for healthy Lakebase connections
+- Fix Lakebase-specific errors (up to 3 iterations)
+- Optionally grant local dev permissions for post-deploy local testing
+- Run the critical idle connection test (3-5 minutes idle, then re-test)
+- Consult the [databricks-agent-skills references](https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-apps/references/appkit) for Lakebase patterns, platform constraints, and testing guidance
+
+CLI Best Practices:
+
+- Run from the repo root (the workshop project root); use `apps_lakebase/scripts/` for shared scripts
+- Run CLI commands outside the IDE sandbox to avoid SSL/TLS certificate errors
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Deploy and E2E Test with Lakebase',
+'Deploy the Lakebase-wired app to Databricks Apps, test APIs, check logs, verify idle resilience',
+8,
+'## How to Use
+
+1. **Copy the generated prompt**
+2. **Replace** `{workspace_url}` and `{use_case_slug}` with your values
+3. **Paste into your coding assistant**
+4. The code assistant will:
+   - Validate Lakebase config in `app.yaml`
+   - Deploy the app (SP creates database objects on first boot)
+   - Read server.ts to identify actual routes before testing
+   - Test all backend API endpoints with bearer token auth
+   - Check logs for healthy Lakebase connections
+   - Fix any Lakebase-specific errors (up to 3 iterations)
+   - Optionally grant local dev permissions
+   - Run the idle connection test
+
+**Note:** This is the final step. After this, your AppKit application is fully deployed with Lakebase backend verified end-to-end.',
+'## Expected Output
+
+**Full API test battery:**
+
+```json
+$ curl -s "$APP_URL/api/health/lakebase" | jq .
+{
+  "status": "connected",
+  "source": "live"
+}
+
+$ curl -s "$APP_URL/api/orders" | jq .
+{
+  "data": [
+    { "id": 1, "user_id": "demo-user", "amount": 99.99, "status": "completed", "created_at": "2026-04-10T14:45:00Z" },
+    { "id": 2, "user_id": "alice",      "amount": 45.00, "status": "pending",   "created_at": "2026-04-10T14:46:00Z" },
+    { "id": 3, "user_id": "bob",        "amount": 72.50, "status": "completed", "created_at": "2026-04-10T14:47:00Z" }
+  ],
+  "source": "live"
+}
+```
+
+**App logs — healthy Lakebase connections:**
+
+Log format varies by AppKit version. Check `databricks apps logs $APP_NAME --tail-lines 30 --profile $PROFILE` for: Lakebase plugin loaded, ConnectionPool initialized, DDL executed, server listening on port 8000, and `[Lakebase]`-prefixed query logs. Absence of ERROR-level messages indicates a healthy startup.
+
+**Idle connection test timeline:**
+
+```
+T+0:00  ───── All endpoints return "source": "live" ✓
+        │
+        │     (no interaction — app idle)
+        │
+T+3:00  ───── Lakebase may scale to zero
+        │
+T+5:00  ───── Reload browser + re-test
+        │
+        ▼
+        curl /api/health/lakebase → { "status": "connected", "source": "live" } ✓
+        ConnectionPool auto-recovered after cold start
+```
+
+**Architecture — Final Production State:**
+
+```mermaid
+graph LR
+    User["User Browser<br/>(HTTPS)"] --> DatabricksApps["Databricks Apps<br/>(Managed Hosting)"]
+    DatabricksApps --> AppKit["AppKit Server<br/>(Node.js)"]
+    AppKit -->|"All data operations"| Lakebase["Lakebase PostgreSQL"]
+    AppKit -.->|"OAuth token refresh<br/>(automatic, every 58min)"| TokenService["Databricks Auth"]
+
+    subgraph cloud [Databricks Cloud]
+        DatabricksApps
+        AppKit
+        Lakebase
+        TokenService
+    end
+```
+
+**Final verification dashboard:**
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│  E2E Verification Results                                        │
+├──────────────────────────────┬──────────┬────────────────────────┤
+│  Test                        │  Status  │  Details               │
+├──────────────────────────────┼──────────┼────────────────────────┤
+│  App deployed & RUNNING      │  PASS ✓  │  State: RUNNING        │
+│  UI loads in browser         │  PASS ✓  │  React app rendered    │
+│  /api/health/lakebase        │  PASS ✓  │  source: live          │
+│  /api/orders                 │  PASS ✓  │  3 rows, source: live  │
+│  App logs — no errors        │  PASS ✓  │  ConnectionPool OK     │
+│  Idle test (5 min)           │  PASS ✓  │  Auto-recovered        │
+│  ConnectionStatus UI         │  PASS ✓  │  Shows "Live Data"     │
+├──────────────────────────────┼──────────┼────────────────────────┤
+│  TOTAL                       │  7/7 ✓   │  All tests passed      │
+└──────────────────────────────┴──────────┴────────────────────────┘
+```',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- workspace_setup_deploy (genie-code fork) — prescriptive paths + directives; deploys the Lakebase-wired app under <APP_ROOT> via the SDK SNAPSHOT path (w.apps.deploy; build runs server-side; the SP runs the DDL on first boot) after confirming the REST-attached postgres binding, then E2E-tests every API + the idle reconnect through the 3-hop OAuth session; NO local npm/localhost/auth login, NO bundle-level redeploy of the app; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
@@ -6497,6 +7353,224 @@ $ curl -s -X POST "${APP_URL}/api/serving/invoke" \
 **Browser:** The app shows a streaming chat interface where user messages get progressive responses from the agent.',
 true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
+-- wire_ui_agent v3: real status keys (`.state.ready` expects "READY"; `apps get` reads `.app_status.state` RUNNING + `.compute_status.state` ACTIVE — there is no `.status.state`); the app must declare the `model-serving` user scope (supersedes input_id 113) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1330, 'wire_ui_agent',
+'## Your Task
+
+Wire the deployed agent endpoint from Step 16 into the existing AppKit application using the Serving plugin.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` — it contains the serving endpoint name and UC model name from Step 16 (Build & Deploy Agent).
+
+**Workspace:** `{workspace_url}`
+
+**Working directory:** Run all commands from the **repo root**. The scaffolded AppKit app lives in its own top-level directory `$APP_ROOT/` (= `<app_name>/` at the repo root, a sibling of `apps_lakebase/` — NOT nested inside it). `$APP_ROOT` is recorded in `.vibecoding-state.md` from the **Scaffold, Build & Test** step; if running standalone, set `APP_ROOT="$APP_NAME"`.
+
+**Prerequisite:** Step 16 completed — the agent endpoint is deployed on Databricks Model Serving and in `READY` state. The AppKit app is already deployed with Lakebase wiring (from Step 19).
+
+**Prerequisite — OAuth scope:** the app must declare the `model-serving` user scope (`user_api_scopes: [model-serving]`, skill 06 Step 2c). The serving routes run on behalf of the signed-in user, and the `CAN_QUERY` resource alone is not enough. Without the scope, every invoke fails with `Invalid scope, required scopes: model-serving, model-serving-inference` even though the endpoint is READY.
+
+---
+
+### Step 1: Verify Endpoint
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (resolved channel in `## Environment Capabilities`; SDK `w.apps.deploy(...)` fallback per `genie-code-environment`).
+
+```bash
+ENDPOINT_NAME="<FROM_STEP_16_OR_VIBECODING_STATE>"
+databricks serving-endpoints get $ENDPOINT_NAME --profile $PROFILE --output json | jq ''.state.ready''
+```
+
+Expect `"READY"`. If it is not READY, wait and re-check before wiring the UI.
+
+---
+
+### Step 2: Register the Serving Plugin
+
+Read and follow `@apps_lakebase/skills/04-appkit-plugin-add/SKILL.md` with `@apps_lakebase/skills/04-appkit-plugin-add/references/plugin-serving.md` to add the Serving plugin to the existing AppKit project.
+
+The skill covers: importing `serving` in `server/server.ts`, adding the serving endpoint as an app resource with `CAN_QUERY`, and configuring `app.yaml`.
+
+**Before importing `serving`**, run the plugin availability check from `@apps_lakebase/skills/04-appkit-plugin-add/SKILL.md` Step 1b. If `serving` is `undefined` in your installed AppKit version, stop and follow `@apps_lakebase/skills/06-appkit-serving-wiring/references/custom-proxy-fallback.md` instead of Step 3 below.
+
+> **Critical gotcha — env var name mismatch:** The platform injects `SERVING_ENDPOINT=<name>` via the resource binding, but the AppKit Serving plugin reads `DATABRICKS_SERVING_ENDPOINT_NAME`. You MUST use the name `DATABRICKS_SERVING_ENDPOINT_NAME` with `valueFrom: serving-endpoint` in `app.yaml`.
+
+---
+
+### Step 3: Wire Frontend and Deploy
+
+Read `@apps_lakebase/skills/06-appkit-serving-wiring/SKILL.md` starting at **Step 4** for the streaming chat pattern. Also read `@apps_lakebase/skills/06-appkit-serving-wiring/references/chat-ui-patterns.md` for conversation state management.
+
+The skill covers:
+
+- **Step 4** — Streaming chat: `useServingStream` hook, conversation state in `useState`, `onComplete` handler, `reset()` between turns
+- **Step 5** — Invoke (optional): `useServingInvoke` for single-shot queries
+- **Step 6** — Server-side proxy (optional): `server.extend()` for post-processing agent responses
+- **Step 8** — Build gate: `npm run build` must pass (do NOT run `npm run dev` — env vars not set yet)
+- **Step 9** — Deploy and test: `databricks apps deploy`, verify `/api/serving/invoke`, check frontend
+
+---
+
+### Build Gate
+
+```bash
+cd $APP_ROOT
+npm run build
+```
+
+> **Do NOT run `npm run dev`.** The Serving plugin throws `ConfigurationError` when `DATABRICKS_SERVING_ENDPOINT_NAME` is not set. This env var is injected by the platform after deploy.
+
+---
+
+### Deploy
+
+Before `databricks apps deploy`, read `@apps_lakebase/skills/03-appkit-deploy/SKILL.md` Prerequisites — in particular the `package-lock.json` rule in `@apps_lakebase/skills/03-appkit-deploy/references/lockfile-and-recreation.md`. Do NOT run `rm -f package-lock.json && npm install` locally before deploying.
+
+Deploy using the `03-appkit-deploy` skill pattern:
+
+```bash
+cd $APP_ROOT
+databricks apps deploy --profile $PROFILE
+```
+
+If deployment fails, check logs with `databricks apps logs $APP_NAME --tail-lines 100 --profile $PROFILE` and match against the Gotchas table in the `06-appkit-serving-wiring` skill. Fix and redeploy up to 3 times.
+
+---
+
+### Checklist
+
+- [ ] Plugin export verified via `node -e` one-liner BEFORE importing (skill 04 Step 1b)
+- [ ] If `serving` is undefined, Step 6c custom proxy used (not a guessed import)
+- [ ] Custom proxy (if used) calls `config.authenticate(headers)` — NOT `config.getToken()` (skill 06 Step 6c)
+- [ ] Custom proxy (if used) transforms `messages` → `input` before forwarding (skill 06 Step 6c)
+- [ ] Frontend parser handles BOTH Responses API and OpenAI chunk formats (skill 06 Step 4c)
+- [ ] `databricks.yml` serving_endpoint resource uses `name:` NOT `endpoint_name:` (skill 04 references/plugin-serving.md)
+- [ ] Domain question (e.g., "what are top bookings?") returns real data, not just a greeting (skill 06 Step 9d)
+- [ ] Serving plugin registered in `server/server.ts` (skill 04 plugin-add)
+- [ ] `DATABRICKS_SERVING_ENDPOINT_NAME` in `app.yaml` with `valueFrom: serving-endpoint`
+- [ ] App declares the `model-serving` user scope (`user_api_scopes: [model-serving]`, skill 06 Step 2c)
+- [ ] Streaming chat component renders in the UI (skill 06 Step 4)
+- [ ] `npm run build` passes with zero errors (skill 06 Step 8)
+- [ ] `package-lock.json` not regenerated locally before deploy (skill 03 references/lockfile-and-recreation.md)
+- [ ] App redeployed and in RUNNING state (skill 06 Step 9)
+- [ ] `/api/serving/invoke` returns a valid agent response
+- [ ] Multi-turn conversation works (second message includes first exchange)
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, append to `$APP_ROOT/.vibecoding-state.md`:
+- Step name (`## Wire Agent to AppKit UI (Step 17)`)
+- Serving plugin registered in `server/server.ts`
+- `DATABRICKS_SERVING_ENDPOINT_NAME` bound in `app.yaml`
+- Chat component added to UI
+- Streaming responses verified
+- Agent endpoint name (from Step 16)
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "wire_ui_agent"`, `require_prior_gate: {prompt_id: "agent_framework", gate: "Agent endpoint READY"}`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code. This is an app-track prompt, so `state_file_root` resolves to `app_root` (`<artifact_root>/<app_name>` = `$APP_ROOT`) and state is written to `$APP_ROOT/.vibecoding-state.md`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "wire_ui_agent"`, `gate: "Agent wired to UI"`, `captured: {serving_endpoint_name, app_name}`.
+
+**Gate:** `Agent wired to UI` — the app build passes, the app is RUNNING, and the serving-invoke route returns a valid agent response.',
+'You are a senior AppKit engineer wiring a Databricks Model Serving endpoint into an existing AppKit application. You use the AppKit Serving plugin — not custom API routes, not direct fetch calls, not FastAPI middleware.
+
+Key requirements:
+
+- Use the `06-appkit-serving-wiring` skill for all wiring patterns
+- Use the `04-appkit-plugin-add` skill to register the Serving plugin
+- Do NOT improvise npm lifecycle hooks, platform-detection conditionals, or workarounds that skip the platform''s build pipeline
+- Use `npm run build` as the build gate — do NOT run `npm run dev` before the first deploy with the Serving plugin (env vars won''t be set)
+- Run from the repo root; the app lives at `$APP_ROOT/` (top-level app dir)
+
+> **When in doubt, consult these authoritative sources before improvising:**
+> - Serving plugin docs: https://databricks.github.io/appkit/docs/plugins/serving
+> - AppKit deploy docs: https://databricks.github.io/appkit/docs/app-management
+> - In-terminal: `npx @databricks/appkit docs "serving"`
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Wire Agent to AppKit UI',
+'Connect the deployed Model Serving agent endpoint to the existing AppKit application using the Serving plugin with streaming chat hooks',
+17,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, replace the placeholders, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A deployed agent endpoint in **READY** state (from **Build the Agent**) — its name is in `.vibecoding-state.md`
+- ✅ A deployed AppKit app to extend
+- ✅ The app declares the `model-serving` user scope (`user_api_scopes: [model-serving]`) — without it, every chat request fails with `Invalid scope, required scopes: model-serving, model-serving-inference`
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant adds the Serving plugin and a streaming chat UI wired to the agent endpoint
+**Step 4:** Redeploy and confirm the chat streams answers from the agent
+
+---
+
+## 2️⃣ What Are We Building?
+
+A **chat interface** inside the already-deployed app, wired to the agent endpoint — users ask questions in natural language and watch the answer **stream** back token by token.
+
+```mermaid
+flowchart LR
+  ui["Chat UI"] -->|"message"| serving["Serving plugin"]
+  serving --> ep["Agent endpoint"]
+  ep -->|"streamed tokens"| ui
+```
+
+The **Serving plugin** calls the agent endpoint the same way it would call any model, so the app doesn''t need to know how the agent works internally — only its endpoint. Streaming makes long answers feel responsive.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Principle | Why it matters |
+|-----------|----------------|
+| **The Serving plugin abstracts the endpoint** | The app calls the agent like any model endpoint — swap the agent without touching the UI |
+| **Streaming UX** | Progressive token-by-token responses feel fast, even for long answers |
+| **Extend, don''t rebuild** | Adding a plugin and redeploying reuses the app you already shipped |
+| **Endpoint must be READY first** | A healthy agent endpoint is a precondition, so the chat has something live to call |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **The assistant reads the agent endpoint name** captured in the prior step.
+2. **It registers the Serving plugin** in the app.
+3. **It wires a streaming chat UI** that sends messages to the endpoint and renders the streamed reply.
+4. **It builds, redeploys, and verifies** the app, confirming the agent chat works end to end.',
+'## Expected Output
+
+**App redeployed with agent chat:**
+
+```
+$ databricks apps get $APP_NAME --output json --profile $PROFILE | jq ''{app: .app_status.state, compute: .compute_status.state}''
+{
+  "app": "RUNNING",
+  "compute": "ACTIVE"
+}
+```
+
+**Agent endpoint responds via AppKit:**
+
+```
+$ TOKEN=$(databricks auth token --profile $PROFILE | jq -r ''.access_token'')
+$ curl -s -X POST "${APP_URL}/api/serving/invoke" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $TOKEN" \
+    -d ''{"messages": [{"role": "user", "content": "What were total sales last month?"}]}'' | jq .
+```
+
+If the invoke returns `Invalid scope, required scopes: model-serving, model-serving-inference`, the app is missing the `model-serving` user scope (see the prerequisite).
+
+**Browser:** The app shows a streaming chat interface where user messages get progressive responses from the agent.',
+true, 3, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Iterate & Enhance App
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, version, is_active, inserted_at, updated_at, created_by)
@@ -6853,6 +7927,202 @@ What areas could be improved?
 - [ ] Release notes',
 'Let''s iterate on my app — help me add a new feature and improve the experience.',
 2, true, current_timestamp(), current_timestamp(), current_user());
+
+-- Iterate & Enhance App v3 (Task 5): v2 + a Your app block (app name, schema prefix, use case, industry, PRD) so the plan is grounded in this app
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1322, 'iterate_enhance',
+'Iterate and enhance the application based on user feedback and business needs.
+
+---
+
+## Your app
+
+- App name: {user_app_name}
+- Schema prefix: {user_schema_prefix}
+- Use case: {use_case} ({use_case_slug})
+- Industry: {industry}
+
+### PRD
+
+{prd_document}
+
+Use the PRD only to name the real pages, entities, tables and endpoints of THIS app in the plan; do not restate the PRD. Every enhancement must reference concrete files, pages or tables of this app.
+
+---
+
+## Potential Enhancements
+
+Review the current application and identify areas for improvement:
+
+### UI/UX Improvements
+- Dark mode support
+- Better visualizations and charts
+- Improved navigation and user flows
+- Mobile responsiveness
+- Accessibility improvements
+
+### Data Features
+- Additional filters and search capabilities
+- Data export functionality (CSV, Excel, PDF)
+- Saved views and bookmarks
+- Custom dashboards per user
+
+### Agent Enhancements
+- Additional tools and capabilities
+- Conversation history and context
+- Multi-turn conversations
+- Integration with more data sources
+
+### Performance Optimizations
+- Query caching strategies
+- Pagination for large datasets
+- Lazy loading for UI components
+- Database query optimization
+
+### Integration Enhancements
+- Additional data source connections
+- External API integrations
+- Webhook notifications
+- SSO/authentication improvements
+
+---
+
+## Iteration Process
+
+### Step 1: Gather User Feedback
+- Conduct user interviews
+- Review usage analytics
+- Collect feature requests
+- Identify pain points
+
+### Step 2: Prioritize Enhancements
+Use MoSCoW method:
+- **Must Have**: Critical for user success
+- **Should Have**: Important but not critical
+- **Could Have**: Nice to have
+- **Won''t Have**: Out of scope for now
+
+### Step 3: Plan Implementation
+- Break down into sprints
+- Estimate effort for each enhancement
+- Identify dependencies
+- Create implementation tickets
+
+### Step 4: Implement Changes
+- Work on one enhancement at a time
+- Write tests for new features
+- Document changes
+- Review code before merging
+
+### Step 5: Test and Validate
+- Unit tests for new functionality
+- Integration tests for workflows
+- User acceptance testing
+- Performance testing
+
+### Step 6: Deploy and Monitor
+- Deploy to staging first
+- Validate in staging environment
+- Deploy to production
+- Monitor for issues
+
+---
+
+## Industry Context
+Industry: {industry}
+Use Case: {use_case}
+
+Review the current implementation and identify enhancements specific to the {industry} {use_case} use case.
+
+---
+
+## Output contract for the next step (Redeploy & Test)
+
+End your generated plan with these four sections, exactly named, so Step 21 (Redeploy & Test) can consume them programmatically. Step 21 receives this entire plan as `{iteration_plan}` and looks for these section headings verbatim — do not rename, reorder, or merge them.
+
+### Change Manifest
+List every file path, API endpoint, database table, env var, secret, config key, and gate (feature flag, Lakebase visibility row, per-assistant fork, env-driven toggle) you propose to touch, grouped by enhancement. Include for each: the enhancement name, the artifact, and a one-line "why" so the Step 21 reviewer can sanity-check the diff against this manifest before deploying.
+
+### Smoke Tests (per enhancement)
+For each enhancement, write 1–3 given / when / then steps a human can execute in under 5 minutes to prove the new behavior works. Each test must specify the gate state required (default vs target) and the observable signal (HTTP status, JSON field, log line, UI element). If the enhancement has no observable signal, redesign it before listing it here.
+
+### Regression-Risk Surface
+Call out any "preserves pre-existing behavior" guarantee — i.e., a code path you intend to leave behaviorally unchanged even though the file containing it was touched. For each, name the call site, the input that exercises the unchanged path, and the expected output. Step 21 re-verifies these explicitly. Leave the section heading present with the text "None." if there are no such guarantees.
+
+### Migrations / Order of Operations
+Ordered list of schema changes, DDL, seed updates, env var changes, or permission grants that must run before the app code deploys. Each entry: the artifact (SQL file path, CLI command, or description), and the reason it must precede the app deploy. Leave the section heading present with the text "None." if there are no migrations.
+
+## Output length contract
+Keep the prompt you write under 900 words. Prefer a short ordered checklist over prose; name each file, command or check once; do not restate this specification, the PRD or earlier outputs; omit examples unless one is essential. If the full scope does not fit, cover the highest-value items and end with one line listing what was left out.',
+'You are a product manager and developer specializing in iterative application development.
+Generate a detailed, actionable prompt for enhancing the application based on user feedback.
+Focus on:
+- Identifying high-impact improvements
+- Prioritizing based on user value
+- Breaking down into manageable tasks
+- Ensuring quality through testing
+The plan must be specific to the named app: every enhancement names its own pages, entities, tables or endpoints, never generic examples.',
+'Iterate & Enhance App',
+'Iterate on the application to add new features, update functionality, and improve user experience',
+18,
+'## Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0). These prompts assume you are working in that codebase with a coding assistant enabled.
+
+---
+
+## Steps to Iterate and Enhance
+
+### Step 1: Review Current State
+```
+@codebase What are the main features of this application? 
+What areas could be improved?
+```
+
+### Step 2: Gather Feedback
+- Review user feedback
+- Analyze usage patterns
+- Identify pain points
+
+### Step 3: Prioritize Enhancements
+- Use MoSCoW method
+- Consider effort vs impact
+- Plan sprint backlog
+
+### Step 4: Implement Changes
+- One enhancement at a time
+- Write tests
+- Document changes
+
+### Step 5: Test and Deploy
+- Run all tests
+- Deploy to staging
+- Validate and deploy to production',
+'## Expected Enhancement Outcomes
+
+### UI/UX Improvements
+- [ ] Dark mode implemented
+- [ ] Better visualizations
+- [ ] Improved navigation
+
+### Data Features
+- [ ] Export functionality
+- [ ] Advanced filters
+- [ ] Saved views
+
+### Performance
+- [ ] Faster load times
+- [ ] Optimized queries
+- [ ] Better caching
+
+### Documentation
+- [ ] Updated user guide
+- [ ] API documentation
+- [ ] Release notes',
+'Let''s iterate on my app — help me add a new feature and improve the experience.',
+3, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 21: Redeploy & Test - consumes Step 20's iteration_plan, verifies the delta only - bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -7569,6 +8839,251 @@ env:
     value: ''{user_schema_prefix}_booking_app''
 ```',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- setup_lakebase v2: Step 7 gates on bundle validate + the lint/typecheck/build/test gate; `databricks apps validate` is optional, only after the first deploy (it boots the server locally and can create the Lakebase schema under the learner's identity) (supersedes input_id 16)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1344, 'setup_lakebase',
+'## Your Task
+
+Install the Lakebase (PostgreSQL) package and configure bundle resources so the platform auto-provisions Lakebase on deploy. This is a **config-only** step — install the npm package and configure YAML files. Do NOT modify `server.ts` — plugin registration and database code happen in the **Wire Lakebase Backend** step.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**Workspace:** `{workspace_url}`
+
+**Working directory:** Run all commands from the **repo root**. The scaffolded AppKit app lives in its own top-level directory `$APP_ROOT/` (= `<app_name>/` at the repo root, a sibling of `apps_lakebase/` — NOT nested inside it).
+
+> **MANDATORY:** Read `.vibecoding-state.md` first to get the `PROFILE` value from prior phases. Use `--profile $PROFILE` on every `databricks` CLI command in this step. If the returned email doesn''t match the prior phase, stop and verify the profile.
+
+---
+
+### Step 1: Set Variables
+
+```bash
+PROFILE="{databricks_cli_profile}"  # From Session Settings → Profile (default DEFAULT)
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+APP_ROOT="$APP_NAME"   # top-level app dir at the repo root (parity with {user_schema_prefix}_<use_case_slug>_dab)
+DB_SCHEMA=$(echo "$APP_NAME" | tr ''-'' ''_'')
+echo "PROFILE=$PROFILE  APP_NAME=$APP_NAME  APP_ROOT=$APP_ROOT  DB_SCHEMA=$DB_SCHEMA"
+```
+
+---
+
+### Step 2: Install the Lakebase Package
+
+```bash
+cd $APP_ROOT
+npm install @databricks/lakebase
+```
+
+---
+
+### Step 3: Add Bundle Resources to `databricks.yml`
+
+> **MANDATORY: Before proceeding, read `@apps_lakebase/skills/04-appkit-plugin-add/references/plugin-lakebase.md` section "3. Declare Bundle Resources".** It contains critical Terraform state warnings. Key rule: **never remove `postgres_projects` from `databricks.yml` after the first deploy.**
+
+Lakebase Autoscaling uses a **two-phase** deploy process because the database ID is auto-generated and cannot be known until the project exists:
+
+- **Phase 1 (this step):** Declare `postgres_projects` only. The first deploy creates the project. Lakebase automatically creates a default `production` branch and `primary` endpoint.
+- **Phase 2 (Deploy and E2E Test step):** After the project exists, discover the database ID and add the `app.resources.postgres` binding so `valueFrom: postgres` resolves.
+
+> **The first deploy WILL show the app in CRASHED state.** This is expected — `valueFrom: postgres` cannot resolve until `app.resources.postgres` is configured in Phase 2. Proceed to database ID discovery; the second deploy will succeed.
+
+> **Do NOT declare `postgres_branches` or `postgres_endpoints`** in `databricks.yml`. Lakebase Autoscaling auto-creates these with the project. Declaring them causes Terraform errors: `branch already exists` / `read_write endpoint already exists`.
+
+**Pre-check — does the project already exist?**
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+databricks postgres get-project projects/$APP_NAME --profile $PROFILE --output json 2>&1
+```
+
+If this succeeds (project exists from a prior run), skip the `postgres_projects` declaration and note "Project already exists" in `.vibecoding-state.md`. If it fails with "not found", proceed normally.
+
+Add the following to `databricks.yml`:
+
+```yaml
+resources:
+  postgres_projects:
+    my_db:
+      project_id: <APP_NAME>
+      display_name: ''<APP_NAME>''
+      pg_version: 17
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 0.5
+        autoscaling_limit_max_cu: 2.0
+        suspend_timeout_duration: "300s"
+```
+
+Replace `<APP_NAME>` with the actual `$APP_NAME` value. If `databricks.yml` already has a `resources:` section, merge the `postgres_projects` resource into it.
+
+> **Keep `postgres_projects` during Phase 2.** After Phase 1 creates the project, Terraform state tracks the resource. The Phase 2 redeploy is idempotent. Do NOT remove `postgres_projects` between Phase 1 and Phase 2.
+>
+> **Re-running the workshop?** If the project exists from a **prior run or manual CLI creation** (current bundle has no Terraform state for it), either delete the project first (`databricks postgres delete-project projects/$APP_NAME --profile $PROFILE`) and proceed normally, or remove `postgres_projects` from `databricks.yml` and skip to Phase 2. If `databricks bundle deploy` fails with `"project already exists"`, this is the case — use one of these two options.
+
+---
+
+### Step 4: Configure `app.yaml` Environment Variables
+
+Add to the `env:` section of `app.yaml`:
+
+```yaml
+  - name: LAKEBASE_ENDPOINT
+    valueFrom: postgres
+  - name: DB_SCHEMA
+    value: ''<value of $DB_SCHEMA from Step 1>''
+```
+
+The platform auto-injects `PGHOST`, `PGPORT`, `PGDATABASE`, `PGSSLMODE`, `PGUSER` from the bundle resource binding. Do NOT set these manually.
+
+---
+
+### Step 5: Configure `.env` for Local Development
+
+Add to `.env` in the app root:
+
+```env
+DB_SCHEMA=<value of $DB_SCHEMA from Step 1>
+```
+
+Local development uses mock fallback data before the first deploy.
+
+---
+
+### Step 6: Verify Package Installation
+
+```bash
+cd $APP_ROOT
+npm ls @databricks/lakebase
+```
+
+Must show `@databricks/lakebase` in the dependency tree.
+
+---
+
+### Step 7: Validate Configuration
+
+```bash
+cd $APP_ROOT
+databricks bundle validate --profile $PROFILE && npm run lint && npm run typecheck && npm run build && npm test
+```
+
+`bundle validate` checks the config (YAML, resources) and never boots the app. If your scaffold''s test script boots a local server (e.g. Playwright with a `webServer`), run it only after the first deploy, for the same reason as `apps validate`. Must pass with no errors. Common issues: YAML indentation errors (use 2-space indent), missing `resources:` key. `databricks apps validate --profile $PROFILE` is optional here. **Warning:** `databricks apps validate` boots the AppKit server locally; for Lakebase-backed apps that can create the app schema under YOUR identity instead of the app''s service principal (deploy-first rule), so only run it after the first deploy. A warning about `valueFrom: postgres` not resolving is expected until Phase 2.
+
+---
+
+### Checklist
+
+- [ ] `@databricks/lakebase` installed in `package.json`
+- [ ] `server/server.ts` is **unchanged** (plugin registration happens in the Wire Lakebase Backend step)
+- [ ] `DB_SCHEMA` derived from `$APP_NAME` (hyphens to underscores)
+- [ ] `databricks.yml` has `postgres_projects` resource (no `postgres_branches` or `postgres_endpoints` — auto-created)
+- [ ] `app.yaml` has `LAKEBASE_ENDPOINT` with `valueFrom: postgres` and `DB_SCHEMA` as static value
+- [ ] The Step 7 gate passes (`bundle validate`, then lint, typecheck, build and test; optional `databricks apps validate` only after the first deploy; its `valueFrom: postgres` warning is expected before then)
+- [ ] `.vibecoding-state.md` updated (see below)
+
+**Before finishing**, append to `$APP_ROOT/.vibecoding-state.md` with:
+- Step name (`## Setup Lakebase`)
+- Key variable values (`DB_SCHEMA`, bundle resource project_id, `PROFILE`)
+- Any resolved issues or workarounds encountered during this phase
+- **Critical Notes for Next Phase:**
+  - DO NOT remove `postgres_projects` from `databricks.yml` after Phase 1 deploy — Terraform state tracks it
+  - Phase 2 redeploy is idempotent; Terraform sees no diff and skips the resource',
+'You are a full-stack developer adding the Lakebase (PostgreSQL) package to an existing AppKit application and configuring bundle resources for deployment. This is a **config-only** step — install the npm package and configure YAML files, but do NOT modify `server.ts`. Plugin registration happens in the **Wire Lakebase Backend** step.
+
+Key requirements:
+
+- Install `@databricks/lakebase` npm package (do NOT register the plugin in `server.ts` yet)
+- Declare `postgres_projects` resource in `databricks.yml` (do NOT declare `postgres_branches` or `postgres_endpoints` — Lakebase auto-creates these)
+- Configure `app.yaml` with `valueFrom: postgres` for `LAKEBASE_ENDPOINT` and a static `DB_SCHEMA`
+- Derive `DB_SCHEMA` from `$APP_NAME` (hyphens to underscores) for user-scoped database isolation
+- Do NOT deploy in this step — deployment happens in the **Deploy and E2E Test** step
+- Do NOT create a Lakebase project via CLI — the bundle creates it automatically on first deploy
+- Do NOT add `lakebase()` to `server.ts` — that happens in the **Wire Lakebase Backend** step
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Setup Lakebase',
+'Install Lakebase package, declare bundle resources in databricks.yml, configure valueFrom: postgres (config-only, no server.ts changes)',
+6,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, replace the placeholders, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A scaffolded AppKit app (from **Design & Build UI**)
+- ✅ Replaced `{workspace_url}` and `{use_case_slug}` in the prompt with your values
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant adds the Lakebase plugin + bundle resource and wires the config
+**Step 4:** Confirm the package is installed and `app.yaml` references the Lakebase resource, then stop — no database code yet
+
+---
+
+## 2️⃣ What Are We Building?
+
+The **plumbing** that will let the app talk to Lakebase — not the database code itself. This step adds the AppKit **Lakebase plugin**, declares Lakebase as an app **resource**, and points the config at the right Postgres database and schema. The actual queries arrive in **Wire Lakebase Backend**.
+
+```mermaid
+flowchart LR
+  pkg["Install Lakebase plugin"] --> res["Declare Lakebase as an app resource (databricks.yml)"]
+  res --> cfg["Point app.yaml + .env at the database/schema"]
+  cfg --> later["Wire Lakebase Backend (next)"]
+```
+
+Nothing connects yet. Declaring Lakebase as a **resource** is what lets the platform bind a real database and inject credentials at deploy time — so the app never hard-codes a connection string.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Principle | Why it matters |
+|-----------|----------------|
+| **Lakebase is the app''s operational store** | A managed, serverless Postgres built for fast app reads — the OLTP companion to the analytical lakehouse |
+| **Declare resources, don''t hard-code** | Lakebase is a declared app resource, so the platform provisions it and injects credentials — no secrets in code |
+| **Config now, code later** | Separating setup from wiring keeps each step small and easy to review |
+| **The plugin owns the connection** | AppKit''s Lakebase plugin manages pooling and OAuth token refresh, so app code just runs queries |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **The Lakebase plugin package is installed** into the AppKit project.
+2. **Lakebase is declared as a resource** in the bundle config so it can be bound at deploy.
+3. **The app config is pointed** at the target database and schema via `app.yaml` and `.env`.
+4. **The plugin stays unregistered** — registering it and writing queries happens in the next step, and the Lakebase project itself is created on first deploy.',
+'## Expected Output
+
+**Package verification:**
+
+```
+$ cd $APP_ROOT && npm ls @databricks/lakebase
+└── @databricks/lakebase@x.x.x
+```
+
+**`app.yaml` env section after this step:**
+
+```yaml
+env:
+  # ... existing env vars ...
+  - name: LAKEBASE_ENDPOINT
+    valueFrom: postgres
+  - name: DB_SCHEMA
+    value: ''{user_schema_prefix}_booking_app''
+```',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Default Section
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -8308,6 +9823,170 @@ flowchart LR
 - Tables are queryable via standard SQL (e.g., `SELECT * FROM {lakebase_uc_catalog_name}.<schema>.<table>`)',
 true, false, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- sync_from_lakebase v2: Autoscaling-only, live-verified `databricks postgres create-catalog` body + get-catalog verify; CREATE CATALOG / serverless / read-only prerequisites; Genie Code ingest note scoped (supersedes input_id 112) - step_enabled = FALSE (hidden by default)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, step_enabled, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1323, 'sync_from_lakebase',
+'Copy and paste this prompt to the AI:
+
+```
+## Task: Register Lakebase as a Read-Only Unity Catalog Database Catalog
+
+Register the Lakebase PostgreSQL database as a Unity Catalog database catalog so that all tables are automatically accessible via SQL, notebooks, and ETL pipelines with zero ETL.
+
+### Configuration
+- **Catalog name:** {lakebase_uc_catalog_name}
+- **Lakebase project:** {user_app_name} (branch `production`)
+- **Database name:** databricks_postgres (standard Lakebase database)
+- **SQL Warehouse:** {default_warehouse} (must be serverless)
+
+### Prerequisites
+- You need the **CREATE CATALOG** privilege on the metastore. Without it, `create-catalog` fails with "does not have CREATE CATALOG on Metastore …". If you see that error, ask an admin to grant the privilege, or skip this optional step.
+- Query the registered catalog from **serverless compute** only (a serverless SQL warehouse or a serverless notebook). Classic and pro SQL warehouses fail with `UC_LAKEBASE_CATALOG_ACCESS_DENIED`.
+- The registered catalog is **read-only**. Data changes stay in Postgres.
+
+### Step 1: Check if Catalog Already Exists
+
+Run the following CLI command to check whether the catalog has already been registered:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}
+```
+
+- If the command returns a not-found error, proceed to Step 2.
+- If the command returns the catalog, check its `status.branch`. Catalog names are unique per metastore, so another participant may already hold this name.
+  - If `status.branch` is `projects/{user_app_name}/branches/production` (your project), it is already registered. Print a confirmation message: "Catalog ''{lakebase_uc_catalog_name}'' is already registered to your project. Skipping creation." Then go to Step 3.
+  - If `status.branch` names a different project, STOP. Do not use, change, or delete that catalog. Tell the learner: "The catalog name ''{lakebase_uc_catalog_name}'' is already taken by another project (`<status.branch>`). Choose a participant-scoped name such as `{user_schema_prefix}_lakebase`, override **Session Settings → Lakebase UC Catalog Name** (under *Lakebase & App Deployment*) with it, and re-run this step."
+
+### Step 2: Create the Database Catalog (only if it does not exist)
+
+Register the Lakebase PostgreSQL database as a read-only Unity Catalog catalog. Use the `databricks postgres` CLI group:
+
+```bash
+databricks postgres create-catalog {lakebase_uc_catalog_name} --json ''{"spec":{"postgres_database":"databricks_postgres","branch":"projects/{user_app_name}/branches/production"}}''
+```
+
+> `postgres_database` is the Postgres database **name** (`databricks_postgres`), not the database resource id.
+
+After creation, verify the catalog:
+
+```bash
+databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}
+```
+
+Confirm that the command returns the catalog with `status.postgres_database` and `status.branch`.
+
+### Step 3: List All Schemas in the Catalog
+
+Whether the catalog was just created or already existed, always run this final verification step to display all available schemas:
+
+```sql
+SELECT schema_name 
+FROM {lakebase_uc_catalog_name}.information_schema.schemata 
+ORDER BY schema_name;
+```
+
+Run this SQL query from serverless compute, using the serverless SQL Warehouse **{default_warehouse}**. Display the results to confirm which schemas are available in the registered catalog.
+
+### Expected Result:
+- `databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}` returns the catalog, and it appears in Catalog Explorer
+- All schemas from the Lakebase PostgreSQL database are listed and visible
+- Tables within those schemas are now queryable via standard SQL from serverless compute (e.g., `SELECT * FROM {lakebase_uc_catalog_name}.<schema>.<table>`)
+```',
+'',
+'Register Lakebase in Unity Catalog',
+'Register Lakebase as a read-only Unity Catalog database catalog',
+9,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+Ensure you have:
+- ✅ A running Lakebase project with operational tables (created earlier in the workshop)
+- ✅ IDE only: the **CREATE CATALOG** privilege on the metastore. Without it, registration fails with "does not have CREATE CATALOG on Metastore …". Ask an admin to grant it, or skip this optional step
+- ✅ IDE only: serverless compute (a serverless SQL warehouse or a serverless notebook) to query the catalog. Classic and pro SQL warehouses fail with `UC_LAKEBASE_CATALOG_ACCESS_DENIED`
+- ✅ Genie Code only: an existing user-scoped schema in `{lakehouse_default_catalog}` (on Genie Code this step ingests instead of registering, so no new catalog is created)
+
+> On the IDE path the registered catalog is **read-only**. Data changes stay in Postgres.
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant checks whether the Lakebase data is already reachable from the lakehouse
+**Step 4:** It lands the data so it''s queryable, then **verifies** (row counts / streaming status)
+**Step 5:** It lists what is now available and stops
+
+> **Client note — same goal (make Lakebase data queryable in the lakehouse), different mechanism:**
+> - **IDE (Cursor/Copilot):** registers Lakebase as a **read-only Unity Catalog database catalog**, so every Postgres table shows up in the lakehouse automatically (zero-ETL).
+> - **Genie Code:** this step ingests instead of registering. It copies the operational tables into your existing lakehouse schema and creates no catalog. The `{enable_lakebase_cdf}` flag picks a one-time **clone** (default) or live **CDF** (opt-in, with automatic fallback to clone).
+
+---
+
+## 2️⃣ What Are We Building?
+
+The goal is the same regardless of client: **make your Lakebase operational data queryable from the lakehouse for analytics**, landing in your user-scoped schema. There are three ways to get there.
+
+```mermaid
+flowchart LR
+  pg["Lakebase Postgres (operational tables)"]
+  pg -->|"clone — one-time (Genie default)"| delta["{lakehouse_default_catalog}.{user_schema_prefix}_lakebase (Delta)"]
+  pg -->|"CDF — continuous (Genie opt-in)"| hist["lb_TABLE_history (Delta CDC)"]
+  pg -->|"register UC catalog (IDE)"| cat["{lakebase_uc_catalog_name} (read-only)"]
+  delta --> q["SQL / Notebooks / BI"]
+  hist --> q
+  cat --> q
+```
+
+| Approach | Freshness | What you get | When to use |
+|----------|-----------|--------------|-------------|
+| **Clone** (Genie default) | Point-in-time snapshot | A Delta copy of each table; no change history; re-run to refresh | Simplest + most portable; works on any catalog |
+| **CDF** (Genie opt-in) | Continuous (change data feed) | A live change history streamed into Delta | Always-current data; **requires a non-default-storage catalog** |
+| **Register UC catalog** (IDE / legacy) | Live read-only | All PG tables auto-appear in UC, zero-ETL | IDE path; needs CREATE CATALOG on the metastore; query from serverless compute |
+
+> Whichever copy mode you choose, the app''s PostgreSQL column types are translated to their Delta equivalents automatically, so the lakehouse tables are correctly typed for analytics.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **User-scoped destination** | Data lands in `{user_schema_prefix}_lakebase` inside the existing `{lakehouse_default_catalog}` — no new catalog per user, no privilege escalation |
+| **Clone as the safe default** | A one-time snapshot works on any workspace (including default-storage) and is trivially re-runnable to refresh |
+| **CDF when freshness matters** | Change Data Feed streams inserts/updates/deletes into `lb_<table>_history`, enabling incremental downstream processing — opt-in because it needs a non-default-storage catalog |
+| **Graceful fallback** | If CDF is requested but unavailable, the step announces it and falls back to clone instead of failing — the workshop never dead-ends |
+| **Read-only source** | The operational database is only read — analytics never mutates the live data the app depends on |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+**IDE (Cursor/Copilot):** the assistant checks for the catalog with `databricks postgres get-catalog`, registers it with `databricks postgres create-catalog` if it is missing, then lists its schemas from serverless compute. If the name is already registered to another project, it stops and asks you to pick a participant-scoped name (for example `{user_schema_prefix}_lakebase`) in **Session Settings → Lakebase UC Catalog Name** and re-run.
+
+**Genie Code** (this step ingests instead of registering):
+
+1. **Environment + destination resolved** — the assistant resolves the Lakebase coordinates and idempotently creates the user-scoped destination schema (it never creates a catalog on the Genie track).
+2. **Mode selected** — `{enable_lakebase_cdf}` decides the path: `false` → clone directly; `true` → attempt CDF, fall back to clone on failure.
+3. **Clone path** — copies each operational table into Delta as a point-in-time snapshot, then verifies the row counts match the source.
+4. **CDF path** — turns on Change Data Feed so inserts, updates, and deletes stream continuously into Delta change-history tables, then confirms the stream is live.
+5. **Verify + lock** — a final summary echoes the mode, destination schema, table list, and row counts (clone) or streaming status (CDF).',
+'## Expected Deliverables
+
+**IDE (registers the catalog):**
+- `databricks postgres get-catalog catalogs/{lakebase_uc_catalog_name}` returns the catalog, with `status.branch` = `projects/{user_app_name}/branches/production` (your project)
+- The catalog `{lakebase_uc_catalog_name}` appears in Catalog Explorer
+- All schemas from the Lakebase PostgreSQL database are listed and displayed to the user
+- `SELECT * FROM {lakebase_uc_catalog_name}.<schema>.<table>` works from serverless compute
+
+**Genie Code (ingests instead of registering):** the operational tables are queryable as Delta in `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase`, with row counts (clone) or streaming status (CDF) echoed, and no new catalog is created',
+true, false, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- =============================================
 -- GENIE ACCELERATOR PROMPTS
 -- =============================================
@@ -8688,6 +10367,122 @@ docs/genie_plan.md
 - **This CSV is the starting input for the Genie Accelerator pipeline** (Gold Design, Deploy Assets, Optimize Genie all reference it)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- genie_silver_metadata_generate v2: column comments go into the CSV column_comment and flow into the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`), not ad-hoc ALTER statements a rebuild drops (supersedes input_id 136) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1327, 'genie_silver_metadata_generate',
+'## Design Silver Layer Schema from PRD
+
+The business requirements are documented in @docs/design_prd.md.
+
+---
+
+### Instructions
+
+Based on the PRD, design a **normalized relational silver layer schema** for the **{use_case_title}** use case and save it as an enriched metadata CSV.
+
+Copy and paste this prompt to the AI:
+
+```
+Read the PRD at @docs/design_prd.md and design a complete silver layer database schema for the **{use_case_title}** use case.
+
+**Output file:** <ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv
+
+**Schema design requirements:**
+1. Design 5-15 silver layer tables covering all entities, relationships, and transactional data described in the PRD
+2. Include primary keys (BIGINT, first column per table) and foreign keys referencing related tables
+3. Use Spark SQL data types: STRING, BIGINT, INT, DOUBLE, DECIMAL(precision,scale), BOOLEAN, DATE, TIMESTAMP
+4. Add descriptive comments for every column explaining its business meaning, in the CSV `column_comment` field. These comments flow into the pipeline: the Gold design writes them into each column''s YAML `description`, and Silver declares them in `@dlt.table(schema=...)`. Do NOT apply them with ad-hoc `ALTER TABLE ... ALTER COLUMN ... COMMENT` or `COMMENT ON COLUMN` statements: a rebuild (`CREATE OR REPLACE`, pipeline updates) resets column comments to the definition, so hand-applied comments are lost on the next job run
+5. Include standard operational columns per table: created_at (TIMESTAMP), updated_at (TIMESTAMP), is_active (BOOLEAN)
+6. Use snake_case for all table and column names
+7. Design for analytics — include fact tables with numeric measures and dimension tables with descriptive attributes
+
+**CSV format (enriched metadata compatible):**
+```csv
+table_name,table_type,table_comment,column_name,ordinal_position,data_type,is_nullable,column_default,column_comment,constraint_type,constraint_name,column_tags,table_tags
+<table_name>,MANAGED,<table description>,<column_name>,<position>,<type>,<YES/NO>,,<column description>,<PK/FK/empty>,<constraint_name_or_empty>,,
+```
+
+One row per column, all tables included. ordinal_position restarts at 1 for each table.
+
+**After creating the CSV, validate and enrich:**
+1. Verify required columns: table_name, table_type, table_comment, column_name, data_type, ordinal_position, is_nullable, column_comment
+2. Check ordinal_position is sequential per table (1, 2, 3...) — fix gaps
+3. Fill empty column_comment fields in the CSV with descriptions inferred from column_name and table_name (in the CSV, not with ALTER statements; the pipeline carries them into the table definitions)
+4. Fill empty table_comment fields with descriptions of the table''s business purpose
+5. Mark primary key columns with constraint_type=PK
+6. Mark foreign key columns with constraint_type=FK and constraint_name referencing the target table
+7. Normalize data_type to Spark SQL types (VARCHAR -> STRING, INT -> INTEGER, FLOAT -> DOUBLE)
+8. Print verification summary: total tables, total columns, file path, fixes applied
+
+**Then create the analysis document** at docs/genie_plan.md with:
+- **Table Inventory**: List each table with its type, purpose, and business domain
+- **Column Analysis**: Key columns per table — identify dimensions, measures, timestamps, and foreign keys
+- **Relationship Map**: Relationships between tables (from FK constraints and naming patterns like *_id)
+- **Table Relevance Assessment**: For each table, assess relevance to the use case (High/Medium/Low)
+- **Recommended Genie Space Structure**: Suggest how tables should be grouped into Genie Spaces (max 25 assets per space)
+- **Metric View Candidates**: Identify numeric columns that could become Metric Views (with suggested dimensions and measures)
+- **TVF Candidates**: Suggest parameterized query patterns based on common access patterns
+
+**Downstream Compatibility Note:**
+This CSV drives the Genie Accelerator pipeline:
+- Gold Design (Step 11) — reads CSV for dimensional model design
+- Deploy Assets (Step 23) — uses schema to create and populate tables
+- Optimize Genie (Step 25) — uses analysis for Genie Space configuration
+```',
+'',
+'Analyze Silver Metadata (Design from PRD)',
+'Design silver layer schema from your PRD — for when you don''t have existing Silver tables or a CSV',
+22,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+## How To Apply
+
+1. **Prerequisite:** Complete Step 3 (PRD Generation) first — the PRD is used as input to design the schema
+2. Click **Generate** to create the prompt with your PRD embedded
+3. Copy the prompt into your coding assistant
+4. The coding assistant reads the PRD, designs tables, and saves the CSV to `<ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv`
+5. Review the generated schema and iterate if needed
+
+---
+
+## When to Use This Mode
+
+Use **Design from PRD** when:
+- You **don''t have existing Silver tables** in Databricks yet
+- You **don''t have a CSV export** from another tool
+- You want to **start from scratch** with a schema designed from your requirements
+- You have a **PRD from Step 3** that describes the data entities you need
+
+This mode works just like the Extract and Upload modes — it gives your coding assistant a detailed prompt with the PRD as context, and the AI designs the silver layer schema for you.
+
+---
+
+## What Happens Next
+
+The generated CSV and analysis document drive the entire Genie Accelerator pipeline:
+
+```
+<ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv
+  → Gold Design (Step 11)  — reads CSV to design dimensional model
+  → Deploy Assets (Step 23) — uses schema to create tables
+  → Optimize Genie (Step 25) — uses analysis for Genie Space config
+
+docs/genie_plan.md
+  → Genie Space recommendations, metric views, TVF candidates
+```',
+'## Expected Deliverables
+
+- `<ARTIFACT_ROOT>/data_product_accelerator/context/{use_case_file_prefix}_Metadata.csv` file created via coding assistant
+- Contains 5-15 tables with enriched metadata designed from the PRD
+- Includes: table_name, table_type, table_comment, column_name, ordinal_position, data_type, is_nullable, column_comment, constraint_type, constraint_name
+- Every column has a descriptive business-context comment and every table has a table_comment, in the CSV (`column_comment`, `table_comment`). The pipeline carries column comments into the table definitions (Gold design YAML `description`, Silver `@dlt.table(schema=...)`); no ad-hoc `ALTER` comment statements, which the next rebuild drops
+- `docs/genie_plan.md` — analysis with table relevance, relationships, Genie Space recommendations, metric/TVF candidates
+- Ready for use as enriched metadata reference for the Genie Accelerator pipeline
+- **This CSV is the starting input for the Genie Accelerator pipeline** (Gold Design, Deploy Assets, Optimize Genie all reference it)',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Gold Layer Design for Genie Accelerator (references _Metadata.csv + PRD) - bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -9043,6 +10838,285 @@ The autonomous operations skill follows this protocol:
 'Deploy my lakehouse assets. Validate and run the Bronze, Silver, and Gold jobs in the right order.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- deploy_lakehouse_assets v2: column comments live in the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`); a rebuild drops hand-applied comments, so verify comments AFTER the job run (supersedes input_id 116) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1326, 'deploy_lakehouse_assets',
+'Deploy and run all Bronze, Silver, and Gold layer jobs end-to-end using @data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md and @data_product_accelerator/skills/common/databricks-autonomous-operations/SKILL.md
+
+This is a **deployment checkpoint** — it validates and runs the complete Lakehouse pipeline in dependency order.
+
+**Bundle root:** Run every `bundle` command from the SAME data-product bundle folder the Lakehouse steps built — its dedicated top-level directory `{user_schema_prefix}_{use_case_slug}_dab/` at the repo root (`dp_bundle_root`). `databricks.yml`, `src/`, and `resources/` all live UNDER `{user_schema_prefix}_{use_case_slug}_dab/`; `cd` there before deploying (on Genie Code, be on that folder''s bundle-editor page). Same folder on every coding agent.
+
+NOTE: This is a shared workshop workspace. Every job/pipeline `name:` authored in the Bronze/Silver/Gold steps MUST already carry the `[${bundle.target} ${var.user_prefix}]` prefix (with a `user_prefix` variable defaulting to `${workspace.current_user.short_name}`) so `bundle deploy` here does not hit `name is already used` collisions with other attendees. If a deploy fails on a name conflict, fix the offending resource `name:` to include `${var.user_prefix}` (keeping the project name) — `--force` does NOT resolve these. See `common/databricks-asset-bundles` → "Shared Workspace Naming".
+
+## Deployment Order (Mandatory)
+
+Run these commands in strict sequence — each stage depends on the previous one:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks bundle …` commands via `runDatabricksCli` (be on the bundle''s page; resolved channel in `## Environment Capabilities`). See `genie-code-environment`.
+
+```bash
+# 1. Validate the bundle (catches config errors before deploy)
+databricks bundle validate -t dev
+
+# 2. Deploy all assets to workspace
+databricks bundle deploy -t dev
+
+# 3. Run Bronze clone job (creates Bronze tables from source)
+databricks bundle run -t dev bronze_clone_job
+
+# 4. Run Silver DQ setup job FIRST (creates dq_rules table — must exist before pipeline)
+databricks bundle run -t dev silver_dq_setup_job
+
+# 5. Run Silver DLT pipeline (reads from Bronze via CDF, applies DQ rules)
+databricks bundle run -t dev silver_dlt_pipeline
+
+# 6. Run Gold setup job (creates tables from YAML + adds PK/FK constraints)
+databricks bundle run -t dev gold_setup_job
+
+# 7. Run Gold merge job (deduplicates Silver → merges into Gold)
+databricks bundle run -t dev gold_merge_job
+```
+
+If any job fails, use the autonomous operations skill to diagnose and fix:
+- Get the failed task `run_id` (not the parent job `run_id`)
+- Run `databricks runs get-run-output --run-id <TASK_RUN_ID>` to diagnose
+- Apply fix and redeploy (max 3 iterations before escalation)
+
+## Verification Queries
+
+After all jobs complete successfully, verify end-to-end:
+
+```sql
+-- Bronze: verify tables and CDF
+SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_bronze;
+
+-- Silver: verify DQ rules and cleaned tables
+SELECT COUNT(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}_silver.dq_rules;
+SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_silver;
+
+-- Gold: verify tables, constraints, and row counts
+SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_gold;
+SELECT * FROM {lakehouse_default_catalog}.information_schema.table_constraints
+WHERE table_schema = ''{user_schema_prefix}_gold'';
+
+-- Column comments survived the job run (expect 0 rows; metric views excluded (v0.1 cannot carry column comments); operational tables dq_* / *_quarantine excluded)
+SELECT c.table_schema, c.table_name, COUNT(*) AS columns_missing_comment
+FROM {lakehouse_default_catalog}.information_schema.columns c
+JOIN {lakehouse_default_catalog}.information_schema.tables t
+  ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+WHERE c.table_schema IN (''{user_schema_prefix}_silver'', ''{user_schema_prefix}_gold'')
+  AND t.table_type <> ''METRIC_VIEW''
+  AND NOT startswith(c.table_name, ''dq_'') AND NOT endswith(c.table_name, ''_quarantine'')
+  AND (c.comment IS NULL OR TRIM(c.comment) = '''')
+GROUP BY c.table_schema, c.table_name;
+```
+
+If that query returns rows, fix the comments in the pipeline, not by hand. Gold column comments come only from each column''s `description` in the design YAML (`gold_layer_design/yaml/`); Silver column comments come from the table definition (`@dlt.table(schema=...)` with a `COMMENT` per column); operational tables (`dq_rules`, other `dq_*` monitoring tables, `*_quarantine`) are excluded from the check. `CREATE OR REPLACE` in the Gold setup job and Silver pipeline updates reset column comments to the definition, so a comment added with `ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, or Catalog Explorer is lost on the next run. Fix the YAML / table definition, redeploy, rerun the affected jobs, then rerun the query.
+
+Target catalog: `{lakehouse_default_catalog}`
+Target schemas: `{user_schema_prefix}_bronze`, `{user_schema_prefix}_silver`, `{user_schema_prefix}_gold`
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "deploy_lakehouse_assets"`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "deploy_lakehouse_assets"`, `gate: "Lakehouse assets deployed"`, `captured: {bronze_schema, silver_schema, gold_schema}`.
+
+**Gate:** `Lakehouse assets deployed` — Bronze, Silver DQ, Silver DLT, Gold setup, and Gold merge all complete end-to-end.',
+'',
+'Deploy Lakehouse Assets (Bronze → Silver → Gold)',
+'Validate, deploy, and run all Bronze, Silver, and Gold layer jobs in dependency order using Asset Bundles with autonomous operations',
+23,
+'## 1️⃣ How To Apply
+
+Copy the prompt from the **Prompt** tab, start a **new Agent chat** in your coding assistant, paste it, and press Enter.
+
+---
+
+### Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0).
+
+Ensure you have:
+- ✅ Bronze layer code generated (Step 10): `src/{project}_bronze/`, `resources/bronze/`
+- ✅ Silver layer code generated (Step 11): `src/{project}_silver/`, `resources/silver/`
+- ✅ Gold layer code generated (Step 12): `src/{project}_gold/`, `resources/gold/`, `gold_layer_design/yaml/`
+- ✅ `databricks.yml` bundle configuration file (created/updated in Steps 10-12)
+- ✅ Databricks CLI installed and authenticated (`databricks auth login`)
+
+---
+
+### Steps to Apply
+
+**Step 1: Start New Agent Thread** — start a new Agent thread in your coding assistant for clean context.
+
+**Step 2: Copy and Paste the Prompt** — Use the copy button, paste it into your coding assistant. The AI reads both the Asset Bundles skill and the Autonomous Operations skill.
+
+**Step 3: Validate** — The AI runs `databricks bundle validate -t dev` to catch config errors before deploying.
+
+**Step 4: Deploy** — The AI runs `databricks bundle deploy -t dev` to push all assets to your workspace.
+
+**Step 5: Run Jobs in Dependency Order** — The AI runs each job in sequence:
+
+```
+Bronze clone job
+    ↓
+Silver DQ setup job (creates dq_rules table)
+    ↓
+Silver DLT pipeline (reads Bronze via CDF)
+    ↓
+Gold setup job (2 tasks: create tables → add FK constraints)
+    ↓
+Gold merge job (dedup Silver → merge into Gold)
+```
+
+**Step 6: Diagnose Failures (if any)** — If a job fails, the autonomous operations skill kicks in:
+1. Get failed task `run_id` from the job run
+2. Run `databricks runs get-run-output --run-id <TASK_RUN_ID>`
+3. Match error against known patterns, apply fix, redeploy
+4. Max 3 iterations before escalation
+
+**Step 7: Verify End-to-End** — Run the verification queries to confirm all layers are populated, including the column-comment check: it must return 0 rows AFTER the jobs ran.
+
+> **Column comments live in the pipeline.** The Gold setup job runs `CREATE OR REPLACE TABLE` and the Silver pipeline rewrites its tables on each update, and a rebuild resets column comments to the definition. Comments applied by hand (`ALTER TABLE ... ALTER COLUMN ... COMMENT`, `COMMENT ON COLUMN`, Catalog Explorer, AI-generated comments) are lost on the next job run. Put every Gold column comment in that column''s `description` in the design YAML (required for every column), and every Silver column comment in `@dlt.table(schema=...)` with a `COMMENT` per column. Metric views are excluded from the check (v0.1 cannot carry column comments), and so are operational tables (`dq_*`, `*_quarantine`).
+
+---
+
+## 2️⃣ What Are We Building?
+
+This is a **deployment checkpoint** that validates the entire Lakehouse pipeline works end-to-end before moving to the Data Intelligence layer.
+
+### Asset Bundle Structure (Built in Steps 10-12)
+
+```
+{user_schema_prefix}_{use_case_slug}_dab/                     # data-product bundle root (dp_bundle_root) — the one folder all layers share
+├── databricks.yml                        # Bundle configuration (all layers)
+├── src/
+│   ├── {project}_bronze/                # Bronze notebooks (clone/generate)
+│   │   └── clone_samples.py
+│   ├── {project}_silver/                # Silver notebooks (DLT + DQ)
+│   │   ├── setup_dq_rules_table.py
+│   │   ├── dq_rules_loader.py           # Pure Python (NO notebook header)
+│   │   ├── silver_dimensions.py
+│   │   ├── silver_facts.py
+│   │   └── data_quality_monitoring.py
+│   └── {project}_gold/                   # Gold notebooks (YAML-driven)
+│       ├── setup_tables.py
+│       ├── add_fk_constraints.py
+│       └── merge_gold_tables.py
+├── resources/
+│   ├── bronze/
+│   │   └── bronze_clone_job.yml
+│   ├── silver/
+│   │   ├── silver_dq_setup_job.yml
+│   │   └── silver_dlt_pipeline.yml
+│   └── gold/
+│       ├── gold_setup_job.yml
+│       └── gold_merge_job.yml
+└── gold_layer_design/yaml/               # YAML schemas (synced to workspace)
+```
+
+### Deployment Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    LAKEHOUSE DEPLOYMENT CHECKPOINT                           │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Step 1: VALIDATE                                                           │
+│  databricks bundle validate -t dev                                          │
+│         ↓                                                                   │
+│  Step 2: DEPLOY                                                             │
+│  databricks bundle deploy -t dev                                            │
+│         ↓                                                                   │
+│  Step 3: RUN IN ORDER                                                       │
+│  ┌─────────────┐  ┌──────────────┐  ┌─────────────┐  ┌──────────────┐     │
+│  │   Bronze    │→ │ Silver DQ    │→ │ Silver DLT  │→ │  Gold Setup  │     │
+│  │  clone_job  │  │ setup_job    │  │  pipeline   │  │  (2 tasks)   │     │
+│  └─────────────┘  └──────────────┘  └─────────────┘  └──────┬───────┘     │
+│                                                              ↓              │
+│                                                      ┌──────────────┐      │
+│                                                      │  Gold Merge  │      │
+│                                                      │    job       │      │
+│                                                      └──────────────┘      │
+│         ↓                                                                   │
+│  Step 4: VERIFY                                                             │
+│  SHOW TABLES / row counts / constraints / CDF checks                       │
+│                                                                             │
+│  ON FAILURE → Autonomous Operations (diagnose → fix → redeploy, max 3x)   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''''s Used Here |
+|----------|-------------------|
+| **Asset Bundles** | Single `databricks.yml` manages all notebooks, pipelines, and jobs as a versioned, deployable unit |
+| **Serverless Compute** | Every job uses `environments` with `environment_version: "4"` — no cluster management |
+| **Dependency-Ordered Execution** | Bronze → Silver DQ → Silver DLT → Gold Setup → Gold Merge — each stage depends on the previous |
+| **Autonomous Operations** | Deploy → Poll → Diagnose → Fix → Redeploy loop with max 3 iterations before escalation |
+| **Idempotent Deploys** | `databricks bundle deploy` is safe to run multiple times — no duplicates |
+| **Task-Level Diagnostics** | Failed task `run_id` (not parent job `run_id`) used for `get-run-output` — provides actionable error details |
+| **notebook_task** | All jobs use `notebook_task` (never `python_task`) with `base_parameters` dict (never CLI-style `parameters`) |
+| **Environment Separation** | Bundle targets (`-t dev`, `-t staging`, `-t prod`) for multi-environment deployments from the same config |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI reads two skills:
+
+1. **`@data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md`** — validates bundle structure, ensures serverless environments, proper task types, and parameter patterns
+2. **`@data_product_accelerator/skills/common/databricks-autonomous-operations/SKILL.md`** — provides the deploy-poll-diagnose-fix loop for self-healing when jobs fail
+
+The autonomous operations skill follows this protocol:
+1. Run `databricks bundle run` and capture the RUN_ID from the output URL
+2. Poll with exponential backoff (30s → 60s → 120s) until terminal state
+3. On SUCCESS: verify all tasks completed, report run URL
+4. On FAILURE: get failed task `run_id`, run `get-run-output`, match error pattern, apply fix
+5. Redeploy and re-run (max 3 iterations before escalation with full error context)',
+'## Expected Deliverables
+
+### ✅ Deployment Verification
+
+**Bundle:**
+- [ ] `databricks bundle validate -t dev` passes with no errors
+- [ ] `databricks bundle deploy -t dev` completes successfully
+- [ ] All 5 jobs appear in Databricks Workflows UI
+
+**Bronze Layer:**
+- [ ] `bronze_clone_job` completes successfully
+- [ ] All tables visible in `{lakehouse_default_catalog}.{user_schema_prefix}_bronze`
+- [ ] CDF enabled on all Bronze tables (`delta.enableChangeDataFeed = true`)
+
+**Silver Layer:**
+- [ ] `silver_dq_setup_job` creates `dq_rules` table in Silver schema
+- [ ] `silver_dlt_pipeline` completes with Expectations evaluated
+- [ ] Silver tables populated with cleaned data
+- [ ] Row tracking enabled (`delta.enableRowTracking = true`)
+
+**Gold Layer:**
+- [ ] `gold_setup_job` creates all Gold tables with PK constraints (Task 1) and FK constraints (Task 2)
+- [ ] `gold_merge_job` populates Gold tables from Silver
+- [ ] PK/FK constraints visible in `information_schema.table_constraints`
+- [ ] Fact-to-dimension joins resolve correctly (no orphan records)
+
+**Column Comments (checked AFTER the job run):**
+- [ ] No column in `{user_schema_prefix}_silver` or `{user_schema_prefix}_gold` has an empty comment AFTER the jobs ran: `information_schema.columns` rows with `comment` NULL or empty = 0 (metric views excluded (v0.1 cannot carry column comments); operational tables `dq_*` / `*_quarantine` excluded)
+- [ ] Comments come from the pipeline (Gold design YAML `description`, Silver `@dlt.table(schema=...)`), not from hand-applied `ALTER` / `COMMENT ON COLUMN` statements, which the next rebuild drops
+
+**End-to-End:**
+- [ ] Data flows from Bronze → Silver → Gold without errors
+- [ ] Row counts are reasonable across all layers
+- [ ] Ready for Data Intelligence layer (Genie, Dashboards)',
+'Deploy my lakehouse assets. Validate and run the Bronze, Silver, and Gold jobs in the right order.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- deploy_lakehouse_assets (genie-code fork) — prescriptive: deploy+run the whole pipeline FROM the bundle editor; bundle-only, no hand-run SQL/API; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -9131,6 +11205,110 @@ Use **read-only** `executeCode`/SQL to confirm the deployed jobs produced the da
 **Gate:** `Lakehouse assets deployed` — all five jobs (`bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, `gold_merge_job`) were **deployed by `bundle deploy` and executed by `bundle run`** in dependency order end-to-end, AND the Bronze/Silver/Gold schemas in `{lakehouse_default_catalog}` are populated (`dq_rules` present, Gold PK constraints present). Tables existing is **necessary but NOT sufficient** — if anything was created or repaired by direct SQL / REST API / SDK instead of the deployed bundle, the gate FAILS and you must redo it via the bundle.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- deploy_lakehouse_assets (genie-code fork) v2: Step 3 adds the read-only column-comment check (comments live in the bundle source: Gold design YAML `description`, Silver `dlt.table` `schema=` DDL; a rebuild drops hand-applied comments); the Gate requires 0 rows (supersedes input_id 905); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1329, 'deploy_lakehouse_assets', 'genie-code',
+'Deploy and run the whole medallion pipeline from the bundle editor, then verify end-to-end. Before this step the bundles are authored but not run together; after it, the lakehouse assets are deployed, the jobs have run, and the layers are verified.
+
+This will involve the following steps:
+
+- **Load the skills** — full `skill_ref_root`-prefixed paths.
+- **Deploy and run the pipeline** — from the bundle-editor page.
+- **Verify end-to-end** — read-only.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT create or repair tables/jobs by hand. This is an end-to-end DEPLOY + RUN checkpoint for the bundle you already authored in steps 10–12: every job runs via the deployed bundle, from the bundle-editor page — never by direct SQL, the REST API, or the SDK.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create/repair tables, schemas, jobs, or pipelines directly via `executeCode` / `spark.sql` / `jobs/create` / `/api/2.0/pipelines` / the SDK / a notebook cell. The five jobs (`bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, `gold_merge_job`) ALREADY exist as resources in the bundle''s `databricks.yml`. The bundle **is** the execution mechanism — you only `validate` / `deploy` / `run` it.
+
+✅ The ONLY things you run directly are (a) **read-only** inspection (`SHOW TABLES`, `SHOW CONSTRAINTS`, `DESCRIBE`, `SELECT … FROM information_schema …`, `SELECT COUNT(*)`) and (b) `databricks bundle validate` / `deploy` / `run` through `runDatabricksCli`. If a `bundle` command is blocked, FIX the page context (open the bundle editor — Step 2) — do **not** fall back to direct SQL, the Jobs/Pipelines REST API, or the SDK.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "deploy_lakehouse_assets"`. It writes and echoes the `## Environment Capabilities` block. Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if you cloned somewhere other than `.assistant/skills/vibe-coding-workshop`)
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the SAME self-contained Asset Bundle you built across Bronze + Silver + Gold (e.g. `…/vibe-coding-workshop/{user_schema_prefix}_booking_app_dab`). Its `databricks.yml` already defines all 5 layer resources. This is the **page you deploy from**. Referred to below as `<DP_BUNDLE_ROOT>`.
+- deploy verb = `bundle deploy --target dev`, run through the `runDatabricksCli` tool
+
+**Precondition:** `<DP_BUNDLE_ROOT>/databricks.yml` must already define `bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, and `gold_merge_job` (authored in steps 10–12). If a resource is missing, STOP and go back to the layer step that creates it — do NOT hand-create it here. If `enter` has not run in this thread, run it now.
+
+**Catalog:** `{lakehouse_default_catalog}` was resolved and persisted by the Bronze step (its Step 0.5 hard-stop) — read it from `## Environment Capabilities`; **never create a catalog and do not re-prompt for it.** This step only deploys + runs the jobs that populate schemas inside that existing catalog.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each skill with `readSkillFile` using its fully-qualified `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention, NEVER a repo-relative path. **The root-level `skills/` come FIRST: they are the highest-priority, always-on guardrails and govern everything below.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-expert-agent/SKILL.md")` — core operating rules.
+2. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-asset-bundles/SKILL.md")` — `bundle validate`/`deploy`/`run` semantics, `--target dev`, and the multi-user `${var.user_prefix}` "Shared Workspace Naming" pattern.
+
+Then the autonomous-operations worker (for the diagnose → fix → redeploy loop):
+
+3. `readSkillFile("skills/vibe-coding-workshop/data_product_accelerator/skills/common/databricks-autonomous-operations/SKILL.md")` — the deploy → poll → diagnose → fix → redeploy protocol for job failures. **NEVER hand-patch a live job; fix the bundle source and redeploy.**
+
+When any skill lists further **Mandatory Skill Dependencies**, load EACH the same way: take its repo-relative path and prefix it with `skill_ref_root`. Genie Code has no repo-root-relative resolution and `AGENTS.md` does not carry across threads — so always prefix with `skill_ref_root`. **Read them in one batched `readSkillFile` turn — Genie Code reads multiple skill files in parallel in a single turn, so never serialize independent reads (`genie-code-environment` §10).**
+
+**🔴 Preflight acknowledgement (hard gate — do this BEFORE writing any file).** After the batched `readSkillFile` returns, echo a one-line acknowledgement for EACH skill you loaded — its full `<skill_ref_root>`-prefixed path + the single rule you will apply from it. If you cannot state the rule, you have not actually read the skill — STOP and read it before writing anything. Do not author `databricks.yml`, job/pipeline YAML, notebooks, or any artifact until every listed skill is acknowledged — silently skipping a skill read is the regression this preflight exists to prevent.
+
+### Step 2 — Deploy and run the whole pipeline FROM the bundle editor
+
+- **Open the bundle editor BEFORE any `bundle` command — and surface its link.** `<DP_BUNDLE_ROOT>/databricks.yml` already exists, so the workspace file browser shows the **"Open in bundle editor"** affordance on that folder (and an **"Open in editor"** button at the top). Its page CWD IS `<DP_BUNDLE_ROOT>` — the bundle-root page `bundle deploy`/`run` require, where Genie Code runs deploy/run pre-approved. **Do not make the operator hunt for the icon** — build a clickable link with the pre-authenticated `WorkspaceClient` (`w`) and print it:
+  - `host = w.config.host`; `o = w.get_workspace_id()`
+  - `file_id = w.workspace.get_status("<DP_BUNDLE_ROOT>/databricks.yml").object_id`
+  - `folder_id = w.workspace.get_status("<DP_BUNDLE_ROOT>").object_id`
+  - **Bundle editor:** `{host}/editor/files/{file_id}?o={o}&contextId=folder%3A{folder_id}` (plain folder: `{host}/browse/folders/{folder_id}?o={o}`)
+
+  Tell the operator to open the **bundle-editor link**, then run every `databricks bundle …` command below from that page.
+- **Confirm `targets.dev.presets.source_linked_deployment: false` is present** in the bundle''s `databricks.yml` (set by Bronze) — `bundle validate --target dev` must report no source-linked warning. Never enable it; it breaks file-backed `notebook_task` sources.
+- Validate → deploy → run all five jobs **in strict dependency order** through `runDatabricksCli`, **from the bundle-editor page**, each with `--target dev` (mandatory — a target-less deploy is guardrail-blocked):
+  - `databricks bundle validate --target dev`
+  - `databricks bundle deploy --target dev`
+  - `databricks bundle run --target dev bronze_clone_job`
+  - `databricks bundle run --target dev silver_dq_setup_job`  ← **must run before the DLT pipeline** (creates `dq_rules`)
+  - `databricks bundle run --target dev silver_dlt_pipeline`
+  - `databricks bundle run --target dev gold_setup_job`  ← 2 tasks: create tables + PKs, then add FKs
+  - `databricks bundle run --target dev gold_merge_job`
+- **🛑 If a `bundle` command is blocked, STOP — do not work around it.** A `databricks.yml not found` error or a "blocked by safety guardrails" message means you are NOT on the bundle page: open the **bundle-editor link** above and retry (CONFIRMED — the same `bundle deploy`/`run` that is "blocked" from a file page succeeds from the bundle editor). If it STILL fails from the bundle editor, STOP and report the blocker. Do **NOT** create the jobs, pipeline, tables, or merges via the Jobs/Pipelines REST API (`jobs/create`, `/api/2.0/pipelines`), the SDK, or direct SQL to "get it done" — that silently defeats the bundle (no version control, no `bundle destroy` cleanup) and FAILS the gate. The REST/SDK route is an **escape hatch available only if the operator explicitly authorizes it.**
+- **If a deployed job FAILS (vs. is blocked), use the autonomous-operations loop — still inside the bundle:** get the failed **task** `run_id` (not the parent job run_id), `databricks runs get-run-output --run-id <TASK_RUN_ID>` to diagnose, fix the offending **bundle source file** under `<DP_BUNDLE_ROOT>`, then `bundle deploy --target dev` + `bundle run …` again (max 3 iterations before escalating). Never patch the live job via the API/UI — fix the source and redeploy.
+- **When you rewrite a bundle source file during a fix (Genie Code — see `genie-code-environment` §10):** write it with `executeCode` `open(path,"w").write(...)` (warm compute) or the `createAsset` → `readFile` → `workspaceUpdateFile` trio, and 🔴 **verify the write with `os.path.exists(path)` in the SAME `executeCode` block — NOT `listFiles`** (the workspace REST API behind `listFiles` lags FUSE-written files, so it reports false "missing-file" negatives and you re-create files that already exist).
+
+### Step 3 — Verify end-to-end (read-only)
+
+Use **read-only** `executeCode`/SQL to confirm the deployed jobs produced the data — never to create it:
+
+- `SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_bronze;` (and `DESCRIBE EXTENDED` to confirm CDF)
+- `SELECT COUNT(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}_silver.dq_rules;` and `SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_silver;`
+- `SHOW TABLES IN {lakehouse_default_catalog}.{user_schema_prefix}_gold;` and `SELECT * FROM {lakehouse_default_catalog}.information_schema.table_constraints WHERE table_schema = ''{user_schema_prefix}_gold'';`
+- **Column comments survived the run** (expect 0 rows; metric views excluded (v0.1 cannot carry column comments); operational tables `dq_*` / `*_quarantine` excluded). Run this read-only query AFTER the jobs ran:
+
+  ```sql
+  SELECT c.table_schema, c.table_name, COUNT(*) AS columns_missing_comment
+  FROM {lakehouse_default_catalog}.information_schema.columns c
+  JOIN {lakehouse_default_catalog}.information_schema.tables t
+    ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+  WHERE c.table_schema IN (''{user_schema_prefix}_silver'', ''{user_schema_prefix}_gold'')
+    AND t.table_type <> ''METRIC_VIEW''
+    AND NOT startswith(c.table_name, ''dq_'') AND NOT endswith(c.table_name, ''_quarantine'')
+    AND (c.comment IS NULL OR TRIM(c.comment) = '''')
+  GROUP BY c.table_schema, c.table_name;
+  ```
+
+  If rows come back, fix the bundle source, not the table. Gold: write the column''s `description` in `<DP_BUNDLE_ROOT>/gold_layer_design/yaml/` (the Gold setup job''s `CREATE OR REPLACE` resets comments to that YAML). Silver: add the `COMMENT` for the column in the `schema=` DDL of its `dlt.table` decorator (pipeline updates reset comments to the table definition). Then `bundle deploy --target dev` + `bundle run --target dev <affected job>` from the bundle-editor page, and rerun the query. ❌ **NEVER** `ALTER TABLE … ALTER COLUMN … COMMENT` / `COMMENT ON COLUMN` via `executeCode`: the next run drops hand-applied comments.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "deploy_lakehouse_assets"`, `gate: "Lakehouse assets deployed"`, `captured: {bronze_schema, silver_schema, gold_schema}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Lakehouse assets deployed` — all five jobs (`bronze_clone_job`, `silver_dq_setup_job`, `silver_dlt_pipeline`, `gold_setup_job`, `gold_merge_job`) were **deployed by `bundle deploy` and executed by `bundle run`** in dependency order end-to-end, AND the Bronze/Silver/Gold schemas in `{lakehouse_default_catalog}` are populated (`dq_rules` present, Gold PK constraints present), and the column-comment query returns 0 rows. Tables existing is **necessary but NOT sufficient** — if anything was created or repaired by direct SQL / REST API / SDK instead of the deployed bundle, the gate FAILS and you must redo it via the bundle.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 24: Deploy Data Intelligence Assets - bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -9412,6 +11590,287 @@ The Genie Space deployment follows this protocol:
 - [ ] Variable substitution working (`${catalog}`, `${gold_schema}`)
 - [ ] Ready for Genie Optimization (Step 25)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- deploy_di_assets v2: TVF date parameters are STRING, stated explicitly (Genie rejects DATE TVF parameters at question time); dashboard DATE guidance unchanged (supersedes input_id 117) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1328, 'deploy_di_assets',
+'Deploy all Data Intelligence assets (TVFs, Metric Views, Genie Spaces, and AI/BI Dashboards). Follow this orchestrator first, then its referenced worker skills:
+
+- **Primary orchestrator (read first):** @data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md — owns Phase 0 (gold inventory check), phase gates, and template-first workflow. Any task touching 2+ semantic-layer asset types MUST route through this skill.
+- **Worker skills (referenced by the orchestrator):** @data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md and @data_product_accelerator/skills/semantic-layer/04-genie-space-export-import-api/SKILL.md
+
+Before starting:
+- **Verify Gold schema inventory.** Query `information_schema.tables` / `information_schema.columns` in the live catalog and only deploy artifacts whose target tables and columns exist on disk AND in the live Gold schema. Do NOT trust `semantic-layer-manifest.yaml` as ground truth.
+- **Use templates, don''t write from scratch.** Start `src/{project}_semantic/deploy_genie_spaces.py` from `data_product_accelerator/skills/semantic-layer/04-genie-space-export-import-api/assets/templates/deploy_genie_spaces.py`, and `resources/semantic/genie_deploy_job.yml` from `genie-deployment-job-template.yml` — then customize. Hand-written versions are the #1 source of multi-cycle deploy failures.
+- **Read `plans/deploy-checkpoint.md` for concrete values.** Template variables below (e.g. `{lakehouse_default_catalog}`, `{user_schema_prefix}_gold`, job names like `tvf_job`) are project-invariant placeholders; the concrete resolved values for THIS deployment — actual job names, metric-view names, `semantic_warehouse_id`, workspace paths — live in `plans/deploy-checkpoint.md`, emitted by the Asset Bundles skill immediately after `databricks bundle validate`. If that file is missing, run the checkpoint emitter first (see `data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md` → "Emit Deploy Checkpoint") — do NOT invent names.
+- **Run Phase 0.5 local pre-flight.** Before any `bundle deploy`, execute the four local checks in `data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md` → "Phase 0.5: Local Pre-Flight": variable enumeration, DDL smoke test, Genie `_assert_sql_arrays`, live-catalog intersection. Any STOP rule triggering here halts deployment.
+
+This is a **semantic layer deployment checkpoint** — it deploys and verifies all Data Intelligence assets in the correct order.
+
+**Bundle root:** Run every `bundle` command from the SAME data-product bundle folder the Lakehouse + semantic steps built — its dedicated top-level directory `{user_schema_prefix}_{use_case_slug}_dab/` at the repo root (`dp_bundle_root`). All relative paths (`src/{project}_semantic/`, `resources/semantic/`, `plans/`, `databricks.yml`) resolve UNDER `{user_schema_prefix}_{use_case_slug}_dab/`; `cd` there before deploying (on Genie Code, be on that folder''s bundle-editor page). Same folder on every coding agent.
+
+## Deployment Order (Mandatory)
+
+Deploy in this sequence — each component depends on the previous:
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks bundle …` commands via `runDatabricksCli` (be on the bundle''s page; resolved channel in `## Environment Capabilities`). See `genie-code-environment`.
+
+```bash
+# 1. Validate the bundle
+databricks bundle validate -t dev
+
+# 2. Deploy all assets to workspace
+databricks bundle deploy -t dev
+
+# 3. Deploy TVFs (SQL task — creates parameterized functions in Gold schema)
+databricks bundle run -t dev tvf_job
+
+# 4. Deploy Metric Views (Python task — creates WITH METRICS LANGUAGE YAML views)
+databricks bundle run -t dev metric_views_job
+
+# 5. Deploy AI/BI Dashboard (if applicable)
+databricks bundle run -t dev dashboard_deploy_job
+
+# 6. Deploy Genie Space via Export/Import API
+#    Uses UPDATE-or-CREATE pattern with variable substitution
+databricks bundle run -t dev genie_deploy_job
+```
+
+## Genie Space API Deployment
+
+The Genie Space is deployed programmatically using the Export/Import API skill:
+- JSON config exported with `${catalog}` and `${gold_schema}` template variables
+- All IDs use `uuid.uuid4().hex` (32-char hex, no dashes)
+- `serialized_space` is a JSON string (`json.dumps()`), not a nested object
+- Data asset arrays sorted before submission (tables by `table_name`, TVFs by `function_name`)
+- Genie Space MUST use a **Serverless SQL Warehouse** (non-negotiable)
+
+## Verification (per-task, NOT end-of-flow)
+
+Run the **per-task verification** table in `data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md` → "Per-task verification (MANDATORY — run AFTER each task completes)". Each row lists pass criteria and a STOP rule. Do NOT defer verification to the end of the deploy — a failed TVF will silently break Metric Views, which will silently break the Genie Space.
+
+Concrete TVF / Metric View names for THIS deployment come from `plans/deploy-checkpoint.md` (emitted after `bundle validate`). The snippets below use placeholder names — replace with the concrete names from the checkpoint.
+
+```sql
+-- Verify TVFs are created (replace <tvf_name> / params with values from plans/deploy-checkpoint.md)
+SELECT * FROM {lakehouse_default_catalog}.{user_schema_prefix}_gold.<tvf_name>(<args>);
+
+-- Verify Metric Views exist
+SELECT table_name, table_type FROM {lakehouse_default_catalog}.information_schema.tables
+WHERE table_schema = ''{user_schema_prefix}_gold'' AND table_type = ''METRIC_VIEW'';
+
+-- Test a Metric View query (replace <metric_view_name> / <measure_name> with values from plans/deploy-checkpoint.md)
+SELECT MEASURE(<measure_name>) FROM {lakehouse_default_catalog}.{user_schema_prefix}_gold.<metric_view_name>;
+```
+
+Target catalog: `{lakehouse_default_catalog}`
+Gold schema: `{user_schema_prefix}_gold`
+Concrete job names, metric-view names, TVF names, warehouse IDs, workspace paths: `plans/deploy-checkpoint.md`
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "deploy_di_assets"`, `require_prior_gate: {prompt_id: "deploy_lakehouse_assets", gate: "Lakehouse assets deployed"}`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "deploy_di_assets"`, `gate: "Semantic layer assets deployed"`, `captured: {tvf_job, metric_views_job, dashboard_deploy_job, genie_deploy_job}`.
+
+**Gate:** `Semantic layer assets deployed` — the TVFs, Metric Views, Dashboard, and Genie Space are brought up in order and the deploy checkpoint is recorded.',
+'',
+'Deploy Semantic Layer Assets (TVFs → Metric Views → Genie → Dashboard)',
+'Deploy TVFs, Metric Views, Genie Spaces (via Export/Import API), and AI/BI Dashboards in dependency order',
+24,
+'## 1️⃣ How To Apply
+
+Copy the prompt from the **Prompt** tab, start a **new Agent chat** in your coding assistant, paste it, and press Enter.
+
+---
+
+### Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0).
+
+Ensure you have:
+- ✅ Lakehouse Deployment Checkpoint passed (Step 23) — Bronze, Silver, Gold tables populated
+- ✅ Semantic layer code generated (Step 15): `src/{project}_semantic/table_valued_functions.sql`, `src/{project}_semantic/metric_views/`, `src/{project}_semantic/genie/` (or the actual directory names in `plans/deploy-checkpoint.md`)
+- ✅ AI/BI Dashboard generated (Step 14): `docs/dashboards/*.lvdash.json`, `scripts/deploy_dashboard.py`
+- ✅ Plan files: `plans/phase1-addendum-1.2-tvfs.md`, `plans/phase1-addendum-1.3-metric-views.md`, `plans/phase1-addendum-1.6-genie-spaces.md`
+- ✅ Serverless SQL Warehouse available in your workspace
+- ✅ Databricks CLI installed and authenticated
+
+---
+
+### Steps to Apply
+
+**Step 1: Start New Agent Thread** — start a new Agent thread in your coding assistant for clean context.
+
+**Step 2: Copy and Paste the Prompt** — Use the copy button, paste it into your coding assistant. The AI reads the Asset Bundles skill and the Genie Space Export/Import API skill.
+
+**Step 3: Deploy TVFs** — SQL task creates parameterized functions (TVF date parameters are STRING — Genie rejects DATE TVF parameters at question time; v3.0 bullet COMMENTs, ROW_NUMBER for Top-N).
+
+**Step 4: Deploy Metric Views** — Python task creates `WITH METRICS LANGUAGE YAML` views with dimensions, measures, and synonyms.
+
+**Step 5: Deploy AI/BI Dashboard** — Workspace Import API with `overwrite: true` (UPDATE-or-CREATE pattern preserving URLs and permissions).
+
+**Step 6: Deploy Genie Space** — Export/Import API with:
+- `${catalog}` / `${gold_schema}` variable substitution
+- Data assets in priority order: Metric Views → TVFs → Gold Tables
+- General Instructions (≤ 20 lines)
+- ≥ 10 benchmark questions with exact expected SQL
+- Serverless SQL Warehouse (non-negotiable)
+
+**Step 7: Verify All Components (per-task — run AFTER each step, not at the end)**
+
+Follow the per-task verification matrix in `data_product_accelerator/skills/semantic-layer/00-semantic-layer-setup/SKILL.md` — each of TVFs / Metric Views / Dashboard / Genie Space has its own pass criteria and STOP rule. Concrete names come from `plans/deploy-checkpoint.md` (never invent).
+
+```sql
+-- Test TVFs (replace <tvf_name> / args with names from plans/deploy-checkpoint.md)
+SELECT * FROM {lakehouse_default_catalog}.{user_schema_prefix}_gold.<tvf_name>(<args>);
+
+-- Verify Metric Views
+SELECT table_name, table_type FROM {lakehouse_default_catalog}.information_schema.tables
+WHERE table_schema = ''{user_schema_prefix}_gold'' AND table_type = ''METRIC_VIEW'';
+
+-- Navigate to Genie Space in Databricks UI (Space ID from plans/deploy-checkpoint.md) and ask a benchmark question.
+```
+
+---
+
+## 2️⃣ What Are We Building?
+
+This deployment checkpoint verifies the complete **Data Intelligence layer** — everything end users interact with for analytics and natural language queries.
+
+### Semantic Layer Deployment Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                 SEMANTIC LAYER DEPLOYMENT CHECKPOINT                         │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Step 1: VALIDATE & DEPLOY BUNDLE                                           │
+│  databricks bundle validate → databricks bundle deploy                      │
+│         ↓                                                                   │
+│  Step 2: DEPLOY IN ORDER                                                    │
+│  ┌─────────────┐  ┌──────────────┐  ┌─────────────┐  ┌──────────────┐     │
+│  │    TVFs     │→ │ Metric Views │→ │  Dashboard  │→ │ Genie Space  │     │
+│  │  (SQL task) │  │ (Python task)│  │ (Import API)│  │(Export/Import)│     │
+│  └─────────────┘  └──────────────┘  └─────────────┘  └──────────────┘     │
+│                                                                             │
+│  Step 3: VERIFY                                                             │
+│  TVF execution │ Metric View queries │ Dashboard renders │ Genie NL test   │
+│                                                                             │
+│  Genie Space API Rules:                                                     │
+│  • serialized_space = json.dumps() (string, not nested object)             │
+│  • All IDs = uuid.uuid4().hex (32-char, no dashes)                         │
+│  • All arrays sorted before submission                                      │
+│  • Template vars: ${catalog}, ${gold_schema} (never hardcoded)             │
+│  • Serverless SQL Warehouse ONLY                                            │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Files Deployed
+
+```
+src/{project}_semantic/                     # actual directory name in plans/deploy-checkpoint.md
+├── table_valued_functions.sql              # TVFs (STRING params, v3.0 comments)
+├── semantic/
+│   └── metric_views/
+│       ├── <metric_view_name>.yaml         # Metric View YAML (one file per MV — names in checkpoint)
+│       └── create_metric_views.py          # Reads YAML → CREATE VIEW WITH METRICS
+├── genie/
+│   └── genie_space_config.json             # Exported Genie Space (CI/CD)
+docs/dashboards/
+├── analytics_dashboard.lvdash.json         # Dashboard JSON config
+scripts/
+├── deploy_dashboard.py                     # UPDATE-or-CREATE deployment
+├── deploy_genie_space.py                   # Genie Space API deployment
+resources/semantic-layer/
+├── tvf_job.yml                             # SQL task for TVF deployment
+├── metric_views_job.yml                    # Python task for Metric Views
+└── genie_deploy_job.yml                    # Genie Space API deployment job
+resources/monitoring/
+└── dashboard_deploy_job.yml                # Dashboard deployment job
+```
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''''s Used Here |
+|----------|-------------------|
+| **Dependency-Ordered Deployment** | TVFs → Metric Views → Dashboard → Genie Space — each depends on the previous |
+| **Genie Space Export/Import API** | Programmatic deployment via REST API with `serialized_space` as JSON string, UUID IDs, sorted arrays, and variable substitution |
+| **Serverless SQL Warehouse** | Genie Spaces MUST use Serverless SQL warehouse — required for NL query execution (never Classic or Pro) |
+| **Variable Substitution** | `${catalog}` and `${gold_schema}` in all queries and configs — never hardcoded catalog/schema |
+| **UPDATE-or-CREATE Pattern** | Dashboard and Genie Space deploy use idempotent update-or-create — preserves URLs and permissions |
+| **Asset Bundles for SQL Tasks** | TVFs deployed via `sql_task` in bundle YAML; Metric Views via `notebook_task` |
+| **Dual Validation** | Pre-deploy SQL validation for dashboards (`validate_dashboard_queries.py`) and TVF compilation checks |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI reads two skills:
+
+1. **`@data_product_accelerator/skills/common/databricks-asset-bundles/SKILL.md`** — validates bundle structure, ensures serverless environments, proper task types
+2. **`@data_product_accelerator/skills/semantic-layer/04-genie-space-export-import-api/SKILL.md`** — provides the JSON schema, ID generation, array sorting, and variable substitution patterns for programmatic Genie Space deployment
+
+The Genie Space deployment follows this protocol:
+1. Load `genie_space_config.json` from repo
+2. Substitute `${catalog}` → actual catalog, `${gold_schema}` → actual schema
+3. Generate UUIDs for all ID fields (`uuid.uuid4().hex`)
+4. Sort all arrays (tables by `table_name`, TVFs by `function_name`, etc.)
+5. Serialize as `json.dumps()` for the `serialized_space` field
+6. Call Create or PATCH API (update-or-create pattern)
+7. Verify with GET API
+
+**Key constraint:** After this checkpoint passes, the Genie Space is live and queryable — required before running Genie Optimization (Step 25).',
+'## Expected Deliverables
+
+### ✅ Deployment Verification
+
+**TVFs:**
+- [ ] All TVFs created in `{lakehouse_default_catalog}.{user_schema_prefix}_gold` schema
+- [ ] TVF date parameters are STRING (Genie rejects DATE TVF parameters at question time)
+- [ ] v3.0 bullet-point COMMENTs applied
+- [ ] TVF execution returns expected results
+
+**Metric Views:**
+- [ ] Created with `WITH METRICS LANGUAGE YAML` syntax
+- [ ] `table_type = ''METRIC_VIEW''` in `information_schema.tables`
+- [ ] `MEASURE()` queries return correct aggregations
+- [ ] 3-5 synonyms per dimension/measure
+
+**AI/BI Dashboard:**
+- [ ] `.lvdash.json` deployed via Workspace Import API
+- [ ] Dashboard renders correctly in Databricks UI
+- [ ] Widget-query alignment verified (fieldName matches SQL alias)
+- [ ] 6-column grid layout correct
+
+**Genie Space:**
+- [ ] Genie Space accessible in Databricks UI
+- [ ] Uses Serverless SQL Warehouse (non-negotiable)
+- [ ] Data assets include Metric Views, TVFs, and Gold tables
+- [ ] General Instructions present (≤ 20 lines)
+- [ ] ≥ 10 benchmark questions with expected SQL
+- [ ] Natural language queries produce correct SQL
+- [ ] JSON export saved for CI/CD (`genie_space_config.json`)
+
+**Deploy Checkpoint (emitted by Asset Bundles skill):**
+- [ ] `plans/deploy-checkpoint.md` exists and lists every resolved job name, task name, warehouse ID, catalog, Gold schema, Metric View name, TVF name, dashboard path, and Genie Space ID for this deployment
+- [ ] Every concrete name in subsequent steps/prompts is sourced from the checkpoint (never invented)
+
+**Per-Task Verification (run AFTER each task, not at the end):**
+- [ ] TVF verification SQL passes (see semantic-layer orchestrator per-task table) — STOP if any TVF fails
+- [ ] Metric View `table_type = ''METRIC_VIEW''` check passes AND `MEASURE(...)` smoke query returns rows — STOP on failure
+- [ ] Dashboard opens in the AI/BI editor without parse errors — STOP on failure (usually means base64 encoding or a missing `${var}`)
+- [ ] Genie Space `_assert_sql_arrays` passed pre-POST AND GET API returns the new/updated Space — STOP on failure
+
+**End-to-End:**
+- [ ] All 4 components deployed and functional
+- [ ] Variable substitution working (`${catalog}`, `${gold_schema}`)
+- [ ] Ready for Genie Optimization (Step 25)',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- deploy_di_assets (genie-code fork) — prescriptive paths + directives; HYBRID ordered deploy checkpoint (persisted file + per-task live-matches extract-back + validates + jobs ran once in dev); reads plans/checkpoint from <DP_BUNDLE_ROOT>; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
@@ -11155,6 +13614,407 @@ Both bundles are destroyed automatically in Phase 9 — the data-product bundle 
 'Help me safely clean up and delete all the Databricks resources I created during the workshop.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- workspace_cleanup v2: Autoscaling only; Phase 6 unregisters the Lakebase UC catalog with `databricks postgres delete-catalog` (not DROP CATALOG), guarded by the catalog rule of fork 1033 and only if Step 9 registered one; Provisioned branch + donotdelete-* heuristic removed (supersedes input_id 140) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1324, 'workspace_cleanup',
+'Clean up all Databricks resources created during the Vibe Coding Workshop. Delete every resource safely — if it exists, delete it; if it does not exist, skip it and move on. Never fail on a missing resource.
+
+---
+
+## Workspace Context
+
+- **Workspace URL**: {workspace_url}
+- **User Email**: {created_by}
+
+> **All other values must be discovered at runtime** — read each bundle''s `databricks.yml` (the data-product bundle at `dp_bundle_root` and the app bundle at `app_root`, both top-level subdirs of `<artifact_root>`) to extract catalog names, schema names, app names, Lakebase project IDs, and warehouse references. Do NOT hardcode resource names.
+
+---
+
+## IMPORTANT: Safety Rules
+
+1. **Discover config first** — read each bundle''s `databricks.yml` (the data-product bundle at `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/` and the app bundle at `<ARTIFACT_ROOT>/<APP_NAME>/`) to extract actual resource names (catalog, schemas, app name, Lakebase project ID, warehouse).
+2. **Set the correct CLI profile** — match the workspace URL against `~/.databrickscfg` profiles and `export DATABRICKS_CONFIG_PROFILE=<matching_profile>` before any `databricks api` calls.
+3. **Inventory first** — before deleting anything, list every resource that will be affected and print a summary.
+4. **Confirm with the user** — after showing the inventory, ask for explicit confirmation before proceeding.
+5. **If-exists checks** — every delete operation must check existence first. If the resource is not found, print a skip message and continue.
+6. **Dependency order** — delete in the correct order to avoid dependency errors (children before parents, consumers before producers).
+7. **Never delete resources outside the workshop scope** — only target resources matching the discovered naming patterns.
+8. **Report results** — at the end, print a summary table showing each resource, whether it was deleted or skipped, and any errors.
+
+---
+
+## Step 0: Runtime Discovery (MANDATORY — run before any cleanup)
+
+### 0a. Resolve CLI Profile
+
+> **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated). See `genie-code-environment`.
+
+```bash
+# Use the configured Databricks CLI profile (defaults to DEFAULT — change in Session Settings → Profile if your ~/.databrickscfg uses a different name)
+# Export it so all subsequent `databricks api` calls authenticate correctly
+export DATABRICKS_CONFIG_PROFILE={databricks_cli_profile}
+
+# Verify
+databricks current-user me --profile {databricks_cli_profile} --output json
+```
+
+### 0b. Read Bundle Configs
+
+Read the **data-product bundle''s** `databricks.yml` at `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/databricks.yml` (the `dp_bundle_root`) to extract:
+- `variables.catalog.default` → the **Lakehouse catalog** (e.g. `mkim_fevm_azure_classic`)
+- `variables.bronze_schema.default` → bronze schema name
+- `variables.silver_schema.default` → silver schema name
+- `variables.gold_schema.default` → gold schema name
+- `variables.source_schema.default` → **source/seed schema** (often different from the medallion schemas)
+- `variables.source_catalog.default` → source catalog (may equal the main catalog)
+- Warehouse lookup name → resolve to a warehouse ID
+
+Read the **app bundle''s** `databricks.yml` at `<ARTIFACT_ROOT>/<APP_NAME>/databricks.yml` (the `app_root`) to extract:
+- `resources.apps.app.name` → the **Databricks App name**
+- `resources.postgres_projects.*.project_id` → the **Lakebase project ID**
+- `resources.apps.app.resources[].postgres.branch` → confirms the Lakebase project path
+
+### 0c. Find a SQL Warehouse
+
+```bash
+databricks warehouses list --output json
+# Pick a running/startable warehouse, capture its ID as WAREHOUSE_ID
+```
+
+### 0d. Discover the Lakebase UC Catalog (only if you registered one in Step 9)
+
+Step 9 optionally registered your Lakebase database in Unity Catalog with `databricks postgres create-catalog` (default name `{lakebase_uc_catalog_name}`). If you skipped that registration, there is nothing to unregister: Phase 6 is skipped. List the candidate catalogs with their owners:
+```bash
+# Post via SQL Statements API (NOT `databricks sql execute` which doesn''t exist)
+databricks api post /api/2.0/sql/statements \
+  --json @<(cat <<''EOF''
+{"warehouse_id": "<WAREHOUSE_ID>", "statement": "SELECT catalog_name, catalog_owner FROM system.information_schema.catalogs WHERE lower(catalog_name) LIKE ''%lakebase%''", "wait_timeout": "30s"}
+EOF
+)
+```
+
+Classify every row with the **catalog rule** (the same four checks the Genie Code cleanup uses). A catalog is your Lakebase UC catalog only if ALL of these hold:
+1. Its name contains `lakebase` (case-insensitive), and it is NOT the data-product bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`.
+2. Its `catalog_owner` equals `{created_by}`.
+3. Its name carries one of your participant prefixes (`{db_schema}`, `{user_schema_prefix}`, your app name from 0b, or your agent app name if you did the agents track) OR equals exactly `{lakebase_uc_catalog_name}` (the Step 9 registration name).
+4. `databricks postgres get-catalog catalogs/<CATALOG_NAME>` returns it (so it is a Lakebase-registered catalog), and its `status.branch` is under `projects/<PROJECT_ID>/`, with the project ID from 0b.
+
+A catalog that fails any check is listed as `not mine: skipped` and is never touched. No other catalog is ever unregistered or dropped.
+
+---
+
+## Resources to Clean Up (in order)
+
+### Phase 1: Jobs and DLT Pipelines
+
+**Jobs**: Use a broad search. Workshop jobs may NOT contain the schema prefix in their name. Search for jobs matching ANY of these patterns:
+- Job name contains the schema prefix (e.g. `minah_k_loyalty_rewards_analytics`)
+- Job name contains workshop-related keywords: `Loyalty Rewards`, `Bronze`, `Silver`, `Gold`, `Metric Views`, `TVF`, `Genie`, `Dashboard Deployment`
+- Job is tagged with `project=loyalty_rewards_analytics` or similar
+- Job is tagged with the user''s `dev` tag (e.g. `dev: minah_kim`)
+- Job creator matches the user email
+
+```bash
+databricks jobs list --output json | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+jobs = data.get(''jobs'', []) if isinstance(data, dict) else data
+keywords = [''loyalty'', ''rewards'', ''bronze'', ''silver'', ''gold'', ''metric'', ''tvf'',
+            ''genie'', ''dashboard'', ''dlt'', ''dq'', ''clone'', ''merge'', ''setup'',
+            ''skill_validation'', ''{user_schema_prefix}'']
+for j in jobs:
+    settings = j.get(''settings'', {})
+    name = settings.get(''name'', '''').lower()
+    tags = settings.get(''tags'', {})
+    creator = j.get(''creator_user_name'', '''')
+    if (any(kw in name for kw in keywords)
+        or tags.get(''project'', '''') in [''loyalty_rewards_analytics'', ''vibe_coding_workshop'']
+        or creator == ''{created_by}''):
+        print(f\"Job {j[''job_id'']}: {settings.get(''name'', '''')} (creator: {creator})\")
+"
+```
+
+Delete each matching job (positional arg, NOT `--job-id`):
+```bash
+databricks jobs delete <JOB_ID>
+```
+
+**DLT Pipelines**: Also search for pipelines — these are separate from jobs.
+```bash
+databricks pipelines list-pipelines --output json | python3 -c "
+import sys, json
+pipelines = json.load(sys.stdin)
+if not isinstance(pipelines, list):
+    pipelines = pipelines.get(''statuses'', [])
+keywords = [''loyalty'', ''rewards'', ''silver'', ''bronze'', ''gold'', ''dlt'', ''{user_schema_prefix}'']
+for p in pipelines:
+    name = p.get(''name'', '''').lower()
+    creator = p.get(''creator_user_name'', '''')
+    if any(kw in name for kw in keywords) or creator == ''{created_by}'':
+        print(f\"Pipeline {p.get(''pipeline_id'','''')}: {p.get(''name'','''')} (creator: {creator})\")
+"
+
+# Delete each matching pipeline
+databricks pipelines delete <PIPELINE_ID>
+```
+
+### Phase 2: AI/BI Dashboards
+
+Search by name patterns AND creator:
+```bash
+databricks lakeview list --output json | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+dashboards = data if isinstance(data, list) else data.get(''dashboards'', [])
+keywords = [''loyalty'', ''rewards'', ''{user_schema_prefix}'']
+for d in dashboards:
+    name = d.get(''display_name'', d.get(''name'', '''')).lower()
+    creator = d.get(''creator_user_name'', '''')
+    if any(kw in name for kw in keywords) or creator == ''{created_by}'':
+        print(f\"Dashboard {d.get(''dashboard_id'','''')}: {d.get(''display_name'','''')} (creator: {creator})\")
+"
+```
+
+Delete via trash (the `delete` subcommand may not exist — use `trash` instead):
+```bash
+databricks lakeview trash <DASHBOARD_ID>
+```
+
+### Phase 3: Genie Spaces
+
+Genie spaces often have **human-readable names** (e.g. "Loyalty Rewards Intelligence"), not underscore-prefixed names. Search broadly:
+
+```bash
+# Requires the correct CLI profile to be set
+databricks api get /api/2.0/genie/spaces | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+spaces = data.get(''spaces'', [])
+keywords = [''loyalty'', ''rewards'', ''{user_schema_prefix}'']
+for s in spaces:
+    title = s.get(''title'', '''').lower()
+    creator = s.get(''creator_user_name'', '''')
+    if any(kw in title for kw in keywords) or creator == ''{created_by}'':
+        print(f\"Genie Space {s.get(''space_id'','''')}: {s.get(''title'','''')} (creator: {creator})\")
+"
+
+# Delete each matching Genie space
+databricks api delete /api/2.0/genie/spaces/<SPACE_ID>
+```
+
+### Phase 4: Model Serving Endpoints
+
+```bash
+databricks serving-endpoints list --output json | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+endpoints = data.get(''endpoints'', []) if isinstance(data, dict) else data
+keywords = [''loyalty'', ''rewards'', ''{user_schema_prefix}'']
+for e in endpoints:
+    name = e.get(''name'', '''').lower()
+    if any(kw in name for kw in keywords):
+        print(f\"Endpoint: {e.get(''name'','''')} (state: {e.get(''state'',{}).get(''ready'',''?'')})\")
+"
+
+# Delete each matching endpoint
+databricks serving-endpoints delete <ENDPOINT_NAME>
+```
+
+### Phase 5: Lakehouse Schemas
+
+Drop ALL schemas discovered from `databricks.yml` — including the **source schema** which the original cleanup missed. Use the SQL Statements REST API (not `databricks sql execute`):
+
+```bash
+WAREHOUSE_ID="<discovered_warehouse_id>"
+CATALOG="<from databricks.yml variables.catalog.default>"
+
+# Schemas to drop (all from databricks.yml):
+#   - variables.bronze_schema.default
+#   - variables.silver_schema.default
+#   - variables.gold_schema.default
+#   - variables.source_schema.default  ← IMPORTANT: often missed
+
+for SCHEMA in <bronze_schema> <silver_schema> <gold_schema> <source_schema>; do
+  cat > /tmp/sql_stmt.json << ENDJSON
+{"warehouse_id": "$WAREHOUSE_ID", "statement": "DROP SCHEMA IF EXISTS $CATALOG.$SCHEMA CASCADE", "wait_timeout": "50s"}
+ENDJSON
+  databricks api post /api/2.0/sql/statements --json @/tmp/sql_stmt.json
+done
+```
+
+> **Note**: `wait_timeout` must be between 5s and 50s (not 60s). Write the JSON to a temp file to avoid shell quoting issues.
+
+### Phase 6: Lakebase Unity Catalog Registration (only if you registered one in Step 9)
+
+Unregister only the Lakebase UC catalog that passed the catalog rule in Step 0d. If none passed (you skipped the optional Step 9 registration, or the catalog is not yours), skip this phase. `delete-catalog` removes the catalog from Unity Catalog only: the Postgres database and its tables stay in the branch (Phase 7 deletes the project). Do NOT use `DROP CATALOG` on this catalog. The command waits for the unregister to finish: if it fails or times out, do NOT delete that Lakebase project in Phase 7; record the error and report it.
+
+```bash
+# The NAME argument must use the `catalogs/<catalog_id>` format (positional)
+databricks postgres delete-catalog catalogs/<LAKEBASE_UC_CATALOG>
+```
+
+### Phase 7: Lakebase Project
+
+The project ID comes from the app bundle''s `databricks.yml` at `<ARTIFACT_ROOT>/<APP_NAME>/` → `resources.postgres_projects.*.project_id`.
+
+Lakebase runs on Autoscaling: your project is dedicated to you. Delete it only if it is yours: the project ID matches your app name or carries your participant prefix (`{user_schema_prefix}`). A project that does not match is listed as `not mine: skipped` and is never deleted.
+```bash
+# The NAME argument must use the `projects/<project_id>` format
+databricks postgres delete-project projects/<PROJECT_ID> --no-wait
+```
+
+### Phase 8: Databricks App
+
+The app name comes from the app bundle''s `databricks.yml` at `<ARTIFACT_ROOT>/<APP_NAME>/` → `resources.apps.app.name`.
+
+```bash
+# Stop the app first (ignore error if already stopped)
+databricks apps stop <APP_NAME> || true
+
+# Wait a few seconds for stop to propagate
+sleep 5
+
+# Delete the app
+databricks apps delete <APP_NAME>
+```
+
+> **Important**: The app name may be truncated (e.g. `minah-k-loyalty-rewards-an` instead of `minah-k-loyalty-rewards-analytics`). Always use the name from the bundle config, not an assumed full name.
+
+### Phase 9: Databricks Asset Bundles (DAB)
+
+Destroy bundles in **both** dedicated bundle dirs — the data-product bundle (`dp_bundle_root`) and the app bundle (`app_root`). Each is a top-level subdir of `<artifact_root>` (the project root / git clone); the bare `<artifact_root>` root itself has NO `databricks.yml`:
+
+```bash
+# Data-product bundle (Bronze/Silver/Gold jobs, pipelines, workspace files) — dp_bundle_root
+cd <ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab
+databricks bundle destroy --auto-approve
+
+# App bundle (app deployment, Lakebase project) — app_root
+cd <ARTIFACT_ROOT>/<APP_NAME>
+databricks bundle destroy --auto-approve
+```
+
+### Phase 10: Skill Validation Assets (if Agent Skills track was used)
+
+Search for any `skill_validation` jobs (included in Phase 1 keyword search).
+
+---
+
+## CLI Syntax Reference (common pitfalls)
+
+| Operation | Correct Syntax | Common Mistake |
+|-----------|---------------|----------------|
+| Delete job | `databricks jobs delete <JOB_ID>` (positional) | ~~`--job-id <ID>`~~ (flag doesn''t exist) |
+| Delete dashboard | `databricks lakeview trash <ID>` | ~~`databricks lakeview delete <ID>`~~ (may not exist) |
+| Execute SQL | `databricks api post /api/2.0/sql/statements --json @file.json` | ~~`databricks sql execute`~~ (command doesn''t exist) |
+| Unregister Lakebase UC catalog | `databricks postgres delete-catalog catalogs/<ID>` (positional, needs `catalogs/` prefix) | ~~`DROP CATALOG <ID> CASCADE`~~ (not for a Lakebase-registered catalog) |
+| Delete Lakebase project | `databricks postgres delete-project projects/<ID>` | ~~`--project-id <ID>`~~ (positional, needs `projects/` prefix) |
+| SQL wait_timeout | `"wait_timeout": "50s"` (max 50s) | ~~`"wait_timeout": "60s"`~~ (rejected) |
+| API with auth | Set `DATABRICKS_CONFIG_PROFILE` first | ~~Rely on default auth~~ (fails for `databricks api` calls) |
+
+---
+
+## Output: Summary Report
+
+After running all phases, print a summary like this:
+
+```
+============================================================
+                 WORKSHOP CLEANUP SUMMARY
+============================================================
+ Phase | Resource                        | Status
+-------|---------------------------------|-------------------------
+   1   | Jobs                            | Deleted (N) / Skipped (M)
+   1   | DLT Pipelines                   | Deleted (N) / Skipped (M)
+   2   | AI/BI Dashboards                | Deleted (N) / Skipped (M)
+   3   | Genie Spaces                    | Deleted (N) / Skipped (M)
+   4   | Model Serving Endpoints         | Deleted (N) / Skipped (M)
+   5   | Lakehouse Schemas               | Dropped (N) / Skipped (M)
+   6   | Lakebase UC Catalog             | Unregistered / Skipped
+   7   | Lakebase Project                | Deleted / Skipped
+   8   | Databricks App                  | Deleted / Skipped
+   9   | DAB Bundles                     | Destroyed (N)
+  10   | Skill Validation Assets         | Deleted (N) / Skipped (M)
+============================================================
+ Total: X deleted, Y skipped, Z errors
+============================================================
+```
+
+---
+
+## Execution Approach
+
+Execute the phases interactively one at a time using the Databricks CLI:
+1. Run Step 0 (discovery) to populate all variable values
+2. Run the inventory scan across all phases
+3. Present the full inventory and ask for user confirmation
+4. Execute each phase in order, wrapping every delete in `|| true` with error capture
+5. Print the summary report at the end
+6. Return exit code 0 even if some resources were not found (skip is not an error)',
+'',
+'Workspace Clean Up',
+'Safely delete all Databricks resources created during the workshop',
+31,
+'**Run this in your cloned Template Repository** (see Prerequisites in Step 0). These commands assume the Databricks CLI is installed and you have a profile in `~/.databrickscfg` whose `host` matches `{workspace_url}`.
+
+---
+
+### Step 1: Set the Correct Databricks CLI Profile
+Use the configured Databricks CLI profile (default `DEFAULT` — override in **Session Settings → Profile** if your `~/.databrickscfg` uses a different profile name for `{workspace_url}`):
+```bash
+export DATABRICKS_CONFIG_PROFILE={databricks_cli_profile}
+databricks current-user me --profile {databricks_cli_profile} --output json
+```
+This is required — `databricks api` calls will silently hit the wrong workspace without it.
+
+### Step 2: Copy the Generated Prompt
+Copy the cleanup prompt into your AI coding assistant from the project root.
+
+### Step 3: Let the Assistant Run Discovery and Present the Inventory
+The assistant will execute Step 0 (discover the CLI profile, read each bundle''s `databricks.yml` — the data-product bundle at `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/` and the app bundle at `<ARTIFACT_ROOT>/<APP_NAME>/`, find a warehouse, resolve the Lakebase UC catalog), then sweep every phase and print a full inventory of resources that will be deleted.
+
+### Step 4: Review and Confirm
+Review the inventory carefully. If the list looks correct, confirm to proceed. The assistant will delete resources in dependency order (jobs/pipelines → dashboards → Genie → serving → schemas → Lakebase UC catalog (unregister, if you registered one in Step 9) → Lakebase project → app → DAB bundles).
+
+### Step 5: Verify
+Use these links to confirm resources have been removed:
+- **Apps** page — your app should no longer appear
+- **Catalog Explorer** — bronze, silver, gold, and **source** schemas should be gone; the Lakebase UC catalog should be gone (only if you registered one in Step 9)
+- **Lakebase Projects** — your project should be removed
+- **Jobs** page — workshop-related jobs should be deleted
+- **Pipelines** page — workshop DLT pipelines should be deleted
+- **Dashboards** page — workshop dashboards should be in Trash
+- **Genie** page — workshop Genie spaces should be deleted
+
+### Step 6: DAB Bundles
+Both bundles are destroyed automatically in Phase 9 — the data-product bundle (`<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab/databricks.yml`) and the app bundle (`<ARTIFACT_ROOT>/<APP_NAME>/databricks.yml`). No manual step is required.',
+'### Resources Removed
+- [ ] All workshop jobs deleted
+- [ ] All workshop DLT pipelines deleted
+- [ ] AI/BI dashboards deleted (moved to Trash)
+- [ ] Genie spaces deleted
+- [ ] Model serving endpoints deleted (if created)
+- [ ] Source, bronze, silver, gold schemas dropped (CASCADE)
+- [ ] Lakebase UC catalog unregistered (only if you registered one in Step 9)
+- [ ] Lakebase project deleted
+- [ ] Databricks App stopped and deleted
+- [ ] Data-product DAB bundle destroyed (`<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab`)
+- [ ] App DAB bundle destroyed (`<ARTIFACT_ROOT>/<APP_NAME>`)
+- [ ] Skill validation assets deleted (if created)
+
+### Verification
+- [ ] Apps page shows no workshop app
+- [ ] Catalog Explorer shows no workshop schemas (source/bronze/silver/gold) and not your Lakebase UC catalog (if you registered one in Step 9)
+- [ ] Lakebase Projects page shows no workshop project
+- [ ] Jobs page shows no workshop jobs
+- [ ] Pipelines page shows no workshop DLT pipelines
+- [ ] Dashboards page shows no workshop dashboards (check Trash too)
+- [ ] Genie page shows no workshop Genie spaces',
+'Help me safely clean up and delete all the Databricks resources I created during the workshop.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- workspace_cleanup (genie-code fork) — D-58: participant-scoped, confirm-before-delete; identity from the pre-authenticated WorkspaceClient (no profile step, no local config, no shell pipes); discovery read-only in executeCode, every resource classified by the MINE rule (participant prefix AND creator/owner = the current user where exposed), name-only matches skipped; STOP for `confirm cleanup` before any delete; schema drops through a fail-closed statement poll; <ARTIFACT_ROOT> / <STATE_FILE> paths; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -11342,6 +14202,246 @@ Print the summary:
 **Gate:** `Workspace cleaned up` — the table was shown and the operator replied `confirm cleanup` before any delete; only rows the MINE rule marked MINE were deleted; every `not mine: skipped` row is untouched; the summary and gate are recorded in `<STATE_FILE>`.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- workspace_cleanup (genie-code fork) v2: Autoscaling only; the Lakebase UC catalog is unregistered with the REST call behind `databricks postgres delete-catalog` (not DROP CATALOG), still gated by the catalog rule + MINE rule + `confirm cleanup`; provisioned-instance line removed (supersedes input_id 1033); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1325, 'workspace_cleanup', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+Clean up the Databricks resources YOU created during the Vibe Coding Workshop. Delete only your own resources, and only after you confirm the list: if a resource exists, delete it; if it does not exist, skip it and move on. Never fail on a missing resource.
+
+This will involve the following steps:
+
+- **Resolve your environment** — `<ARTIFACT_ROOT>`, `<STATE_FILE>`, your identity, and your participant prefixes.
+- **Discover (read-only)** — list jobs, pipelines, dashboards, Genie spaces, serving endpoints, apps, Lakebase, and the schemas named in your bundles, and classify each one with the MINE rule.
+- **STOP for your confirmation** — show the full table; nothing is deleted until you reply `confirm cleanup`.
+- **Delete what is MINE** — children before parents, each one skipped if it is already gone.
+- **Report** — deleted / skipped / errors, and record the gate in `<STATE_FILE>`.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions. Every file is named by its fully qualified path under `<ARTIFACT_ROOT>`; every list and delete call runs in `executeCode` on serverless with the pre-authenticated `WorkspaceClient` `w` (Genie Code is already authenticated to this workspace). There is no CLI profile step and no local config file: the Session Settings profile `{databricks_cli_profile}` is an IDE setting and is NOT used here, and nothing is piped through a shell. If you use `runDatabricksCli` for a single read, pass no profile flag and no pipe.**
+
+## Workspace Context
+
+- **Workspace URL**: {workspace_url}
+- **User Email**: {created_by}
+
+All other values are discovered at runtime from your bundles and `<STATE_FILE>`. Do NOT hardcode resource names.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `resolve_root`, then `enter` — params: `prompt_id: "workspace_cleanup"`. Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `<ARTIFACT_ROOT>` = `artifact_root` = your workshop project root — NOT the page''s current working directory.
+- `<DP_BUNDLE_ROOT>` = `<ARTIFACT_ROOT>/{user_schema_prefix}_<use_case_slug>_dab` (the data-product bundle) and `<APP_ROOT>` = `<ARTIFACT_ROOT>/<APP_NAME>` (the app bundle).
+
+Read `<STATE_FILE>` for `APP_NAME` and, on the agents track, `AGENT_APP_NAME`. Then load `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — how SDK and SQL calls run on Genie Code.
+
+### Step 1 — Identity and the MINE rule
+
+In `executeCode` (make the FIRST call a trivial `print("ready")` to absorb the serverless cold start):
+
+```python
+import re
+w_me = w.current_user.me().user_name          # should equal {created_by}
+APP_NAME = "<APP_NAME from <STATE_FILE>>"
+AGENT_APP_NAME = "<AGENT_APP_NAME from <STATE_FILE>, or empty>"
+PREFIXES = [p for p in ("{db_schema}", "{user_schema_prefix}", APP_NAME, AGENT_APP_NAME) if p and "<" not in p and "{" not in p]
+
+def _norm(text):
+    return re.sub(r"[^a-z0-9]+", "_", (text or "").lower())
+
+def is_mine(name, creator=None):
+    """The MINE rule: (verdict, why). Used for every resource in Step 2."""
+    n = _norm(name)
+    hit = next((p for p in PREFIXES if re.search(r"(?<![a-z0-9])" + re.escape(_norm(p)) + r"(?![a-z0-9])", n)), None)
+    if hit is None:
+        return False, "not mine: skipped (no participant prefix)"
+    if creator is not None and creator.lower() != w_me.lower():
+        return False, f"not mine: skipped (creator {creator})"
+    return True, "prefix " + hit + ("" if creator is None else ", creator is you")
+```
+
+**The MINE rule** (stated once here; every later step refers to it): a resource is MINE only if its name carries one of your participant prefixes — `{db_schema}`, `{user_schema_prefix}`, or the `APP_NAME` / `AGENT_APP_NAME` from `<STATE_FILE>` — AND, where the object exposes a creator or owner, that creator/owner equals the current user. A name that only looks like the workshop (a use-case word, a layer name, a product word) without your prefix is listed as `not mine: skipped` and is never deleted. Something owned by another user is `not mine: skipped` even if it carries your prefix.
+
+```python
+from databricks.sdk.errors import NotFound
+
+LAKEHOUSE_CATALOGS = set()  # Step 2 adds the bundle''s variables.catalog.default and variables.source_catalog.default
+PROJECT_IDS = set()         # Step 2 adds the app bundle''s resources.postgres_projects.*.project_id
+LAKEBASE_UC_CATALOG = "{lakebase_uc_catalog_name}"  # the Step 9 registration name
+CATALOG_PROJECT = {}        # catalog name -> the project_id its status.branch names (filled for MINE catalogs)
+
+def is_my_lakebase_catalog(name, owner):
+    """The catalog rule: (verdict, why). The only rule a Lakebase UC catalog row uses."""
+    n = (name or "").lower()
+    excluded = {c.lower() for c in LAKEHOUSE_CATALOGS | {"{lakehouse_default_catalog}"} if c and "<" not in c and "{" not in c}
+    if "lakebase" not in n:
+        return False, "not mine: skipped (not the Lakebase catalog)"
+    if n in excluded:
+        return False, "not mine: skipped (not the Lakebase catalog)"
+    if (owner or "").lower() != w_me.lower():
+        return False, f"not mine: skipped (owner {owner})"
+    named = "<" not in LAKEBASE_UC_CATALOG and "{" not in LAKEBASE_UC_CATALOG and n == LAKEBASE_UC_CATALOG.lower()
+    if not named and not is_mine(name)[0]:
+        return False, "not mine: skipped (no participant prefix and not the configured Lakebase catalog name)"
+    try:
+        cat = w.api_client.do("GET", "/api/2.0/postgres/catalogs/" + name)
+    except NotFound:
+        return False, "not mine: skipped (not a Lakebase-registered catalog)"
+    branch = (cat.get("status") or {}).get("branch") or ""
+    pid = next((p for p in PROJECT_IDS if branch.startswith("projects/" + p + "/")), None)
+    if pid is None:
+        return False, f"not mine: skipped (branch {branch} is not in your project)"
+    CATALOG_PROJECT[name] = pid
+    return True, "owner is you, " + ("configured name" if named else "participant prefix") + ", branch in project " + pid
+```
+
+**The catalog rule** (stated once here, next to the MINE rule): a UC catalog is your Lakebase UC catalog only if ALL four checks hold: (a) its name contains `lakebase` (case-insensitive) and it is NOT the bundle''s `variables.catalog.default`, NOT its `variables.source_catalog.default`, and NOT `{lakehouse_default_catalog}`; (b) its owner equals the current user; (c) its name carries one of your participant prefixes (the MINE rule''s `PREFIXES`) OR equals exactly `{lakebase_uc_catalog_name}` (the Step 9 registration name); (d) `w.api_client.do("GET", "/api/2.0/postgres/catalogs/" + name)` returns it and its `status.branch` is under `projects/<your project_id>/`. A catalog that fails (a) is listed as `not mine: skipped (not the Lakebase catalog)` even if it carries your prefix; one that fails (b), (c) or (d) is listed as `not mine: skipped` with the reason. Neither is ever unregistered. No other catalog is ever unregistered or dropped: the lakehouse catalog only ever has the bundle''s own schemas dropped inside it.
+
+### Step 2 — Discover and classify (read-only)
+
+Read `<DP_BUNDLE_ROOT>/databricks.yml` and `<APP_ROOT>/databricks.yml` with `open()` in `executeCode` (`yaml.safe_load`) for: `variables.catalog.default`, `variables.bronze_schema.default`, `variables.silver_schema.default`, `variables.gold_schema.default`, `variables.source_schema.default`, `variables.source_catalog.default`, `resources.apps.app.name`, and `resources.postgres_projects.*.project_id`. A missing file or key is a skip, not an error. Add the two catalog names to `LAKEHOUSE_CATALOGS` before classifying any catalog. Add every `project_id` to `PROJECT_IDS` before classifying any catalog.
+
+Then build one table, each row `(type, name, id, creator/owner, verdict, why)` with `is_mine`:
+
+| Type | List call | Creator / owner field |
+|------|-----------|----------------------|
+| Job | `w.jobs.list()` (name `settings.name`, id `job_id`) | `creator_user_name` |
+| Pipeline | `w.pipelines.list_pipelines()` (`name`, `pipeline_id`) | `creator_user_name` |
+| AI/BI dashboard | `w.lakeview.list()` (`display_name`, `dashboard_id`) | none exposed |
+| Genie space | `w.genie.list_spaces()`, paged by `next_page_token` (`title`, `space_id`) | none exposed |
+| Serving endpoint | `w.serving_endpoints.list()` (`name`) | `creator` |
+| App | `w.apps.list()` (`name`) | `creator` |
+| Lakebase project | the bundle''s `project_id`, checked with `w.api_client.do("GET", "/api/2.0/postgres/projects/" + pid)` | none exposed |
+| Lakebase UC catalog | `w.catalogs.list()` (`name`), classified ONLY by `is_my_lakebase_catalog(name, owner)` (the catalog rule) | `owner` |
+| Schema | only the bundle''s schema names, each read with `w.schemas.get(catalog + "." + schema)` | `owner` |
+
+Pass the creator/owner to `is_mine` only where the table names one; a catalog row goes through the catalog rule, never `is_mine` alone. Schemas come ONLY from the bundles'' `databricks.yml`, never from a catalog-wide listing. Keep the MINE rows as `mine = {type: [row, ...]}` (each row with `.name`, `.id`, and for a schema its `.catalog`). Print each row, e.g. `print(kind + " " + name + " [" + oid + "]", f"(creator: {creator})", "-> " + why)`.
+
+### Step 3 — STOP: confirm before anything is deleted
+
+Print the full table, grouped into **MINE (will be deleted)** and **not mine: skipped**, with type, name, id, and why each row matched. Then STOP and ask the operator to reply exactly `confirm cleanup`. Do nothing destructive before that reply: no delete, trash, stop, or DROP call of any kind. Any other reply (or none) ends the step with nothing deleted. If nothing is MINE, report that, record the gate, and finish.
+
+### Step 4 — Delete what is MINE (only after `confirm cleanup`)
+
+Run in `executeCode`, in this order (children before parents, consumers before producers), only over the rows Step 2 marked MINE (`mine[...]` below). Wrap each call: `NotFound` → `skipped (not found)`; any other error → record it and continue.
+
+```python
+from databricks.sdk.errors import NotFound
+
+for job in mine["Job"]: w.jobs.delete(job.id)
+for p in mine["Pipeline"]: w.pipelines.delete(p.id)
+for d in mine["AI/BI dashboard"]: w.lakeview.trash(d.id)
+for s in mine["Genie space"]: w.genie.trash_space(s.id)
+for e in mine["Serving endpoint"]: w.serving_endpoints.delete(e.name)
+```
+
+Schemas through `run_sql` (warehouse `{default_warehouse}`, or the first running one from `w.warehouses.list()`), which polls to a terminal state and fails closed:
+
+```python
+import time
+from databricks.sdk.service.sql import StatementState
+
+SQL_TIMEOUT_S = 300
+
+def run_sql(statement):
+    """Run one statement to a terminal state; raise unless it SUCCEEDED (fail closed)."""
+    resp = w.statement_execution.execute_statement(
+        warehouse_id=WAREHOUSE_ID, statement=statement, wait_timeout="30s",
+    )
+    deadline = time.monotonic() + SQL_TIMEOUT_S
+    while resp.status.state in (StatementState.PENDING, StatementState.RUNNING):
+        if time.monotonic() > deadline:
+            w.statement_execution.cancel_execution(resp.statement_id)
+            raise TimeoutError("statement still " + resp.status.state.value + ": " + statement)
+        time.sleep(2)
+        resp = w.statement_execution.get_statement(resp.statement_id)
+    if resp.status.state != StatementState.SUCCEEDED:  # FAILED / CANCELED / CLOSED
+        raise RuntimeError(statement + " -> " + resp.status.state.value + ": " + str(resp.status.error))
+
+for s in mine["Schema"]: run_sql("DROP SCHEMA IF EXISTS `" + s.catalog + "`.`" + s.name + "` CASCADE")
+```
+
+Then the Lakebase UC catalog, the Lakebase project, and the app. The catalog is unregistered with the REST call behind `databricks postgres delete-catalog catalogs/<catalog_id>` (that CLI group is blocked on Genie Code): it removes the catalog from Unity Catalog only, and the Postgres data stays in the branch until the project is deleted. It is never dropped with a SQL statement. The DELETE returns a long-running operation: poll it until `done` (bounded), and treat an `error`, the deadline, or a not-found operation as a failure. Only a not-found on the DELETE itself means the catalog is already unregistered. If a MINE catalog did not unregister cleanly, its project is NOT deleted (the project delete is skipped and the reason recorded).
+
+```python
+LRO_TIMEOUT_S = 600
+
+def wait_operation(op):
+    """Poll a Lakebase long-running operation until done; raise on error or deadline (fail closed)."""
+    deadline = time.monotonic() + LRO_TIMEOUT_S
+    while not op.get("done"):
+        if time.monotonic() > deadline:
+            raise TimeoutError("operation still running: " + str(op.get("name")))
+        time.sleep(5)
+        try:
+            op = w.api_client.do("GET", "/api/2.0/postgres/" + op["name"])
+        except NotFound as err:  # a vanished operation is a failure, never "already unregistered"
+            raise RuntimeError("operation " + str(op.get("name")) + " not found while polling") from err
+    if op.get("error"):
+        raise RuntimeError("operation " + str(op.get("name")) + " failed: " + str(op["error"]))
+    return op
+
+blocked = {}  # project_id -> why its delete is skipped
+for c in mine["Lakebase UC catalog"]:
+    try:
+        op = w.api_client.do("DELETE", "/api/2.0/postgres/catalogs/" + c.name)
+    except NotFound:
+        continue  # skipped (not found): already unregistered
+    except Exception as err:
+        blocked[CATALOG_PROJECT[c.name]] = "skipped: catalog " + c.name + " did not unregister cleanly (" + str(err) + ")"
+        continue
+    try:
+        wait_operation(op)
+    except Exception as err:  # includes a NotFound while polling, raised as RuntimeError
+        blocked[CATALOG_PROJECT[c.name]] = "skipped: catalog " + c.name + " did not unregister cleanly (" + str(err) + ")"
+for lp in mine["Lakebase project"]:
+    if lp.id in blocked:
+        print("Lakebase project " + lp.id + " -> " + blocked[lp.id])  # record it in the summary as an error
+        continue
+    w.api_client.do("DELETE", "/api/2.0/postgres/projects/" + lp.id)
+for a in mine["App"]:
+    w.apps.stop(a.name)   # ignore an already-stopped app
+    w.apps.delete(a.name)
+```
+
+Only a Lakebase project that is MINE is deleted. The bundle source folders under `<ARTIFACT_ROOT>` stay in place; their deployed jobs, pipelines and app are removed one by one above.
+
+### Step 5 — Report and record the gate
+
+Print the summary:
+
+```
+============================================================
+                 WORKSHOP CLEANUP SUMMARY
+============================================================
+ Type                 | Deleted | Skipped (not mine) | Skipped (not found) | Errors
+----------------------|---------|--------------------|---------------------|-------
+ Jobs                 |    N    |         M          |          K          |   E
+ Pipelines            |   ...   |        ...         |         ...         |  ...
+ AI/BI Dashboards     |   ...   |        ...         |         ...         |  ...
+ Genie Spaces         |   ...   |        ...         |         ...         |  ...
+ Serving Endpoints    |   ...   |        ...         |         ...         |  ...
+ Schemas              |   ...   |        ...         |         ...         |  ...
+ Lakebase UC Catalog  |   ...   |        ...         |         ...         |  ...
+ Lakebase Project     |   ...   |        ...         |         ...         |  ...
+ Apps                 |   ...   |        ...         |         ...         |  ...
+============================================================
+```
+
+**State-lock:** after the summary, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "workspace_cleanup"`, `gate: "Workspace cleaned up"`, `captured: {deleted, skipped, errors}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The `exit` MUST append this prompt''s Per-Step Log entry, gate result, and counts to `<STATE_FILE>` (the canonical `<app_root>/.vibecoding-state.md` when your app exists), then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry.
+
+**Gate:** `Workspace cleaned up` — the table was shown and the operator replied `confirm cleanup` before any delete; only rows the MINE rule marked MINE were deleted; every `not mine: skipped` row is untouched; the summary and gate are recorded in `<STATE_FILE>`.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Activation: Reverse ETL (Steps 32-36)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -11563,6 +14663,226 @@ flowchart LR
 'Help me design which Gold tables to sync into Lakebase, including the keys, sync modes, and types.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- activation_table_design v2: Provisioned Lakebase is retired — the Autoscaling-only rule says so instead of naming Provisioned as a design alternative (supersedes input_id 141)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1335, 'activation_table_design',
+'## Your Task
+
+Plan which Gold layer assets to sync from the Lakehouse into Lakebase PostgreSQL using Databricks Synced Tables, then emit two design artifacts for every downstream reverse-ETL step: a shared reverse-ETL context document and a sync plan.
+
+- **Source:** `{lakehouse_default_catalog}.{user_schema_prefix}` (Gold)
+- **Target:** Lakebase Autoscaling project `{user_app_name}` (one project per student)
+- **Output artifacts (both required):**
+  - `@docs/reverse_etl.md` -- shared single source of truth for every downstream step
+  - `@docs/activation_sync_plan.md` -- per-candidate sync plan
+
+---
+
+### Mandatory Reads
+
+- `@docs/gold_layer_design.md` -- Gold tables, Metric Views, TVFs, and relationships **(Mode A input; optional when the user provides a direct table list — Mode B, see Step 3)**
+- `@docs/usecase_plan.md` -- which artifacts the app needs
+- `@docs/design_prd.md` -- personas and analytics use cases the app must serve
+
+---
+
+### Steps
+
+1. Write `@docs/reverse_etl.md` first so Steps 33-37 can read back a single, authoritative environment block. It must contain **exactly** these fields:
+
+   ```
+   workspace_url:            {workspace_url}
+   lakehouse_default_catalog: {lakehouse_default_catalog}
+   user_schema_prefix:       {user_schema_prefix}
+   user_app_name:            {user_app_name}    # also Lakebase project_id
+   lakebase_instance_name:   {lakebase_instance_name}
+   lakebase_postgres_database: databricks_postgres   # fixed Lakebase default DB
+   lakebase_postgres_schema: {user_schema_prefix}    # custom schema; NOT public, NOT _gold
+   lakebase_root_branch:     production               # root branch is always production
+   endpoint_name:            projects/{user_app_name}/branches/production/endpoints/primary
+   lakebase_mode:            autoscaling               # workshop is Autoscaling-only
+
+   # Cost controls (workshop defaults; every later step MUST respect these)
+   autoscaling_limit_min_cu:     0.5                   # floor compute; allows scale-to-zero
+   autoscaling_limit_max_cu:     2.0                   # ceiling compute; do NOT raise during workshop
+   suspend_timeout_duration:     1800s                 # idle -> suspend after 30 minutes (long enough that a student reading docs or stepping away does NOT trigger mid-workshop cold starts)
+   endpoint_type:                ENDPOINT_TYPE_READ_WRITE
+   sync_mode_allowlist:          ["SNAPSHOT", "TRIGGERED"]   # CONTINUOUS is banned for cost reasons
+   triggered_min_cron_interval:  24h                   # TRIGGERED cadence floor
+   ```
+
+2. **Ensure the Lakebase project exists with cost-optimized sizing** (idempotent; safe to re-run):
+
+   > **Client note:** IDE runs these in a terminal; Genie Code runs the `databricks …` commands via `runDatabricksCli` (pre-authenticated; resolved channel in `## Environment Capabilities`). See `genie-code-environment`.
+
+   ```bash
+   # Create the per-student project if it does not already exist (ignore "already exists")
+   databricks postgres create-project {user_app_name} --json ''''{"spec": {"display_name": "{user_app_name}"}}''''
+
+   # Apply or re-apply the cost-control settings on the primary endpoint
+   databricks postgres update-endpoint projects/{user_app_name}/branches/production/endpoints/primary "spec" --json ''''{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_WRITE", "autoscaling_limit_min_cu": 0.5, "autoscaling_limit_max_cu": 2.0, "suspend_timeout_duration": "1800s"}}''''
+
+   # Verify the settings round-trip
+   databricks postgres get-endpoint projects/{user_app_name}/branches/production/endpoints/primary --output json
+   ```
+
+   If `get-endpoint` comes back with `autoscaling_limit_max_cu > 2.0`, `suspend_timeout_duration` unset, or `suspend_timeout_duration < 1800s` or `> 1800s`, re-run `update-endpoint` -- do not proceed to Step 3 until the endpoint reports the workshop defaults (including the 30-minute suspend window). Record the actual host (`status.hosts.host`) into `@docs/reverse_etl.md` as `lakebase_host`.
+
+3. Inventory sync candidates from ONE of two input modes -- record which mode at the top of `@docs/activation_sync_plan.md`:
+   - **Mode A -- Gold design (default):** inventory from `@docs/gold_layer_design.md`, using the Gold model for PKs, relationships (dependency order), and column types.
+   - **Mode B -- direct table list:** the user provides an explicit list of fully-qualified Unity Catalog tables (`<catalog>.<schema>.<table>`) -- no Gold design to lean on. Introspect each FQN live (read-only) to reconstruct the same fields: `DESCRIBE TABLE <fqn>` for columns/types, `DESCRIBE DETAIL <fqn>` for `format` (Delta -> CDF-eligible / TRIGGERED allowed; non-Delta -> SNAPSHOT only), and `<catalog>.information_schema.table_constraints` joined to `key_column_usage` for the PK. If UC declares no PK, the user MUST supply `primary_key_columns` (synced tables require a non-null unique key; use a `timeseries_key` when duplicates are possible). If the user gave neither a list nor a Gold design, STOP and ask for one.
+
+   **Valid synced-table sources are Delta tables, Iceberg tables, and standard views / materialized views only** (both modes). Table-Valued Functions (TVFs) and metric views are **not** syncable -- resolve any analytics need served by a TVF or metric view to its **underlying Gold table(s)** or a standard view over them before adding it to the plan. In either mode, map each candidate to a stable primary key, and **capture the full column list (each column name + its Unity Catalog type)** so the app-design/build/wire steps have a concrete schema contract to author against.
+4. Choose a sync mode per candidate -- **SNAPSHOT or TRIGGERED only** (see Technical Guardrails; CONTINUOUS is banned as a cost control).
+5. Flag columns that need type mitigation (ARRAY/MAP/STRUCT -> JSONB; GEOGRAPHY/GEOMETRY/VARIANT/OBJECT unsupported -- drop or cast).
+6. Order the candidates so dependencies (dims) are created before dependents (facts).
+7. Save the plan to `@docs/activation_sync_plan.md`. Reference `@docs/reverse_etl.md` for the environment block instead of re-inlining values. Include a candidate table (source object, synced name, PK, mode, column list [name + UC type], type notes), creation order, and CDF enablement notes per candidate. Every TRIGGERED candidate must cite a cron expression `>= 24h`.
+
+---
+
+### Technical Guardrails (IDE agent cannot guess these)
+
+- **Autoscaling-only workshop.** Students each own one Lakebase project identified by `project_id = {user_app_name}`; the root branch is `production`. Provisioned Lakebase is retired; do not design around it, resource links, or PGPASSWORD flows.
+- **Target Postgres schema is `{user_schema_prefix}`** (no `_gold` suffix, not `public`). Lakebase creates a default `public` schema per database but this workshop uses a custom schema; record this in `@docs/reverse_etl.md` and reference it from every later step.
+- **Synced table names MUST differ from source** -- append a `_synced` suffix (e.g., `fact_flights` -> `fact_flights_synced`). Names must be `[A-Za-z0-9_]+` only.
+- **TVFs and metric views are not valid sources.** A TVF is a function and a metric view is a semantic object -- neither can back a synced table. Resolve them to their underlying Gold Delta/Iceberg tables (or a standard view) before adding them to the plan.
+- **Non-Delta sources default to SNAPSHOT.** Iceberg tables and materialized views ARE valid sources; without write-time Change Data Feed they sync as SNAPSHOT. Automatic Change Data Feed (Public Preview) can enable TRIGGERED for Iceberg / materialized views, but this workshop defaults them to SNAPSHOT. Add a one-line note "SNAPSHOT (no write-time CDF)" so Step 33 does not attempt `ALTER TABLE ... enableChangeDataFeed` on a non-Delta source.
+- **TRIGGERED** for Delta tables that change on a known cadence (write-time CDF required on the source Delta table).
+- Type map and unsupported types are in this step''s "How to Apply" reference -- use it, do not guess.
+
+---
+
+### Cost Controls (workshop hard limits -- the IDE agent MUST enforce these)
+
+- **CONTINUOUS sync mode is banned.** It incurs streaming compute 24/7 and blows the workshop budget in hours. If any candidate is marked CONTINUOUS in the Gold design, convert it to SNAPSHOT (or TRIGGERED with >=24h cron for Delta sources) and note the conversion in the sync plan. No exceptions.
+- **Endpoint sizing is capped.** `autoscaling_limit_min_cu = 0.5`, `autoscaling_limit_max_cu = 2.0`. Do NOT call `update-endpoint` with a higher `max_cu` at any point in Steps 32-37, and do not disable autoscaling. If a student reports slow queries, document it -- do not raise the ceiling in the workshop.
+- **Scale-to-zero must stay on, but must not trigger mid-workshop.** `suspend_timeout_duration = 1800s` (30 minutes). This window is intentionally long enough that a student reading docs, watching a demo video, or stepping away briefly will NOT hit a cold start in the middle of their workshop -- a 5-minute window would cause repeated mid-session cold-starts and is not acceptable. It is still short enough that a forgotten endpoint suspends within half an hour of true idle. Never set it to `0s` / `never` / any value other than `1800s`. A suspended Lakebase project costs $0 compute; a non-suspending one can idle-bill the whole workshop.
+- **TRIGGERED cron floor is 24h.** Sub-daily schedules multiply sync compute and Lakebase write cost.
+- **One project per student.** Do not create additional projects/branches/endpoints beyond the required `production` branch + `primary` endpoint -- each extra endpoint is independently billable.
+- **Bin-pack synced tables into one pipeline.** Each synced table can spawn its own Lakeflow sync pipeline (compute). In Step 33, create the first table with the default pipeline, then reuse its `pipeline_id` via `existing_pipeline_id` for the rest so the workshop runs one sync pipeline, not one per table.
+
+---
+
+### Done When
+
+- `@docs/reverse_etl.md` exists with all fields listed above, including the cost-control block and the actual `lakebase_host` from `get-endpoint`.
+- The Lakebase project `{user_app_name}` exists and `get-endpoint` returns `autoscaling_limit_min_cu=0.5`, `autoscaling_limit_max_cu=2.0`, `suspend_timeout_duration=1800s` (30 minutes).
+- `@docs/activation_sync_plan.md` exists with: candidate table, per-candidate PK + sync mode + type notes, creation order, and per-candidate CDF notes (including explicit "SNAPSHOT (no write-time CDF)" rows for Iceberg / materialized-view sources). No TVF or metric view is listed as a source -- each is resolved to an underlying Gold table or standard view.
+- Every synced name uses the `_synced` suffix.
+- No candidate is marked CONTINUOUS. Every TRIGGERED candidate cites a `>=24h` cron.
+- STOP after saving -- do not create synced tables in this step.
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "activation_table_design"`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_table_design"`, `gate: "Synced tables planned"`, `captured: {user_app_name, endpoint_name}`.
+
+**Gate:** `Synced tables planned` — the reverse-ETL and synced-table plan checklists are complete and the Lakebase project and endpoint are identified.',
+'You are a data architect planning reverse ETL sync from Databricks Lakehouse to Lakebase PostgreSQL using Synced Tables.
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Design & Provision Synced Tables',
+'Design which Gold assets to sync into Lakebase via Synced Tables, including keys, modes, and types',
+32,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+**Run this in your cloned Template Repository** (see Prerequisites in Step 0).
+
+Ensure you have:
+- ✅ Completed Gold layer design, use-case plan, and PRD
+- ✅ **Materialized Gold tables** — the Gold pipeline has run and `{lakehouse_default_catalog}.{user_schema_prefix}` holds populated Delta/Iceberg tables (synced tables replicate real rows, not the `gold_layer_design.md` design doc)
+- ✅ Access to your `{lakehouse_default_catalog}.{user_schema_prefix}` Gold schema
+- ✅ Permission to create a Lakebase project (one per student, `{user_app_name}`)
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant reads the Gold design, use-case plan, and PRD, then inventories sync candidates (PKs + modes)
+**Step 4:** It writes `reverse_etl.md` (the shared environment block) and `activation_sync_plan.md` (the per-candidate plan)
+**Step 5:** It ensures the **cost-capped** Lakebase project + endpoint exist, then **STOPS** (no synced tables yet)
+**Step 6:** Review the plan against your actual Gold schema before proceeding
+
+> **Client note — same plan + same cost caps, different provisioning mechanism:**
+> - **IDE (Cursor/Copilot):** creates and sizes the Lakebase project imperatively with the Databricks CLI.
+> - **Genie Code:** declares the Lakebase project as a **Databricks Asset Bundle** resource and lets the bundle deploy create it — so the cost caps live in version-controlled config rather than a one-off command.
+
+---
+
+## 2️⃣ What Are We Building?
+
+Two design artifacts plus a **cost-capped Lakebase project** to receive the synced tables. `reverse_etl.md` is the single source of truth every downstream step reads back; `activation_sync_plan.md` lists exactly what to sync, how, and in what order.
+
+```mermaid
+flowchart LR
+  gold["gold_layer_design.md"] --> plan
+  uc["usecase_plan.md"] --> plan
+  prd["design_prd.md"] --> plan
+  plan["Plan: reverse_etl.md + activation_sync_plan.md"] --> prov["Provision Lakebase project + endpoint (cost-capped)"]
+  prov --> next["Step 33: Create Synced Tables"]
+```
+
+**Sync modes** — choose one per candidate:
+
+| Mode | Use for | Cadence | CDF on source |
+|------|---------|---------|---------------|
+| **SNAPSHOT** | Iceberg / materialized views / any source without write-time CDF; full refresh | full copy on demand/schedule | not required |
+| **TRIGGERED** | Delta tables that change on a known cadence | cron **≥ 24h** | write-time CDF (or Automatic CDF, preview) |
+| ~~**CONTINUOUS**~~ | **Banned** — 24/7 streaming compute blows the budget | — | — |
+
+> **The plan also captures two practical rules:** complex Lakehouse types (arrays, maps, structs, geospatial) get a mapping note for Postgres, and every synced table gets a `_synced` suffix (`fact_flights` → `fact_flights_synced`) so it never collides with its source.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Cost caps enforced** | A capped compute ceiling plus scale-to-zero — Lakebase suspends when idle (costing nothing) and never scales beyond the workshop budget |
+| **CONTINUOUS banned** | Streaming compute runs 24/7 — every candidate is SNAPSHOT or TRIGGERED (≥24h cron) instead |
+| **Plan before sync** | `reverse_etl.md` + `activation_sync_plan.md` are authored and reviewed before any table is created, so Steps 33-37 read them back instead of re-deriving |
+| **Declarative provisioning** (Genie) | Lakebase lives as bundle resources under source control — caps are reviewable, and `bundle destroy` cleans up; a hand-created project has no versioned trail |
+| **One project per student** | A single `production` branch + `primary` endpoint — every extra endpoint is independently billable |
+| **Dependency ordering** | Dimensions are created before facts so foreign-key targets exist first |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Inputs read** — the assistant reads the Gold design, use-case plan, and PRD to find sync candidates.
+2. **Candidates inventoried** — each gets a stable primary key, a sync mode (SNAPSHOT/TRIGGERED), and type-mitigation notes; CONTINUOUS candidates are converted.
+3. **Docs written** — `reverse_etl.md` (environment + cost-control block) and `activation_sync_plan.md` (ordered candidate table) are saved.
+4. **Project ensured** — the cost-capped Lakebase project + `primary` endpoint are created (IDE: `postgres` CLI; Genie: `bundle deploy` of the resource YAML).
+5. **Caps verified** — a read-only check confirms the cost caps held, and the resolved connection details are recorded into `reverse_etl.md` for the downstream steps.',
+'## Expected Output
+
+- `@docs/reverse_etl.md` with:
+  - [ ] Workspace, catalog, schema, app name, and Lakebase instance fields from the environment block
+  - [ ] `lakebase_postgres_database: databricks_postgres` and `lakebase_postgres_schema: {user_schema_prefix}`
+  - [ ] `endpoint_name: projects/{user_app_name}/branches/production/endpoints/primary`
+  - [ ] `lakebase_mode: autoscaling`
+  - [ ] Cost-control block: `autoscaling_limit_min_cu: 0.5`, `autoscaling_limit_max_cu: 2.0`, `suspend_timeout_duration: 1800s` (30 min so students don''t cold-start mid-workshop), `triggered_min_cron_interval: 24h`, `sync_mode_allowlist: ["SNAPSHOT","TRIGGERED"]`
+  - [ ] `lakebase_host` recorded from `databricks postgres get-endpoint`
+
+- Lakebase project `{user_app_name}` exists with `get-endpoint` reporting min_cu=0.5, max_cu=2.0, suspend_timeout=1800s (30 minutes)
+
+- `@docs/activation_sync_plan.md` with:
+  - [ ] List of Gold Delta/Iceberg tables and standard/materialized views targeted for sync (TVFs and metric views resolved to underlying tables)
+  - [ ] Primary key strategy per synced object
+  - [ ] Sync mode (SNAPSHOT / TRIGGERED) per object — no CONTINUOUS (hard cost control)
+  - [ ] SNAPSHOT default for Iceberg / materialized-view sources (no write-time CDF); TVFs and metric views excluded as sources
+  - [ ] Each TRIGGERED entry cites a `>=24h` cron
+  - [ ] Data type mapping notes and mitigations
+  - [ ] Ordered creation checklist',
+'Help me design which Gold tables to sync into Lakebase, including the keys, sync modes, and types.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Create Synced Tables
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -11776,6 +15096,220 @@ After initial sync, Snapshot and Triggered modes need explicit triggers via REST
 - [ ] Row counts verified in Lakebase',
 'Create the Synced Tables from my Gold layer into Lakebase.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- activation_reverse_sync v2: `DatabaseInstancesAPI` is named as the retired Provisioned `database` API; use the `postgres` REST endpoints (supersedes input_id 142)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1336, 'activation_reverse_sync',
+'## Your Task
+
+Create Synced Tables in Lakebase by calling the Databricks Postgres REST API for each candidate in Step 32''s sync plan, then poll each to a healthy state and verify row counts.
+
+Environment values (workspace, project, root branch, endpoint, Postgres database/schema, source schema) come from `@docs/reverse_etl.md`. Candidate list, PKs, sync modes, and dependency order come from `@docs/activation_sync_plan.md`. Do not restate them here -- read them back from those docs at runtime.
+
+---
+
+### Mandatory Reads
+
+- `@docs/reverse_etl.md` -- authoritative environment block (workspace, catalog, schema, project, branch, endpoint, mode)
+- `@docs/activation_sync_plan.md` -- the source of truth for which objects to sync, PKs, and modes
+- `@docs/gold_layer_design.md` -- confirm source table names and columns, then confirm the tables are **materialized** in `{lakehouse_default_catalog}.{user_schema_prefix}` (query the real UC tables, not just the design doc). If a source is missing or empty, STOP and finish the Gold pipeline first -- synced tables copy live rows, not the design
+
+---
+
+### Steps
+
+1. Authenticate to Databricks (`databricks auth login --host {workspace_url}`) and fetch a bearer token for API calls via `databricks auth token`.
+2. For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed on the source Delta table (`ALTER TABLE ... SET TBLPROPERTIES (delta.enableChangeDataFeed = true)`). Skip for SNAPSHOT, and skip for any non-Delta source (Iceberg / materialized view) -- those sync as SNAPSHOT here per Step 32 (Automatic CDF is the preview path for non-Delta TRIGGERED and is out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32.
+3. In dependency order (dims before facts), create one synced table per candidate by POSTing to the synced tables endpoint (see API Contract below). Create the **first** table with the default pipeline, capture its `pipeline_id`, and pass `existing_pipeline_id` for the rest (see Pipeline bin-packing).
+4. After each create, poll the returned long-running operation to `done: true`, then read the synced table''s `status.detailed_state` for a terminal healthy value (`SYNCED_TABLE_ONLINE` / `SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE` / `SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE` / `SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE`). Treat `SYNCED_TABLE_OFFLINE_FAILED` / `SYNCED_TABLE_ONLINE_PIPELINE_FAILED` as failures. Cap the wait at 15 minutes per table; if still not healthy, DELETE and recreate or surface the `status` payload for troubleshooting.
+5. Query each synced table in Lakebase Postgres (`SELECT count(*) FROM {user_schema_prefix}.<synced_table>`) and confirm rows match expectations from the Gold source.
+6. If a definition is wrong, DELETE the synced table and recreate -- do not edit in place.
+
+---
+
+### Technical Guardrails (IDE agent cannot guess these)
+
+**SDK pitfalls -- do NOT use these:**
+- `databricks.sdk.service.postgres` -- manages Lakebase infrastructure (projects/branches), NOT synced tables.
+- `databricks.sdk.service.database.DatabaseInstancesAPI` -- the retired Provisioned `database` API (Provisioned Lakebase is retired); use the `postgres` REST endpoints below.
+- Use the `requests` library directly (pre-installed on Databricks) with the bearer token from `databricks auth token`.
+
+**API contract (the non-obvious bits):**
+- Method + endpoint: `POST {workspace_url}/api/2.0/postgres/synced_tables` (underscores in path, not hyphens).
+- `synced_table_id` is a **query parameter**, not a body field. Value shape: `{lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced`.
+- Request body is `{"spec": {...}}` at the root. Do NOT nest under `"synced_table"`.
+- Required `spec` fields (Autoscaling, one project per student):
+  - `source_table_full_name` -- three-level UC name of the Gold source
+  - `branch` -- `projects/{user_app_name}/branches/production` (encodes the project; root branch is always `production` for Autoscaling; there is no separate `project` spec field)
+  - `primary_key_columns` -- list. PK columns are non-nullable in the synced table: **rows with a NULL in any PK column are silently excluded from the sync**, and **duplicate PKs in the source fail the sync** unless you set `timeseries_key` (below). Pick a key with no NULLs and no dupes, or add a `timeseries_key`.
+  - `scheduling_policy` -- `SNAPSHOT` or `TRIGGERED` (no `CONTINUOUS`). Must match `@docs/activation_sync_plan.md`.
+  - `postgres_database` -- `databricks_postgres` (Lakebase''s default database)
+  - `create_database_objects_if_missing` -- `true`
+  - `timeseries_key` (optional) -- only if the source can have **duplicate** `primary_key_columns`. Set it to the column that decides "latest wins" (e.g. an updated-at timestamp); the synced table then keeps only the newest row per PK. Adds a dedupe cost, so omit it when PKs are already unique.
+- There is **no** `postgres_schema` spec field. The Postgres schema is taken from the **middle component of `synced_table_id`** (`{lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced` -> Postgres schema `{user_schema_prefix}`, NOT `public`, NOT `_gold`). Control the schema by setting that middle component, not a spec field.
+- GET status: `GET {workspace_url}/api/2.0/postgres/synced_tables/{synced_table_id}` -- read `status.detailed_state`.
+- DELETE: `DELETE {workspace_url}/api/2.0/postgres/synced_tables/{synced_table_id}`.
+
+**Pipeline bin-packing (cost):** do not spawn one Lakeflow pipeline per synced table. Create the FIRST candidate with the default pipeline (omit `existing_pipeline_id`), read its top-level `pipeline_id` from the GET response once healthy, then add `"existing_pipeline_id": "<pid>"` to `spec` for every remaining candidate so all synced tables share one pipeline. (Do not also set `new_pipeline_spec` when `existing_pipeline_id` is set -- at most one of the two.)
+
+**Polling pattern (required):** the create POST returns a long-running `Operation` (`{"name": "operations/{id}", "done": bool}`). Poll it to `done`, then read the synced table''s `detailed_state`. (`create_url` = `{workspace_url}/api/2.0/postgres/synced_tables`; `auth` = the bearer header; `synced_table_id` and `body` are as defined in the API contract above.)
+```
+import time, requests
+op = requests.post(create_url, headers=auth,
+                   params={"synced_table_id": synced_table_id}, json=body).json()
+op_name = op.get("name")                     # "operations/{id}"
+deadline = time.time() + 900                 # 15 minutes
+while time.time() < deadline:
+    if requests.get(f"{workspace_url}/api/2.0/{op_name}", headers=auth).json().get("done"):
+        break
+    time.sleep(10)
+st = requests.get(f"{workspace_url}/api/2.0/postgres/synced_tables/{synced_table_id}", headers=auth).json()
+state = st.get("status", {}).get("detailed_state", "")
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+if state in FAILED:
+    raise RuntimeError(state)
+assert state in HEALTHY, f"not healthy: {state}"
+```
+
+**Workshop overrides (override the sync plan if it conflicts):**
+- Synced table names must differ from source and end in `_synced`.
+- Limits: up to 16 Lakebase connections per synced table; **16 TB total logical data across all synced tables**; up to **20 synced tables per source** table; a full refresh temporarily double-counts the old + new copies toward the 16 TB quota until it completes; schema evolution is additive-only for TRIGGERED.
+- **Write-time CDF is Delta-only.** Never attempt `ALTER TABLE ... SET TBLPROPERTIES (delta.enableChangeDataFeed = true)` on an Iceberg table, materialized view, TVF, or metric view -- it will fail. Iceberg / materialized views sync as SNAPSHOT here (Automatic CDF, preview, is the non-Delta TRIGGERED path and is out of scope); TVFs and metric views are not valid sources at all and must have been resolved to underlying tables in Step 32.
+
+**Cost Controls (hard limits -- re-checked here in case Step 32 was skipped):**
+- **CONTINUOUS sync mode is banned** (per `@docs/reverse_etl.md` `sync_mode_allowlist`). If a candidate in `@docs/activation_sync_plan.md` says CONTINUOUS, convert it to SNAPSHOT (or TRIGGERED with a cron at the `triggered_min_cron_interval` floor from `@docs/reverse_etl.md` for a Delta source) and update the plan before calling the API. Do NOT POST a synced table with `scheduling_policy: "CONTINUOUS"`.
+- **Honor the TRIGGERED cron floor** from `@docs/reverse_etl.md`. Reject any cron tighter than that floor -- even a single sub-floor TRIGGERED sync can dominate workshop cost.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only. Any API call that would spawn an additional branch/endpoint is a cost regression and is not allowed in the workshop.
+- **Do NOT call `update-endpoint`** to change sizing in this step. Endpoint sizing was set in Step 32 and must stay at the values recorded in `@docs/reverse_etl.md`.
+- Before the first POST, re-run `databricks postgres get-endpoint projects/{user_app_name}/branches/production/endpoints/primary --output json` and confirm the sizing matches `@docs/reverse_etl.md`. If it has drifted, stop and re-apply from Step 32 before creating synced tables.
+
+**CLI sandbox note:** run `databricks auth login`, `databricks auth token`, and any `databricks apps ...` commands outside the IDE sandbox to avoid SSL/TLS certificate errors.
+
+**Docs:**
+- Lakebase projects (Autoscaling): https://docs.databricks.com/aws/en/oltp/projects/manage-projects
+- Synced Tables: https://docs.databricks.com/aws/en/oltp/projects/sync-tables
+- createSyncedTable REST API: https://docs.databricks.com/api/workspace/postgres/createsyncedtable
+
+---
+
+### Done When
+
+- Pre-flight `get-endpoint` confirms `min_cu=0.5`, `max_cu=2.0`, `suspend_timeout=1800s` (matches `@docs/reverse_etl.md`).
+- CDF is enabled on every Delta source that a TRIGGERED candidate points at; no CDF attempts were made on non-Delta sources.
+- No synced table was created with `scheduling_policy: "CONTINUOUS"`; every TRIGGERED entry uses a `>=24h` cron.
+- Every candidate in `@docs/activation_sync_plan.md` has been created via the REST API contract above, with `spec.branch = projects/{user_app_name}/branches/production` (which encodes the project), in dependency order.
+- Polling shows a healthy `detailed_state` for each synced table within the 15-minute cap.
+- `SELECT count(*) FROM {user_schema_prefix}.<synced_table>` returns non-zero row counts consistent with the Gold source.
+- STOP after verification -- analytics app design is the next step.
+
+**State-lock (`skills/vibecoding-state`) — run this prompt between an `enter` and an `exit` so workshop state is resolved and locked:**
+
+1. **Phase 0 — first, before any step below:** `skills/vibecoding-state` op `enter` — params: `prompt_id: "activation_reverse_sync"`, `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. `enter` resolves the `## Environment Capabilities` triple (deploy verb, CLI channel, `state_file_root`) so every deploy/run step below uses the resolved channel — `runDatabricksCli` on Genie Code — and writes state under `state_file_root`, never a bare-local assumption.
+2. **Final — after the step succeeds:** `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`.
+
+**Gate:** `Synced tables live` — every candidate table is synced with a healthy state and non-zero row counts.',
+'You are a Databricks engineer implementing Synced Tables for reverse ETL from the Lakehouse Gold layer into Lakebase PostgreSQL.
+
+CLI Best Practices:
+- Run CLI commands outside the IDE sandbox to avoid SSL/TLS certificate errors
+
+This prompt is returned as-is for direct use in Cursor/Copilot. No LLM processing.',
+'Create Synced Tables',
+'Create Synced Tables from Gold layer into Lakebase using the Databricks REST API',
+33,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+**Run this in your cloned Template Repository.**
+
+Ensure you have:
+- ✅ Completed **Design & Provision Synced Tables** (Step 32) — `reverse_etl.md` + `activation_sync_plan.md` exist and the Lakebase project is provisioned
+- ✅ **Materialized Gold tables** — the Gold pipeline has run and the `{user_schema_prefix}` Gold tables referenced in `activation_sync_plan.md` hold real rows (synced tables copy live data, not `gold_layer_design.md`)
+- ✅ The cost-capped `primary` endpoint reachable (sizing unchanged from Step 32)
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant reads the sync plan + Gold design and enables CDF where needed
+**Step 4:** It creates one synced table per candidate (in dependency order), then **polls** each to a healthy state
+**Step 5:** It **verifies** row counts in Lakebase and stops
+
+> **Client note — same outcome (synced tables created and healthy), different auth plumbing:**
+> - **IDE (Cursor/Copilot):** you authenticate to the workspace, then the assistant drives the Databricks API to create and poll each synced table.
+> - **Genie Code:** runs already authenticated inside the workspace, so it calls the same API directly — no login step.
+
+---
+
+## 2️⃣ What Are We Building?
+
+**Synced Tables** that replicate your Gold layer into Lakebase PostgreSQL so the operational app can read low-latency rows. Each candidate is created, polled to health, and verified — in dependency order so dimensions exist before facts.
+
+```mermaid
+flowchart LR
+  plan["activation_sync_plan.md (candidates, PKs, modes)"] --> cdf["Enable CDF on Delta TRIGGERED sources only"]
+  cdf --> create["Create synced tables (dims → facts)"]
+  create --> poll["Poll until healthy (≤ 15 min)"]
+  poll -->|healthy| verify["Verify row counts in Lakebase"]
+  poll -->|failed| recreate["Delete + recreate (never edit in place)"]
+  recreate --> create
+```
+
+A synced table is **healthy** once its state reaches a terminal "online" value — the first load has finished and the table is ready to serve reads.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Write-time CDF only where valid** | Write-time Change Data Feed is enabled only on Delta sources backing TRIGGERED candidates — never on Iceberg, materialized views, TVFs, or metric views (it fails there); non-Delta sources sync as SNAPSHOT |
+| **DELETE + recreate** | A wrong definition is deleted and recreated, never edited in place, so state stays consistent |
+| **Cost re-checks** | CONTINUOUS stays banned, the ≥24h cron floor is honored, and no new branch/endpoint is created — re-enforced here in case Step 32 was skipped |
+| **Dependency ordering** | Dims sync before facts so foreign-key targets land first |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Pre-flight** — the assistant reads the plan docs and confirms the endpoint caps did not drift from `reverse_etl.md`.
+2. **CDF gate** — it turns on Change Data Feed for each Delta source behind a TRIGGERED candidate (skipping non-Delta sources, where it doesn''t apply).
+3. **Create** — it creates one synced table per candidate in dependency order, so dimensions land before the facts that reference them.
+4. **Poll** — it waits for each table to finish its first load and reach a healthy state (≤15 min), deleting and recreating any that fail.
+5. **Verify** — it confirms each table landed a non-zero row count in Lakebase before handing off.
+
+### Reference: Capacity Constraints
+
+- Each synced table uses up to **16 connections** to the Lakebase database
+- Total logical data limit: **16 TB** across all synced tables (recommended <1 TB per table that needs refreshes)
+- Up to **20 synced tables per source** table
+- A **full refresh temporarily double-counts** the old + new copies toward the 16 TB quota until the new sync completes
+- Schema evolution: only **additive changes** for Triggered mode
+- Throughput: ~150 rows/sec/CU (Triggered), ~2,000 rows/sec/CU (Snapshot)
+
+### Reference: Scheduling Subsequent Syncs
+
+After initial sync, Snapshot and Triggered modes need explicit triggers via REST API or Lakeflow Jobs cron schedule.
+
+### Docs
+
+- [Synced Tables](https://docs.databricks.com/aws/en/oltp/projects/sync-tables)
+- [createSyncedTable REST API](https://docs.databricks.com/api/workspace/postgres/createsyncedtable)',
+'## Expected Output
+
+- [ ] CDF enabled on required source tables
+- [ ] All synced tables created in dependency order
+- [ ] Sync status confirmed healthy for each table
+- [ ] Row counts verified in Lakebase',
+'Create the Synced Tables from my Gold layer into Lakebase.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Design Analytics App
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -13626,6 +17160,188 @@ The skill executes a deterministic 8-phase walk with idempotent guards at every 
 - [ ] **Idempotency check:** running this prompt a second time produces zero new schemas, zero new volumes, zero changed sections in the state file (modulo `resolved_at`), and zero errors.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- uc_resources_foundation v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 200)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1347, 'uc_resources_foundation',
+'Provision the Unity Catalog **schemas + managed volumes** that every downstream agent skill assumes (MLflow OTel tables, Knowledge Assistant, agent memory, benchmark persistence, monitoring) for the **{use_case_slug}** agent. Today the workspace has no agent-scoped UC homes; after this prompt runs, two schemas (`{db_schema}_agent` and `{db_schema}_ops`) and the canonical managed volumes exist and are ready to consume.
+
+This will involve the following steps:
+
+- **Derive user-scoped names** — compute `APP_NAME`, `DB_SCHEMA`, `AGENT_APP_NAME`, and `AGENT_RESOURCE_PREFIX` from your Databricks identity so multiple workshop attendees never collide
+- **Create the agent + ops schemas** — `CREATE SCHEMA IF NOT EXISTS` for `{lakehouse_default_catalog}.{db_schema}_agent` and `{lakehouse_default_catalog}.{db_schema}_ops`
+- **Provision managed volumes** — create the canonical `knowledge_sources` and `agent_outputs` volumes in the agent schema, plus any extras from `docs/agent_tool_plan.yaml.resource_grants.required_volumes[]`
+- **Stay idempotent** — every operation tolerates pre-existing schemas/volumes (warm workspaces from earlier runs are fine)
+- **Capture state for downstream skills** — emit the volume map + convenience paths (`knowledge_source_path`, `agent_outputs_path`) so MLflow tracing, KA, memory, benchmarks, and monitoring can resolve them
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases.
+
+**How this prompt chains with the prior step (skill invocations):**
+
+### Step 1: Derive User-Scoped Names
+
+Use the same identity-derived naming pattern as the AppKit and Lakebase prompts. These values keep AppKit apps, Lakebase schemas, UC schemas, volumes, and the Track A Agent App isolated per user and use case.
+
+```bash
+PROFILE="{databricks_cli_profile}"  # From Session Settings → Profile (default DEFAULT)
+USER_JSON=$(databricks current-user me --profile $PROFILE --output json)
+EMAIL=$(echo "$USER_JSON" | jq -r ''.userName'')
+FIRSTNAME=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f1)
+LASTINITIAL=$(echo "$EMAIL" | cut -d''@'' -f1 | cut -d''.'' -f2 | cut -c1)
+APP_PREFIX="${FIRSTNAME}-${LASTINITIAL}"
+APP_NAME="${APP_PREFIX}-{use_case_slug}"
+
+if [ ${#APP_NAME} -gt 26 ]; then
+  APP_NAME=$(echo "$APP_NAME" | cut -c1-26 | sed ''s/-$//'')
+  echo "Truncated AppKit app name to: $APP_NAME"
+fi
+
+DB_SCHEMA=$(echo "$APP_NAME" | tr ''-'' ''_'')
+AGENT_APP_NAME="${APP_NAME}-agent"
+
+if [ ${#AGENT_APP_NAME} -gt 26 ]; then
+  AGENT_APP_NAME="$(echo "$APP_NAME" | cut -c1-22 | sed ''s/-$//'')-agt"
+  echo "Truncated agent app name to: $AGENT_APP_NAME"
+fi
+
+AGENT_RESOURCE_PREFIX=$(echo "$AGENT_APP_NAME" | tr ''-'' ''_'')
+echo "APP_NAME=$APP_NAME  DB_SCHEMA=$DB_SCHEMA  AGENT_APP_NAME=$AGENT_APP_NAME"
+```
+
+Use the resolved values as `{user_app_name}`, `{db_schema}`, `{agent_app_name}`, and `{agent_resource_prefix}` in the skill parameters below.
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "uc_resources_foundation"`, `require_prior_gate: [{prompt_id: "workspace_setup_deploy", gate: "Infrastructure healthy"}, {prompt_id: "agent_tool_selection", gate: "Agent tool plan ready"}]` (accepts `"Infrastructure healthy with warnings"`).
+2. `skills/vibecoding-state` op `hydrate_from_files` — params: `agent_spec_yaml: "docs/agent_spec.yaml"`, `agent_tool_plan_yaml: "docs/agent_tool_plan.yaml"`, `ui_design_md: "docs/ui_design.md"`, `prd_path: "docs/design_prd.md"`, `state_path: "$APP_ROOT/.vibecoding-state.md"`. This populates `state://AgentSpec`, `state://AppSpec` (UI), and `state://Spec Provenance` from the design pair so downstream MLflow SDLC prompts (50–56) can keep reading `state://AgentSpec.*` / `state://AppSpec.*` without rewrites. `state://DataSpec` is stamped `optional: true` when no Lakehouse track has populated it. The operation is idempotent: re-running with the same YAML files is a no-op (the `resolved_at` timestamp may drift). It halts only if a required input file is missing, if `agent_spec.yaml.agent.model` is empty, or if any value in the design pair is still wrapped in `{...}` — in those cases re-run prompts 38 / 39 with real values.
+3. @genai-agents/foundation/00-uc-resources-foundation/SKILL.md — params:
+   - `uc_catalog: "{lakehouse_default_catalog}"`
+   - `agent_schema: "{db_schema}_agent"`
+   - `ops_schema: "{db_schema}_ops"`
+   - `warehouse_id: "{default_warehouse}"`
+   - `required_volumes:` default list, extended by `docs/agent_tool_plan.yaml.resource_grants.required_volumes[]` after applying the same `{db_schema}_` prefix to each extra volume name.
+     - `{ name: "{db_schema}_knowledge_sources", schema: "agent", comment: "KA + retrieval source files" }`
+     - `{ name: "{db_schema}_agent_outputs",     schema: "agent", comment: "Tool-generated artifacts (CSV, charts)" }`
+   - **Returns:** `agent_schema`, `ops_schema`, `uc_volumes` (map of actual volume name → `/Volumes/...` path), and convenience aliases `knowledge_source_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`) and `agent_outputs_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs`).
+   - **Idempotency contract:** every operation is idempotent — `CREATE SCHEMA IF NOT EXISTS`, and `WorkspaceClient.volumes.create(...)` wrapped to treat `databricks.sdk.errors.AlreadyExists` as success. Pre-existing schemas/volumes (whether created by a prior run, by a use-case asset bundle, or by another user) MUST NOT cause a failure. The skill MUST always emit the captured map even on a warm workspace where every resource already exists.
+4. `skills/vibecoding-state` op `exit` — params: `prompt_id: "uc_resources_foundation"`, `gate: "UC resources ready"`, `captured: {app_name, db_schema, agent_app_name, agent_resource_prefix, agent_schema, ops_schema, uc_volumes, knowledge_source_path, agent_outputs_path, hydrated_from_files: true, resolver_version: "3.0"}`.
+
+**Gate:** `UC resources ready` — both schemas exist (`SHOW SCHEMAS IN {lakehouse_default_catalog}` lists them), every entry in `uc_volumes` is reachable via `WorkspaceClient.volumes.read(...)`, and `knowledge_source_path` points to `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`. Pre-existing resources are explicitly acceptable — the gate proves *existence*, not *first-time creation*.
+
+If a PRD exists at @docs/design_prd.md, reference it for business requirements, user personas, and workflows.',
+'',
+'Phase 1 / Agent Foundation — UC Resources Foundation',
+'Create the agent + ops UC schemas and managed volumes once for any downstream skill (MLflow OTeL, KA, memory, benchmarks, monitoring)',
+41,
+'## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent thread** in your Coding Assistant, and paste it. The agent will load `genai-agents/foundation/00-uc-resources-foundation/SKILL.md` and create the agent + ops schemas plus the canonical managed volumes for this `{use_case_slug}`.
+
+### Upstream Prerequisites
+
+This is the first prompt in the **Agent Foundation** phase. It depends only on the workspace preflight, the Agent Spec / Tool Plan design pair, and the AppKit + Lakebase steps that precede this section. Confirm each is complete before pasting:
+
+Required:
+- [ ] `workspace_setup_deploy` (input_id 4) — `{lakehouse_default_catalog}` and `{default_warehouse}` resolved. The `Infrastructure healthy` gate (or `Infrastructure healthy with warnings`) is the explicit prior-gate this prompt requires.
+- [ ] `agent_spec_design` (input_id 217) — `docs/agent_spec.yaml` exists (the Agent Spec drives Tool Plan selection).
+- [ ] `agent_tool_selection` (input_id 218) — `docs/agent_tool_plan.yaml` exists with the gate `Agent tool plan ready`.
+- [ ] AppKit + Lakebase context from steps 04-07 — `$APP_ROOT/.vibecoding-state.md` carries `APP_NAME`, `DB_SCHEMA`, app URL, workspace URL, app API routes, and Lakebase wiring notes.
+
+Optional bring-your-own tool inputs (only required when the corresponding tool family is selected in `docs/agent_tool_plan.yaml.selected_tools[]`):
+- SQL MCP — provide `agent_sql_catalog`, `agent_sql_schema`, optional table allowlist, and a SQL warehouse the agent can read with read-only guardrails.
+- Genie — provide an existing `genie_space_id` if you want the agent to call Genie; this prompt does not provision a Genie Space.
+- Vector Search — provide an existing endpoint + index name.
+- UC Functions — provide fully qualified function names the agent should call.
+
+Bronze metadata, Bronze layer creation, and Genie Space creation are **not** prerequisites for this prompt. They are optional backends, not gates.
+
+### Prerequisite
+
+`workspace_setup_deploy` (input_id 4) completed: catalog + warehouse resolved as `{lakehouse_default_catalog}` and `{default_warehouse}`. `agent_tool_selection` (input_id 218) completed so `docs/agent_tool_plan.yaml` is available. Do **not** run this prompt before the workspace preflight or before the Tool Plan exists.
+
+### Steps to Apply
+
+**Step 1: Start New Agent Thread** — open your Coding Assistant, start a new Agent thread.
+
+**Step 2: Paste the Prompt** — paste this entire prompt; the AI will invoke the foundation 00 skill and create resources idempotently.
+
+**Step 3: Verify** — `databricks volumes list {lakehouse_default_catalog} {db_schema}_agent --output json | jq ''.volumes[].full_name''` should list `{db_schema}_knowledge_sources` and `{db_schema}_agent_outputs`. `databricks unity-catalog schemas list --catalog-name {lakehouse_default_catalog} --output json | jq ''.schemas[] | select(.name | endswith("_agent") or endswith("_ops")) | .full_name''` should list both schemas.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are provisioning the **two UC schemas + canonical managed volumes** that every later Track A and SDLC prompt assumes already exists. This is the foundation-of-foundations: idempotent, user-scoped, and consumed by KA, MLflow tracing, agent runtime, sign-off, monitoring, and benchmarks.
+
+```
+{lakehouse_default_catalog}
+├── {db_schema}_agent                    (consumed by KA, MLflow tracing, agent runtime)
+│   ├── {db_schema}_knowledge_sources    (volume — KA source files)
+│   └── {db_schema}_agent_outputs        (volume — tool-generated artifacts)
+└── {db_schema}_ops                      (consumed by sign-off, monitoring, alerts)
+    ├── otel_*  (4 Delta tables — written by 41 MLflow Tracing)
+    ├── signoffs/v1/decision.md          (written by 53 Human Review)
+    └── benchmarks                       (written by 50 Eval Datasets)
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **`{db_schema}_agent`** | Runtime-resource schema: Knowledge Assistant source volume, agent_outputs volume, MLflow OTel tables | One namespace for everything the running agent reads/writes |
+| **`{db_schema}_ops`** | Governance/observability schema: sign-offs, benchmarks, monitoring artifacts | RBAC differs from runtime — operators can grant `_ops` access without exposing live tools |
+| **MANAGED volumes** | UC-managed storage paths (`/Volumes/{catalog}/{schema}/{volume}`) | Agent code never sees a raw cloud path; UC handles encryption, lineage, retention |
+| **`AGENT_RESOURCE_PREFIX`** | Identity-derived prefix (`{firstname}_{lastinitial}_{slug}`) used for all agent-scoped names | Keeps every learner''s agent isolated; the 26-char Databricks Apps name limit is enforced via truncation |
+| **Idempotency contract** | Every `CREATE` is `IF NOT EXISTS`; `volumes.create()` treats `AlreadyExists` as success | Running this prompt twice produces zero new resources and zero errors — a warm workspace is a valid terminal state |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **User-scoped naming** | `{firstname}-{lastinitial}-{use_case_slug}` keeps every learner''s agent isolated; truncated to ≤26 chars (Databricks Apps limit) before being lowercased and underscored into `{db_schema}`. |
+| **Two schemas, not one** | `_agent` (runtime resources) is separated from `_ops` (governance/observability) so RBAC differs cleanly — operators get `_ops` without seeing live KA/agent tool storage. |
+| **MANAGED volumes** | UC manages storage; the agent never sees a raw cloud path. Encryption, lineage, and retention are inherited from the catalog policy. |
+| **Idempotency contract** | Every `CREATE` is `IF NOT EXISTS` and the skill treats `AlreadyExists` as success. Running this prompt twice produces zero new resources — pre-existing schemas/volumes are explicitly acceptable. |
+| **Foundation-of-foundations** | Every later skill reads the captured `agent_schema`, `ops_schema`, `knowledge_source_path`, `agent_outputs_path` from state instead of recomputing them — there is exactly one source of truth for these values. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+The skill executes a deterministic 8-phase walk with idempotent guards at every step:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | Read `$APP_ROOT/.vibecoding-state.md`; pull captured values from earlier phases | Prior state |
+| **Phase 0.5 (hydrate)** | `vibecoding-state` op `hydrate_from_files` reads `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, `docs/ui_design.md`, and `docs/design_prd.md` and writes `## Agent`, `## UI`, `## Spec Provenance` (and `## Resources` as `optional: true` if no Lakehouse track ran). Stamps `resolver_version: "3.0"` and `hydrated_from_files: true`. Idempotent on rerun. | Hydrated state objects |
+| **Phase 1** | Resolve identity from `databricks current-user me` → derive `APP_NAME`, `DB_SCHEMA`, `AGENT_APP_NAME`, `AGENT_RESOURCE_PREFIX` | Identity-scoped names |
+| **Phase 2** | `CREATE SCHEMA IF NOT EXISTS {catalog}.{db_schema}_agent` | Agent schema |
+| **Phase 3** | `CREATE SCHEMA IF NOT EXISTS {catalog}.{db_schema}_ops` | Ops schema |
+| **Phase 4** | `volumes.create(...)` for `{db_schema}_knowledge_sources` (KA source files) — wrap `AlreadyExists` as success | KA volume |
+| **Phase 5** | `volumes.create(...)` for `{db_schema}_agent_outputs` (tool-generated artifacts) — same idempotent wrap | Outputs volume |
+| **Phase 6** | Plus any extra volumes from `docs/agent_tool_plan.yaml.resource_grants.required_volumes[]`, prefixed with `{db_schema}_` | Optional volumes |
+| **Phase 7** | `vibecoding-state` op `exit` captures `app_name`, `db_schema`, `agent_app_name`, `agent_resource_prefix`, `agent_schema`, `ops_schema`, `uc_volumes`, `knowledge_source_path`, `agent_outputs_path`, `hydrated_from_files: true`, and `resolver_version: "3.0"` | State hand-off |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Infrastructure healthy` (from `workspace_setup_deploy`, accepts `Infrastructure healthy with warnings`) AND `Agent tool plan ready` (from `agent_tool_selection`) | `UC resources ready` (consumed by 41, 42, 43, 44, 45, 46) | `app_name`, `db_schema`, `agent_app_name`, `agent_resource_prefix`, `agent_schema`, `ops_schema`, `uc_volumes`, `knowledge_source_path`, `agent_outputs_path` |',
+'### Resources Created (or Pre-existing — Both Acceptable)
+- [ ] UC schema `{lakehouse_default_catalog}.{db_schema}_agent` exists (created or already there)
+- [ ] UC schema `{lakehouse_default_catalog}.{db_schema}_ops` exists (created or already there)
+- [ ] MANAGED volume `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources` exists (empty is OK — F5 stages content later; an already-populated volume is also OK)
+- [ ] MANAGED volume `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs` exists
+- [ ] `app_name`, `db_schema`, `agent_app_name`, `agent_schema`, `ops_schema`, `uc_volumes`, `knowledge_source_path`, and `agent_outputs_path` all captured
+- [ ] All consuming skills (F2, F5, Track A 05, SDLC 02/04/07) can now assume these resources exist
+- [ ] **State hydration:** `$APP_ROOT/.vibecoding-state.md` now contains populated `## Agent`, `## UI`, and `## Spec Provenance` sections sourced from `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, `docs/ui_design.md`, and `docs/design_prd.md`. `## Spec Provenance.resolver_version` reads `"3.0"` and `## Spec Provenance.hydrated_from_files` reads `true`. `## Resources` is either populated (Lakehouse track present) or stamped `optional: true` (Agents-only path).
+- [ ] **Downstream contract:** every prompt that reads `state://AgentSpec.*`, `state://AppSpec.*`, or `state://Spec Provenance.*` resolves to the file-derived values. SDLC quality-suite prompts (50–56) can run without an additional resolve step.
+- [ ] **Idempotency check:** running this prompt a second time produces zero new schemas, zero new volumes, zero changed sections in the state file (modulo `resolved_at`), and zero errors.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- uc_resources_foundation (genie-code fork) — prescriptive paths + directives; identity via the pre-authenticated WorkspaceClient (no profile flag), fully qualified hydrate paths under <ARTIFACT_ROOT>/<APP_ROOT>, skill via readSkillFile; the two schemas and the managed volumes are provisioned by literal IF NOT EXISTS DDL through a fail-closed run_ddl, as the 00-uc-resources-foundation skill does (RULE_10 foundation carve-out, D-56/D-56a); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -13768,6 +17484,149 @@ In `executeCode`: `w.schemas.get("{lakehouse_default_catalog}.{db_schema}_agent"
 If a PRD exists at `<ARTIFACT_ROOT>/docs/design_prd.md`, reference it for business requirements, user personas, and workflows.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- uc_resources_foundation (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 1009)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1348, 'uc_resources_foundation', 'genie-code',
+'Provision the Unity Catalog **schemas + managed volumes** that every downstream agent skill assumes (MLflow OTel tables, Knowledge Assistant, agent memory, benchmark persistence, monitoring) for the **{use_case_slug}** agent. Today the workspace has no agent-scoped UC homes; after this prompt runs, two schemas (`{db_schema}_agent` and `{db_schema}_ops`) and the canonical managed volumes exist and are ready to consume.
+
+This will involve the following steps:
+
+- **Resolve your roots and enter** — `<ARTIFACT_ROOT>` / `<APP_ROOT>` and the prior gates.
+- **Hydrate state from the design pair** — fully qualified file paths.
+- **Derive user-scoped names** — compute `APP_NAME`, `DB_SCHEMA`, `AGENT_APP_NAME`, and `AGENT_RESOURCE_PREFIX` from your Databricks identity so multiple workshop attendees never collide
+- **Create the agent + ops schemas** — only if they do not exist, for `{lakehouse_default_catalog}.{db_schema}_agent` and `{lakehouse_default_catalog}.{db_schema}_ops`
+- **Provision managed volumes** — create the canonical `knowledge_sources` and `agent_outputs` volumes in the agent schema, plus any extras from `resource_grants.required_volumes[]` in `<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml`
+- **Stay idempotent** — every operation tolerates pre-existing schemas/volumes (warm workspaces from earlier runs are fine)
+- **Capture state for downstream skills** — emit the volume map + convenience paths (`knowledge_source_path`, `agent_outputs_path`) so MLflow tracing, KA, memory, benchmarks, and monitoring can resolve them
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions. Every file is named by its fully qualified path under `<ARTIFACT_ROOT>` or `<APP_ROOT>`; every skill is read with `readSkillFile` by its full `skill_ref_root`-prefixed path; every CLI call goes through `runDatabricksCli` with NO profile flag and every SDK call runs in `executeCode` on serverless with the pre-authenticated `WorkspaceClient` (Genie Code is already authenticated to this workspace — the Session Settings profile `{databricks_cli_profile}` is an IDE setting and is NOT used here).**
+
+### Step 0 — Resolve your roots and enter (once, before anything else)
+
+Run `skills/vibecoding-state` operation `resolve_root`, then `enter` — params: `prompt_id: "uc_resources_foundation"`, `require_prior_gate: [{prompt_id: "workspace_setup_deploy", gate: "Infrastructure healthy"}, {prompt_id: "agent_tool_selection", gate: "Agent tool plan ready"}]` (accepts `"Infrastructure healthy with warnings"`). Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `<ARTIFACT_ROOT>` = `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo — NOT the page''s current working directory. The design pair lives at `<ARTIFACT_ROOT>/docs/agent_spec.yaml` and `<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml`.
+- `<APP_ROOT>` = `<ARTIFACT_ROOT>/<app_name>` — the AppKit app dir; its live state file is `<APP_ROOT>/.vibecoding-state.md`.
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `warehouse_id` = `{default_warehouse}`
+
+**First:** Read `<APP_ROOT>/.vibecoding-state.md` if it exists — it contains resolved issues and variable values from prior phases. If `enter` reports either prior gate is unmet, STOP and finish that prompt first.
+
+### Step 1 — Load the skills by their FULL `skill_ref_root`-prefixed paths
+
+Read them in ONE batched `readSkillFile` turn — NEVER a bare `@…` mention, NEVER a repo-relative path:
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — how CLI, SQL and SDK calls run on Genie Code.
+2. `readSkillFile("skills/vibe-coding-workshop/genai-agents/foundation/00-uc-resources-foundation/SKILL.md")` — the provisioning contract (its frontmatter declares `clients: [ide_cli, genie_code]`: the schemas + volumes come from the same idempotent DDL on both clients).
+
+When a skill names further references, load each the same way (prefix its repo-relative path with `skill_ref_root`).
+
+### Step 2 — Hydrate state from the design pair
+
+Run `skills/vibecoding-state` op `hydrate_from_files` — params: `agent_spec_yaml: "<ARTIFACT_ROOT>/docs/agent_spec.yaml"`, `agent_tool_plan_yaml: "<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml"`, `ui_design_md: "<ARTIFACT_ROOT>/docs/ui_design.md"`, `prd_path: "<ARTIFACT_ROOT>/docs/design_prd.md"`, `state_path: "<APP_ROOT>/.vibecoding-state.md"` (substitute the resolved roots — fully qualified paths, never relative). This populates `state://AgentSpec`, `state://AppSpec` (UI), and `state://Spec Provenance` from the design pair so downstream MLflow SDLC prompts (50–56) can keep reading `state://AgentSpec.*` / `state://AppSpec.*` without rewrites. `state://DataSpec` is stamped `optional: true` when no Lakehouse track has populated it. The operation is idempotent: re-running with the same YAML files is a no-op (the `resolved_at` timestamp may drift). It halts only if a required input file is missing, if `agent.model` in the Agent Spec is empty, or if any value in the design pair is still wrapped in `{...}` — in those cases re-run prompts 38 / 39 with real values.
+
+### Step 3 — Derive user-scoped names
+
+Use the same identity-derived naming pattern as the AppKit and Lakebase prompts. These values keep AppKit apps, Lakebase schemas, UC schemas, volumes, and the Track A Agent App isolated per user and use case. Run in `executeCode` (no shell, no `jq`):
+
+```python
+from databricks.sdk import WorkspaceClient
+w = WorkspaceClient()  # pre-authenticated on Genie Code
+EMAIL = w.current_user.me().user_name
+local = EMAIL.split("@")[0]
+FIRSTNAME = local.split(".")[0]
+LASTINITIAL = (local.split(".")[1] if "." in local else "")[:1]
+APP_PREFIX = FIRSTNAME + "-" + LASTINITIAL
+APP_NAME = APP_PREFIX + "-" + "{use_case_slug}"
+if len(APP_NAME) > 26:
+    APP_NAME = APP_NAME[:26].rstrip("-")
+    print("Truncated AppKit app name to:", APP_NAME)
+DB_SCHEMA = APP_NAME.replace("-", "_")
+AGENT_APP_NAME = APP_NAME + "-agent"
+if len(AGENT_APP_NAME) > 26:
+    AGENT_APP_NAME = APP_NAME[:22].rstrip("-") + "-agt"
+    print("Truncated agent app name to:", AGENT_APP_NAME)
+AGENT_RESOURCE_PREFIX = AGENT_APP_NAME.replace("-", "_")
+print("APP_NAME=" + APP_NAME, "DB_SCHEMA=" + DB_SCHEMA, "AGENT_APP_NAME=" + AGENT_APP_NAME)
+```
+
+(The CLI equivalent is `databricks current-user me --output json` via `runDatabricksCli`, with no profile flag.) Use the resolved values as `{user_app_name}`, `{db_schema}`, `{agent_app_name}`, and `{agent_resource_prefix}` in the steps below.
+
+### Step 4 — Provision the schemas + volumes exactly as the skill prescribes
+
+Run the `00-uc-resources-foundation` skill''s provisioning in `executeCode` on serverless with the pre-authenticated `w` from Step 3, in the skill''s fail-closed shape: every statement goes through `run_ddl`, which runs it on the warehouse `{default_warehouse}` with `w.statement_execution.execute_statement`, polls `w.statement_execution.get_statement` until the statement is terminal (cancelling it and raising `TimeoutError` if it never is), and raises unless it SUCCEEDED. `IF NOT EXISTS` is the idempotency: a pre-existing schema or volume (from a prior run, a use-case asset bundle, or another user) succeeds unchanged, so a warm workspace still emits the full captured map. In every statement string, `{db_schema}` is the resolved `DB_SCHEMA` from Step 3.
+
+```python
+import time
+from databricks.sdk.service.sql import StatementState
+
+DDL_TIMEOUT_S = 300
+
+def run_ddl(statement):
+    """Run one DDL statement to a terminal state; raise unless it SUCCEEDED (fail closed)."""
+    resp = w.statement_execution.execute_statement(
+        warehouse_id="{default_warehouse}", statement=statement, wait_timeout="30s",
+    )
+    deadline = time.monotonic() + DDL_TIMEOUT_S
+    while resp.status.state in (StatementState.PENDING, StatementState.RUNNING):
+        if time.monotonic() > deadline:
+            w.statement_execution.cancel_execution(resp.statement_id)
+            raise TimeoutError("DDL still " + resp.status.state.value + " after " + str(DDL_TIMEOUT_S) + "s: " + statement)
+        time.sleep(2)
+        resp = w.statement_execution.get_statement(resp.statement_id)
+    if resp.status.state != StatementState.SUCCEEDED:  # FAILED / CANCELED / CLOSED
+        error = resp.status.error.message if resp.status.error else "no error message"
+        raise RuntimeError("DDL " + resp.status.state.value + ": " + error + " (" + statement + ")")
+
+# 1. The agent and ops schemas
+run_ddl("CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent")
+run_ddl("CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_ops")
+
+# 2. MANAGED volumes: (statement, /Volumes path) pairs; append the extras below before the loop
+VOLUMES = [
+    ("CREATE VOLUME IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent.{db_schema}_knowledge_sources",
+     "/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources"),
+    ("CREATE VOLUME IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent.{db_schema}_agent_outputs",
+     "/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs"),
+]
+uc_volumes = {}
+for statement, path in VOLUMES:
+    run_ddl(statement)  # raises unless SUCCEEDED, so only confirmed volumes are captured
+    uc_volumes[path.rsplit("/", 1)[1]] = path
+print(uc_volumes)
+```
+
+**Extra volumes:** for each entry of `resource_grants.required_volumes[]` in `<ARTIFACT_ROOT>/docs/agent_tool_plan.yaml`, prefix its name with `{db_schema}_` (call the result `{db_schema}_{extra_volume}`) and append one pair of the same form to `VOLUMES` before the loop runs:
+
+```python
+    ("CREATE VOLUME IF NOT EXISTS {lakehouse_default_catalog}.{db_schema}_agent.{db_schema}_{extra_volume}",
+     "/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_{extra_volume}"),
+```
+
+(For an entry whose `schema` is `ops`, use `{db_schema}_ops` in place of `{db_schema}_agent` in both strings.)
+
+- **Returns:** `agent_schema` (= `{db_schema}_agent`), `ops_schema` (= `{db_schema}_ops`), `uc_volumes` (map of actual volume name → `/Volumes/...` path), and convenience aliases `knowledge_source_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`) and `agent_outputs_path` (= `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_agent_outputs`).
+
+Provision ONLY these two schemas and these volumes: no tables, no catalog, no other Unity Catalog objects, and no SDK provisioning calls. If the catalog `{lakehouse_default_catalog}` does not exist, or `run_ddl` raises because you lack the privilege to add schemas to it, STOP and report the error; do NOT switch to another catalog.
+
+### Step 5 — Verify (read-only)
+
+In `executeCode`: `w.schemas.get("{lakehouse_default_catalog}.{db_schema}_agent")` and `..._ops` both return, and every entry in `uc_volumes` is reachable via `w.volumes.read(...)`. Or through `runDatabricksCli`: `databricks volumes list {lakehouse_default_catalog} {db_schema}_agent --output json` lists `{db_schema}_knowledge_sources` and `{db_schema}_agent_outputs`, and `databricks schemas list {lakehouse_default_catalog} --output json` lists both schemas.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "uc_resources_foundation"`, `gate: "UC resources ready"`, `captured: {app_name, db_schema, agent_app_name, agent_resource_prefix, agent_schema, ops_schema, uc_volumes, knowledge_source_path, agent_outputs_path, hydrated_from_files: true, resolver_version: "3.0"}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate the canonical live state file at `<app_root>/.vibecoding-state.md` (`<APP_ROOT>` above; never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `UC resources ready` — both schemas exist (`SHOW SCHEMAS IN {lakehouse_default_catalog}` lists them), every entry in `uc_volumes` is reachable via `WorkspaceClient.volumes.read(...)`, and `knowledge_source_path` points to `/Volumes/{lakehouse_default_catalog}/{db_schema}_agent/{db_schema}_knowledge_sources`. Pre-existing resources are explicitly acceptable — the gate proves *existence*, not *first-time creation*.
+
+If a PRD exists at `<ARTIFACT_ROOT>/docs/design_prd.md`, reference it for business requirements, user personas, and workflows.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 41 / order 41: Phase 1 / Agent Foundation - MLflow Tracing + UC OTel Storage
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -14638,6 +18497,181 @@ Model route (always applicable):
 - [ ] The selected model endpoint is exposed to the Agent App as the `llm_endpoint` key in `config.yml` / `ModelConfig`, again populated from the scalar value (not the YAML path).',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- track_a_agent_ka_genie_tools v2: the Lakebase Memory row of the how_to_apply table names the agent-filled `{lakebase_project}` (was `{lakebase_instance}`), matching the template state schema's `lakebase_project` key; Lakebase is Autoscaling-only (supersedes input_id 204) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1332, 'track_a_agent_ka_genie_tools',
+'Wire the **selected** tools and MCP servers from `docs/agent_tool_plan.yaml` into the cloned **{use_case_slug}** agent app as `@function_tool` definitions, and emit the matching `databricks.yml` + `app.yaml` resource grants. Selected families may include any combination of Knowledge Assistant (only if KA was created in step 42), Genie (bring your own `genie_space_id`), SQL MCP (bring your own catalog/schema/warehouse/allowed tables), Vector Search (bring your own endpoint/index), UC Functions (bring your own fully qualified function names), and external MCP servers (bring your own UC connection or registry-backed candidate). Today the cloned `{agent_app_name}` agent has zero tool surface; after this prompt runs, every entry in `docs/agent_tool_plan.yaml.selected_tools[]` is materialized as a `@function_tool`, families absent from the plan are skipped (not failed), the bundle declares the right `CAN_QUERY` / `CAN_RUN` / `CAN_USE` grants, and MLflow shows TOOL spans for each tool the agent calls.
+
+This will involve the following steps:
+
+- **Wire each managed tool** — generate one `@function_tool` per entry in `selected_tools[]` (KA, Genie, SQL MCP against `{default_warehouse}`, UC Functions, Vector Search) using the IDs captured by upstream prompts
+- **Declare resource grants in `databricks.yml`** — declare serving endpoints, Genie space, SQL warehouse, UC functions, and UC connections with the correct permissions so DAB applies them once
+- **Wire `app.yaml` `valueFrom` refs** — point `app.yaml` resources at the bundle entries and add the OAuth scopes the SDK requires at runtime
+- **Pin the SQL read-only guardrails** — every SQL tool enforces `SELECT/DESCRIBE/EXPLAIN` only and requires fully-qualified `catalog.schema.table` names from `selected_tools[].guardrails`
+- **Skip cleanly when a family is not selected** — KA, Genie, or external MCPs absent from `selected_tools[]` are recorded as skipped (not failed) so the gate stays clean
+- **Smoke-test every tool** — exercise each tool in the local dev server and verify TOOL spans appear in MLflow before producing the gate
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "track_a_agent_ka_genie_tools"`, `require_prior_gate: {prompt_id: "track_a_agent_app_clone_framework", gate: "Agent framework live"}`.
+2. @genai-agents/tracks/A-custom-agent-apps/03-tools-and-mcp/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `agent_spec_ref: "docs/agent_spec.yaml"`
+   - `agent_tool_plan_ref: "docs/agent_tool_plan.yaml"`
+   - `selected_tools: "docs/agent_tool_plan.yaml.selected_tools"`
+   - `selected_mcp_servers: "docs/agent_tool_plan.yaml.selected_mcp_servers"`
+   - `resource_grants: "docs/agent_tool_plan.yaml.resource_grants"`
+   - `runtime_model_ref: "docs/agent_tool_plan.yaml.runtime_config.llm"`
+   - `model_grant_policy: "Read the SCALAR value at docs/agent_tool_plan.yaml.runtime_config.llm.endpoint (e.g. ''databricks-claude-sonnet-4-6'') and grant CAN_QUERY on THAT endpoint name when runtime_config.llm.provider == ''databricks''. NEVER grant on the literal YAML path string ''docs/agent_tool_plan.yaml.runtime_config.llm.endpoint'' or ''docs/agent_spec.yaml.agent.model'' — those are paths, not endpoint names. If the resolved value is empty or still wrapped in {...}, STOP and re-run prompt 39 (agent_tool_selection). Skip Gateway provisioning when provider == ''ai_gateway''."`
+   - `ka_endpoint_name`: read from state captured by `knowledge_assistant_create` (input_id 202) when `docs/agent_tool_plan.yaml.knowledge_assistant.selected == true`; otherwise `"n/a"`. KA is the only tool family whose ID flows through workshop state — every other family below is bring-your-own from the Tool Plan.
+   - `genie_space_id`: read from `docs/agent_tool_plan.yaml.selected_tools[? type == "genie"].meta.genie_space_id` when Genie was selected; otherwise `"n/a"`. Do NOT consume `{genie_space_id}` from a rendered global — Genie is bring-your-own at this point and no upstream Agents Accelerator step provisions it.
+   - Vector Search: read endpoint + index from `docs/agent_tool_plan.yaml.selected_tools[? type == "vector_search"].meta` (`endpoint`, `index`) when selected; otherwise skip the Vector Search tool family.
+   - UC Functions: read fully qualified function names from `docs/agent_tool_plan.yaml.selected_tools[? type == "uc_function"].target` when selected; otherwise skip.
+   - External MCP: read UC connection name and registry-backed candidate from `docs/agent_tool_plan.yaml.selected_mcp_servers[? type == "external"]` when selected; otherwise skip.
+   - If a required BYO field for a selected family is blank, missing, or still wrapped in `{...}`, STOP and ask the user — do not proceed with placeholder literals.
+   - `warehouse_id: "{default_warehouse}"`
+   - SQL MCP wiring uses `selected_mcp_servers[].meta.warehouse_id` and the read-only guardrails from `selected_tools[].guardrails`. Default policy: `readonly: true`; allowed statements `SELECT, DESCRIBE, EXPLAIN`; require fully qualified `catalog.schema.table` names; `CAN_USE` on the warehouse plus `USE_CATALOG`, `USE_SCHEMA`, and `SELECT` on each table in `selected_mcp_servers[].scope.allowed_tables`. Tool families not present in `selected_tools[]` (e.g. KA when `knowledge_assistant.selected: false`, Genie when not selected) are skipped, not failed.
+   - The configured model route is also a runtime resource. Include the entries from `docs/agent_tool_plan.yaml.resource_grants.databricks_yml.serving_endpoints[]` verbatim — those entries already carry the scalar endpoint name (e.g. `name: "databricks-claude-sonnet-4-6"`, `permission: "CAN_QUERY"`). Do NOT substitute the YAML-path string `docs/agent_spec.yaml.agent.model` or `docs/agent_tool_plan.yaml.runtime_config.llm.endpoint` for the endpoint name; those are file paths, not Databricks serving-endpoint names. The model route must be exposed to the app runtime through `config.yml` / `ModelConfig` keys (`llm_endpoint`, `llm_api_base_url`, `llm_api_mode`), again populated from the SCALAR `runtime_config.llm.endpoint` value, not by hardcoding the endpoint or base URL in Python.
+3. `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_ka_genie_tools"`, `gate: "Tools wired"`.
+
+**Gate:** `Tools wired` - MLflow traces show TOOL spans for every selected tool in `docs/agent_tool_plan.yaml.selected_tools[]`; skipped tool families are marked skipped, not failed; SQL MCP smoke tests use read-only queries with fully qualified table names.
+
+If a PRD exists at @docs/design_prd.md, reference it for business requirements, user personas, and workflows.',
+'',
+'Phase 2 / Agent Build - Wire Selected Tools and MCP',
+'Wire the tools selected in docs/agent_tool_plan.yaml, including optional KA, Genie, Vector Search, SQL MCP, UC Functions, and external MCPs',
+45,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. The AI invokes `03-tools-and-mcp` which reads `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, and `$APP_ROOT/.vibecoding-state.md` (AppKit + Lakebase context from steps 04-07) to materialize every tool declared in the Tool Plan. `state://DataSpec` is optional — only consulted when the Lakehouse track has produced one and is not a prerequisite for this prompt.
+
+### Selected Backend Sources
+
+This row is the **integration handshake**. Each tool family is wired only when the user explicitly selected it in `docs/agent_tool_plan.yaml.selected_tools[]`. Tool families that are absent are recorded as skipped, not failed. The agent never assumes a fixed KA + Genie path — every backend below is conditional and bring-your-own where applicable.
+
+| Tool Family | Source / Provisioning | State Keys Consumed | Grant |
+|---|---|---|---|
+| Knowledge Assistant | `knowledge_assistant_create` (input_id 202) — runs only when `docs/agent_tool_plan.yaml.knowledge_assistant.selected == true` | `{ka_endpoint_name}`, `{knowledge_assistant_id}`, `{doc_qa_backend} = "knowledge_assistant"` | `CAN_QUERY` on the KA serving endpoint |
+| Genie | Bring your own `genie_space_id` declared in `docs/agent_tool_plan.yaml.selected_tools[]`; if absent, the Genie tool is skipped (no Bronze/Genie pipeline is required) | `{genie_space_id}` from the Tool Plan | `CAN_RUN` on the Genie Space |
+| SQL MCP | Bring your own catalog, schema, warehouse, and table allowlist declared in `docs/agent_tool_plan.yaml.selected_mcp_servers[]` (read-only guardrails: `SELECT, DESCRIBE, EXPLAIN`; fully qualified `catalog.schema.table` names) | `{agent_sql_catalog}`, `{agent_sql_schema}`, `{warehouse_id}`, allowed tables | `CAN_USE` on the warehouse + `USE_CATALOG`, `USE_SCHEMA`, `SELECT` on each allowed table |
+| Vector Search | Bring your own endpoint + index name declared in `docs/agent_tool_plan.yaml.selected_tools[]`; if absent, skipped | `{vs_endpoint}`, `{vs_index}` | `CAN_USE` on the Vector Search endpoint |
+| UC Functions | Bring your own fully qualified function names declared in `docs/agent_tool_plan.yaml.selected_tools[]` (the agent schema grant from `uc_resources_foundation` covers `EXECUTE`) | `selected_tools[? type == "uc_function"].target` paths | `EXECUTE` on each UC function |
+| External MCP | Bring your own UC connection or registry-backed candidate declared in `docs/agent_tool_plan.yaml.selected_mcp_servers[]`; if absent, skipped | UC connection name + scopes | `CAN_USE` on the UC connection |
+| Lakebase Memory | Earlier Lakebase prompts (steps 06-07) | `{lakebase_host}`, `{lakebase_project}`, `{lakebase_database}` | `CAN_USE` on the SQL warehouse for tool queries |
+| SQL Warehouse | `workspace_setup_deploy` (input_id 4) | `{default_warehouse}` | `CAN_USE` (declared in `databricks.yml`) |
+
+Bronze tables, Bronze metadata, and Data Intelligence outputs are **not** required by this prompt. They can appear only as optional bring-your-own backends in the Tool Plan.
+
+### Prerequisite
+- `Agent framework live` gate captured in state
+- `docs/agent_tool_plan.yaml` exists with `selected_tools[]` populated. Entries that need BYO IDs — Genie (`meta.genie_space_id`), Vector Search (`meta.endpoint`, `meta.index`), SQL MCP (`scope.catalog`, `scope.schema`, `meta.warehouse_id`, `scope.allowed_tables`), UC Functions (`target`), External MCP (`selected_mcp_servers[].uc_connection`) — must carry those IDs inside the Tool Plan itself. Entries the user omitted are skipped, not failed.
+- `ka_endpoint_name` is captured in state ONLY when `knowledge_assistant_create` (input_id 202) ran (i.e. KA was selected); otherwise the KA tool family is skipped.
+- `warehouse_id` and `lakebase_host` captured in state from earlier prompts (`workspace_setup_deploy` and the Lakebase steps).
+- `docs/agent_spec.yaml` exists with `tool_recommendations` populated (loose recommendations from step 38; not a binding selection). Final binding selections live in `docs/agent_tool_plan.yaml.selected_tools[]` — that is the canonical source consumed by this prompt. `agent.tools[]` is NOT a required field of the Agent Spec; it is a state-projection field populated by `vibecoding-state.hydrate_from_files` from `tool_recommendations` overlaid by `selected_tools` (see `skills/vibecoding-state/SKILL.md` § *Operation: hydrate_from_files*).
+- BYO tool IDs (`genie_space_id`, Vector Search endpoint/index, UC Function names, external MCP UC connection) come from `docs/agent_tool_plan.yaml`, NOT from rendered globals like `{genie_space_id}`.
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI generates `tools/ka.py`, `tools/genie.py`, plus one file per UC-function tool, registers each as `@function_tool` on the canonical `Agent(...)`.
+3. AI patches `databricks.yml` and `app.yaml` with the three resource grants (KA `CAN_QUERY`, Genie `CAN_RUN`, warehouse `CAN_USE`).
+4. AI runs a smoke test against every tool declared in `docs/agent_tool_plan.yaml.selected_tools[]` (the canonical, binding tool list — `agent.tools[]` is a state-projection field, not the source of truth) in the local dev server and confirms TOOL spans show up in MLflow.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are wiring the agent''s **5 tool families** as `@function_tool`-decorated Python functions, each backed by a Databricks-managed resource. The grant chain (`databricks.yml` + `app.yaml`) is declared once and the App inherits it via `valueFrom`.
+
+```
+                        Agent (OpenAI Agents SDK)
+                                  │
+        ┌──────────┬──────────────┼──────────────┬──────────────┐
+        ▼          ▼              ▼              ▼              ▼
+   @function     @function    @function      @function      @function
+     _tool         _tool        _tool          _tool          _tool
+        │          │              │              │              │
+        ▼          ▼              ▼              ▼              ▼
+   KA endpoint  Genie Space  UC Function   SQL MCP       External MCP
+   (CAN_QUERY)  (CAN_RUN)   (EXECUTE)      (CAN_USE      (UC connection)
+                                            warehouse)
+        │          │              │              │              │
+        └──────────┴──────────────┼──────────────┴──────────────┘
+                                  ▼
+                    databricks.yml: serving_endpoints, genie_space,
+                    sql_warehouse, uc_functions, uc_connections
+                    app.yaml: valueFrom: <resource_name>
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **`@function_tool`** | OpenAI Agents SDK decorator that registers a Python function as a callable tool the agent can choose | One decorator per declared tool; the SDK handles JSON schema and dispatch |
+| **Resource grants in `databricks.yml`** | Bundle resources (`serving_endpoints`, `genie_space`, `sql_warehouse`, `uc_functions`, `uc_connections`) declared with permission (`CAN_QUERY`, `CAN_RUN`, `EXECUTE`, `CAN_USE`) | DAB applies the grants once; the App picks them up via `valueFrom` |
+| **`app.yaml` `valueFrom`** | Resource references in `app.yaml` that resolve at deploy time to the bundled grant | The agent code never embeds endpoint names or credentials — the platform injects them |
+| **SQL MCP read-only guardrails** | Each SQL MCP tool enforces `SELECT/DESCRIBE/EXPLAIN` only and requires fully-qualified `catalog.schema.table` references | An agent prompt cannot exfil-write or wander into the wrong namespace |
+| **Skipped vs. failed** | Tool families absent from `selected_tools[]` (e.g. KA when not selected) are explicitly marked skipped; the agent code conditionally registers tools | `Skipped — KA not selected` is a clean state the gate accepts |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **One `@function_tool` per declared tool** | Every entry in `docs/agent_tool_plan.yaml.selected_tools[]` (the canonical, binding tool list) materializes as a Python decorator the SDK can call. The 1:1 mapping makes it trivial to verify nothing is missing — count entries in `selected_tools[]`, count `@function_tool` definitions, count TOOL spans in the smoke run. `agent.tools[]` is a state-projection field populated by `vibecoding-state.hydrate_from_files`; do NOT count or smoke-test against it. |
+| **Resource grants live in `databricks.yml`** | Never inline-create resources from Python. The bundle declares `CAN_QUERY` / `CAN_RUN` / `CAN_USE` once and the app inherits via `valueFrom`. Permissions become part of the deploy contract, not a runtime side-effect. |
+| **Read-only SQL guardrails** | Every SQL MCP tool enforces `SELECT/DESCRIBE/EXPLAIN` only and requires fully-qualified `catalog.schema.table` references. Guardrails are pinned in `selected_tools[].guardrails`, so the wire-tools skill cannot accidentally relax them. |
+| **Skipped ≠ failed** | Tool families absent from `selected_tools[]` (e.g. KA when not selected) are explicitly marked skipped; the agent code conditionally registers tools so a missing KA never breaks startup. |
+| **Verify by trace** | TOOL spans for every wired tool must appear in MLflow before exiting the gate. The verification is end-to-end: if the trace is missing, the wiring failed even when no Python error was raised. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+The skill (`03-tools-and-mcp`) walks 6 ordered phases against `docs/agent_spec.yaml`, `docs/agent_tool_plan.yaml`, and the AppKit + Lakebase state from steps 04-07. `state://DataSpec` is optional — only consulted when the Lakehouse track has produced one:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | `vibecoding-state` op `enter` confirms `Agent framework live` | Build context |
+| **Phase 1** | Read `docs/agent_tool_plan.yaml` `selected_tools[]`, `selected_mcp_servers[]`, `resource_grants` | Tool list |
+| **Phase 2** | Generate `tools/{ka,genie,sql,uc_functions,external_mcp}.py` — one `@function_tool` per declared tool; conditional skip for unselected families | Tool modules |
+| **Phase 3** | Patch `databricks.yml`: declare `serving_endpoints` (KA + model `CAN_QUERY`), `genie_space` (`CAN_RUN`), `sql_warehouse` (`CAN_USE`), `uc_functions` (`EXECUTE`), `uc_connections` (external MCP) | Bundle resources |
+| **Phase 4** | Patch `app.yaml`: `valueFrom` references to each declared resource; OAuth scopes from `resource_grants.app_yaml_oauth_scopes` | App resource refs |
+| **Phase 5** | Smoke each tool in the local dev server (read-only SQL, KA query, Genie ask, UC function call) | Smoke pass |
+| **Phase 6** | Verify MLflow trace shows TOOL spans for every wired tool; skipped families recorded as skipped, not failed | TOOL spans visible |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Agent framework live` (from `track_a_agent_app_clone_framework`) | `Tools wired` (consumed by 45) | (no new state captured beyond the wired tool inventory in MLflow) |',
+'### Resources Created
+
+The bullets below are conditional — each one applies **only** when the matching family is present in `docs/agent_tool_plan.yaml`. Families that are absent (or whose `selected: false`) are recorded as skipped, not failed. The model-route bullets are unconditional because every agent has a model route.
+
+Always-applicable:
+- [ ] One `@function_tool` per entry in `docs/agent_tool_plan.yaml.selected_tools[]`; one tool module file per family that has at least one selected entry (e.g. `tools/genie.py` only when Genie was selected). Skipped families are recorded as skipped, not failed (no empty-stub modules).
+- [ ] `databricks.yml` carries the union of `docs/agent_tool_plan.yaml.resource_grants.databricks_yml.*` entries verbatim — no extra grants, no missing grants.
+- [ ] `app.yaml` references each declared bundle resource via `valueFrom` and includes the OAuth scopes from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes`.
+- [ ] MLflow traces show one TOOL span per wired tool family. The skipped-vs-failed distinction is observable: skipped families produce zero TOOL spans and are absent from the trace; failed families produce error spans.
+
+Conditional on Tool Plan selection:
+- [ ] **If `docs/agent_tool_plan.yaml.knowledge_assistant.selected == true`**: KA tool wired against the `ka_endpoint_name` captured by step 42; `databricks.yml` grants `CAN_QUERY` on that endpoint; KA TOOL span visible in the smoke trace.
+- [ ] **If any `selected_tools[].type == "genie"`**: Genie tool wired against the `meta.genie_space_id` declared in that entry; `databricks.yml` grants `CAN_RUN` on the Genie Space; Genie TOOL span visible.
+- [ ] **If any `selected_mcp_servers[].type == "sql"` or any `selected_tools[].type == "sql_mcp"`**: SQL MCP tool wired with read-only guardrails (`SELECT, DESCRIBE, EXPLAIN` only; fully qualified `catalog.schema.table` references); `databricks.yml` grants `CAN_USE` on the warehouse and `USE_CATALOG` / `USE_SCHEMA` / `SELECT` on each table in `selected_mcp_servers[].scope.allowed_tables`; SQL TOOL span visible.
+- [ ] **If any `selected_tools[].type == "vector_search"`**: Vector Search tool wired against `meta.endpoint` + `meta.index`; `databricks.yml` grants `CAN_USE` on the Vector Search endpoint; Vector Search TOOL span visible.
+- [ ] **If any `selected_tools[].type == "uc_function"`**: One `@function_tool` per declared UC function with `target` matching the fully qualified function name; `databricks.yml` grants `EXECUTE` on each (or relies on the agent-schema grant from step 40); UC Function TOOL spans visible.
+- [ ] **If any `selected_mcp_servers[].type == "external"`**: External MCP tool wired against the declared UC connection or registry-backed candidate; `databricks.yml` grants `CAN_USE` on the UC connection; external MCP TOOL span visible.
+
+Model route (always applicable):
+- [ ] `databricks.yml` declares one `serving_endpoints[]` entry whose `name` is the SCALAR value at `docs/agent_tool_plan.yaml.runtime_config.llm.endpoint` (e.g. `"databricks-claude-sonnet-4-6"`) with `permission: "CAN_QUERY"`. The endpoint name MUST NOT be the literal YAML-path string `docs/agent_spec.yaml.agent.model` or `docs/agent_tool_plan.yaml.runtime_config.llm.endpoint`.
+- [ ] The selected model endpoint is exposed to the Agent App as the `llm_endpoint` key in `config.yml` / `ModelConfig`, again populated from the scalar value (not the YAML path).',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- track_a_agent_ka_genie_tools (genie-code fork) — prescriptive paths; tools authored under <AGENT_APP_ROOT>; in-process TOOL-span smoke (no local dev server); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -14850,6 +18884,151 @@ Two skills run end-to-end (`04-authentication` then `05-lakebase-memory`) over 7
 - [ ] `lakebase_instance`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` captured in state',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- track_a_agent_auth_memory v2: placeholder `{lakebase_instance}` -> `{lakebase_project}` and captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key); Lakebase is Autoscaling-only, so there is no instance; the `user_api_scopes` defaults use the current names `model-serving` / `genie` (supersedes input_id 205) - bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1333, 'track_a_agent_auth_memory',
+'Configure on-behalf-of (OBO) auth via `x-forwarded-access-token` plus persistent two-layer memory backed by `{lakebase_project}` / `{lakebase_database}` for the **{use_case_slug}** agent. Today the cloned `{agent_app_name}` runs as service-principal only with no per-request memory; after this prompt runs, OBO is wired inside the `@invoke`/`@stream` handlers (with SP fallback for background paths), `user_api_scopes` is declared in `app.yaml`, short-term memory keeps multi-turn coherence, and long-term memory recalls user-stated facts across new threads.
+
+This will involve the following steps:
+
+- **Wire OBO in the handlers** — call `get_user_workspace_client(http_request)` inside `@invoke` / `@stream` so each user request gets its own scoped Databricks client
+- **Declare `user_api_scopes`** — write the OAuth scopes the agent needs (`model-serving`, `sql`, `unity-catalog`, plus `genie` / `catalog.connections` if selected) into `app.yaml`
+- **Provision short-term memory** — use `AsyncDatabricksSession` against `{lakebase_database}` keyed on `thread_id` for last-N message coherence
+- **Provision long-term memory** — use `LongTermMemory` with `databricks-gte-large-en` (1024 dims) keyed on `user_id` so facts recall across new threads
+- **Pre-LLM search + post-LLM persist** — search long-term memory before the LLM call and persist extracted facts after, so the agent never re-asks for facts the user already shared
+- **Smoke-test memory** — verify same-thread turn 2 references turn 1, and a fact stated in thread A is recalled in a fresh thread B for the same user
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "track_a_agent_auth_memory"`, `require_prior_gate: {prompt_id: "track_a_agent_ka_genie_tools", gate: "Tools wired"}`.
+2. @genai-agents/tracks/A-custom-agent-apps/04-authentication/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `app_level_auth: "service_principal"`
+   - `user_level_auth: "obo"`
+   - `obo_helper: "databricks_app.utils.get_user_workspace_client"` (called inside `@invoke` / `@stream` handlers)
+   - `user_api_scopes:` derived from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes`, with default fallback `["model-serving", "sql", "unity-catalog"]`. If Genie is selected, include `genie`. These are the current scope names; `serving.serving-endpoints` and `dashboards.genie` are deprecated aliases. If external MCP UC connections are selected, include `catalog.connections`.
+   - `reuse_detect_environment_helper: true`
+   - `verification: ["obo_local", "sp_local", "user_api_scopes_in_app_yaml"]`
+3. @genai-agents/tracks/A-custom-agent-apps/05-lakebase-memory/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `agent_spec_ref: "state://AgentSpec"`
+   - `lakebase_project: "{lakebase_project}"`
+   - `lakebase_database: "{lakebase_database}"`
+   - `pattern: "agent-openai-advanced"` (canonical: two-layer memory — `AsyncDatabricksSession` for short-term, `LongTermMemory` for long-term)
+   - `embedding_endpoint: "databricks-gte-large-en"`
+   - `embedding_dims: 1024`
+   - `obo_scoped: true` (sessions instantiated inside `@invoke` via `get_user_workspace_client(http_request)`)
+   - `thread_id_resolver: "request.custom_inputs.thread_id || request.conversation_id"`
+   - `pre_llm_search_long_term: true`
+   - `post_llm_persist_facts: true`
+   - `graceful_degradation: true`
+   - `verification: {memory_persists_across_turns: true, long_term_recall_after_new_thread: true}`
+4. `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_auth_memory"`, `gate: "Auth + Memory verified"`, `captured: {lakebase_project, lakebase_database, embedding_endpoint, thread_id_strategy}`.
+
+**Gate:** `Auth + Memory verified` — both OBO and SP flows pass the local verification probes; same-thread turn 2 references turn 1 (short-term); a fact stated in thread A is recalled when starting a fresh thread B for the same user (long-term).',
+'',
+'Phase 2 / Agent Build — Auth + Lakebase Memory',
+'Add SP + OBO auth and short-term + long-term Lakebase memory to the agent',
+46,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. The AI runs `04-authentication` then `05-lakebase-memory` end-to-end in one pass.
+
+### Prerequisite
+- `Tools wired` gate captured in state
+- Lakebase project + database already provisioned (earlier Lakebase prompt)
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. The AI implements OBO via `get_user_workspace_client(http_request)` inside `@invoke`/`@stream`, declares `user_api_scopes` in `app.yaml`, and verifies both OBO + SP locally.
+3. The AI then adds the two-layer Lakebase memory: short-term `AsyncDatabricksSession` per-thread + long-term `LongTermMemory` with `databricks-gte-large-en` embeddings.
+4. Runs a multi-turn local smoke test that proves persistence both within and across threads.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are wiring **on-behalf-of (OBO) authentication** so the agent acts as the calling user, with **service-principal (SP) fallback** for background paths — and adding **two-layer Lakebase memory** so multi-turn coherence and cross-thread recall both work.
+
+```
+HTTP request                                    Two-layer Lakebase memory
+┌─────────────────────────────┐                ┌──────────────────────────────┐
+│ x-forwarded-access-token    │                │ Short-term (per-thread)      │
+│   (OBO — end-user identity) │                │  AsyncDatabricksSession      │
+│                             │                │  Last N messages, current    │
+│ @invoke / @stream handler   │  ──────────►   │  chain-of-thought            │
+│   ↓                         │                │                              │
+│ get_user_workspace_client(  │                │ Long-term (cross-thread)     │
+│   http_request)             │                │  LongTermMemory              │
+│   ↓                         │                │  databricks-gte-large-en     │
+│ user_api_scopes (app.yaml): │                │  embeddings (1024 dims)      │
+│  model-serving,             │                │  Recall by semantic search   │
+│  sql, unity-catalog,        │                │                              │
+│  genie (if Genie)           │                │ Both keyed on thread_id +    │
+└─────────────────────────────┘                │  user_id (OBO-derived)       │
+            │                                  └──────────────────────────────┘
+            ▼ falls back to                              ▲
+    Service-Principal (SP)                               │
+    (background tasks, no user)                          │
+                                                  Pre-LLM search +
+                                                  Post-LLM persist facts
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **OBO** | On-behalf-of auth — the agent uses `x-forwarded-access-token` to act as the calling end-user | Tools (KA, Genie, SQL) enforce the user''s UC permissions; the agent cannot escalate beyond them |
+| **SP fallback** | Module-level `WorkspaceClient` is service-principal-backed for non-user paths (background, healthcheck) | Module-level construction has no `http_request`; SP keeps non-user code paths working |
+| **`user_api_scopes`** | OAuth scopes declared in `app.yaml` (`model-serving`, `sql`, `unity-catalog`, optionally `genie`, `catalog.connections`) | The platform issues a user token with exactly the scopes the agent needs |
+| **`AsyncDatabricksSession`** | Short-term memory primitive bound to `thread_id` — last N messages + current chain-of-thought | Same-thread turn 2 references turn 1; per-request OBO scoping means memory respects user identity |
+| **`LongTermMemory`** | Cross-thread store using `databricks-gte-large-en` embeddings (1024 dims), keyed on `user_id` | Recalls user-stated facts across new threads; pre-LLM search injects relevant memory into context, post-LLM persist writes new facts back |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **OBO inside handlers, SP at module level** | `get_user_workspace_client(http_request)` is called *inside* `@invoke` / `@stream` so each user request gets its own scoped client; module-level `WorkspaceClient` is SP-backed for non-user paths (background tasks, health probes). |
+| **Declared `user_api_scopes`** | Every OAuth scope the agent needs at user level is declared in `app.yaml` so the platform issues the right token. Genie selects `genie`; external MCP UC connections add `catalog.connections`. |
+| **Two-layer memory by default** | Short-term gives turn-to-turn coherence; long-term gives cross-conversation recall. Both layers live in Lakebase, so identity, encryption, and backup come for free. |
+| **Pre-LLM search, post-LLM persist** | Long-term memory is searched *before* the LLM call (results inserted into context) and persisted *after* (extracted facts written back). The agent never re-asks for facts the user already shared. |
+| **Graceful degradation** | A Lakebase outage does not crash the agent; the memory layer logs the error and the agent continues with empty memory. Availability is preserved over recall. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+Two skills run end-to-end (`04-authentication` then `05-lakebase-memory`) over 7 phases:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | `vibecoding-state` op `enter` confirms `Tools wired` | Auth context |
+| **Phase 1** | Install `get_user_workspace_client(http_request)` helper inside `@invoke` / `@stream` | OBO helper wired |
+| **Phase 2** | Declare `user_api_scopes` in `app.yaml` from `agent_tool_plan.resource_grants.app_yaml_oauth_scopes` (default `["model-serving", "sql", "unity-catalog"]`; +`genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected) | Scopes declared |
+| **Phase 3** | Verify both OBO + SP flows pass local probes (`obo_local`, `sp_local`, `user_api_scopes_in_app_yaml`) | Auth verified |
+| **Phase 4** | Wire short-term `AsyncDatabricksSession` per-thread; `thread_id_resolver: "request.custom_inputs.thread_id || request.conversation_id"` | Short-term store live |
+| **Phase 5** | Wire long-term `LongTermMemory` with `databricks-gte-large-en` (1024 dims); pre-LLM search, post-LLM persist; OBO-scoped sessions instantiated inside `@invoke` | Long-term store live |
+| **Phase 6** | Multi-turn smoke test (turn 2 references turn 1) + cross-thread recall test (fact stated in thread A is recalled in thread B for same user) | Memory verified |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Tools wired` (from `track_a_agent_ka_genie_tools`) | `Auth + Memory verified` (consumed by 46) | `lakebase_project`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` |',
+'### Resources Created
+- [ ] `user_api_scopes` declared in `app.yaml`
+- [ ] OBO + SP both verified locally
+- [ ] Short-term memory persists across turns within a thread
+- [ ] Long-term memory recalls user-stated facts across threads
+- [ ] `lakebase_project`, `lakebase_database`, `embedding_endpoint`, `thread_id_strategy` captured in state',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- track_a_agent_auth_memory (genie-code fork) — prescriptive paths; OBO/SP + two-layer Lakebase memory authored under <AGENT_APP_ROOT>; in-process verification (no local dev server); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -14920,6 +19099,77 @@ Via `executeCode` (no server):
 **Gate:** `Auth + Memory verified` — OBO and SP probes both pass **in-process**; same-thread turn 2 references turn 1; a fact stated in thread A is recalled in fresh thread B for the same user. NO `http://localhost:8000` check was attempted.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- track_a_agent_auth_memory (genie-code fork) v2: placeholder `{lakebase_instance}` -> `{lakebase_project}`, captured key `lakebase_instance` -> `lakebase_project` (the template state schema's key), "do NOT create instances" -> projects; the `user_api_scopes` defaults use the current names `model-serving` / `genie` (supersedes input_id 916); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1334, 'track_a_agent_auth_memory', 'genie-code',
+'Add OBO/SP auth and the two-layer Lakebase memory to the agent app under `<AGENT_APP_ROOT>`. Before this step the agent is stateless and unauthenticated; after it, auth and memory are authored and verified by in-process probes.
+
+This will involve the following steps:
+
+- **Load the skills** — full `skill_ref_root`-prefixed paths.
+- **Author auth and memory** — under `<AGENT_APP_ROOT>` (write files only).
+- **Probe** — in-process OBO/SP and memory probes (not localhost).
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT start a local dev server. OBO/SP auth and the two-layer Lakebase memory are authored under `<AGENT_APP_ROOT>`; the OBO/SP + memory probes run IN-PROCESS via `executeCode`. This wires auth + memory for the **{use_case_slug}** agent.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER run `uv run dev` / open `http://localhost:8000`.** The `obo_local` / `sp_local` / memory probes run in-process via `executeCode`: construct a fake `http_request` carrying `x-forwarded-access-token` for the OBO path and a module-level SP `WorkspaceClient` for the fallback path, then call the handler logic directly. No server.
+
+❌ **NEVER hardcode the runtime token for OBO.** On serverless the SP runtime token is `w.config.authenticate()["Authorization"]` (NOT `w.config.token`, which is `None`) — see `genie-code-environment` §2 / `app-verification.md`. The OBO path uses the forwarded user token; the SP fallback uses the authenticated runtime token.
+
+✅ The things you run directly are (a) authoring auth + memory code and `app.yaml` scopes under `<AGENT_APP_ROOT>`, (b) in-process `executeCode` OBO/SP + multi-turn memory probes, and (c) read-only inspection. Lakebase (`{lakebase_project}` / `{lakebase_database}`) is already provisioned — do NOT create projects here.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "track_a_agent_auth_memory"` and `require_prior_gate: {prompt_id: "track_a_agent_ka_genie_tools", gate: "Tools wired"}`. Read these resolved values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `agent_app_root` = `<artifact_root>/{agent_app_name}` (the top-level Track A agent app dir). Referred to below as `<AGENT_APP_ROOT>`.
+- `lakebase_project` = `{lakebase_project}`; `lakebase_database` = `{lakebase_database}`
+- Workspace: `{workspace_url}`
+
+If `enter` reports the prior gate is unmet, STOP. If `enter` has not run in this thread, run it now.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` using its `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention. **The root-level `skills/` come FIRST as the highest-priority guardrails.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — §2 (runtime token = `w.config.authenticate()`) + §4 (no local server). Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-expert-agent/SKILL.md")` — extract IDs from state; never hardcode.
+3. `readSkillFile("skills/vibe-coding-workshop/genai-agents/tracks/A-custom-agent-apps/04-authentication/SKILL.md")` — OBO via `get_user_workspace_client(http_request)` inside `@invoke`/`@stream`, SP fallback, `user_api_scopes` in `app.yaml`. **Run its `obo_local`/`sp_local` probes in-process per Step 3 — not against a local server.**
+4. `readSkillFile("skills/vibe-coding-workshop/genai-agents/tracks/A-custom-agent-apps/05-lakebase-memory/SKILL.md")` — two-layer memory (`AsyncDatabricksSession` short-term, `LongTermMemory` long-term, `databricks-gte-large-en` 1024-dim).
+
+Load every further reference the skills name the same way (prefix with `skill_ref_root`). `AGENTS.md` root context does not carry across Genie Code threads.
+
+### Step 2 — Author auth + memory under `<AGENT_APP_ROOT>` (write files only)
+
+- Wire OBO: call `get_user_workspace_client(http_request)` INSIDE `@invoke`/`@stream`; keep the module-level SP `WorkspaceClient` for background paths.
+- Declare `user_api_scopes` in `<AGENT_APP_ROOT>/app.yaml` from `docs/agent_tool_plan.yaml.resource_grants.app_yaml_oauth_scopes` (default `["model-serving", "sql", "unity-catalog"]`; +`genie` if Genie selected; +`catalog.connections` if external MCP UC connections selected). These are the current scope names; `serving.serving-endpoints` and `dashboards.genie` are deprecated aliases.
+- Short-term memory: `AsyncDatabricksSession` against `{lakebase_database}`, keyed `thread_id` (`request.custom_inputs.thread_id || request.conversation_id`).
+- Long-term memory: `LongTermMemory` with `databricks-gte-large-en` (1024 dims), keyed `user_id`; pre-LLM search + post-LLM persist; graceful degradation on Lakebase outage; sessions OBO-scoped inside `@invoke`.
+
+### Step 3 — In-process OBO/SP + memory probes (NOT localhost)
+
+Via `executeCode` (no server):
+- **`obo_local`** — call the handler with a fake `http_request` carrying a `x-forwarded-access-token`; confirm `get_user_workspace_client` returns a user-scoped client.
+- **`sp_local`** — call a background path with no `http_request`; confirm it falls back to the module-level SP client (runtime token via `w.config.authenticate()`).
+- **`user_api_scopes_in_app_yaml`** — assert the scopes are present in `<AGENT_APP_ROOT>/app.yaml`.
+- **Memory** — same-thread turn 2 references turn 1 (short-term); a fact stated in thread A is recalled in a fresh thread B for the same user (long-term).
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_auth_memory"`, `gate: "Auth + Memory verified"`, `captured: {lakebase_project, lakebase_database, embedding_endpoint, thread_id_strategy}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<agent_app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Auth + Memory verified` — OBO and SP probes both pass **in-process**; same-thread turn 2 references turn 1; a fact stated in thread A is recalled in fresh thread B for the same user. NO `http://localhost:8000` check was attempted.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 46 / order 46: Phase 2 / Agent Build - Smoke Eval + Deploy
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -15074,6 +19324,160 @@ Two skills run sequentially (`06-evaluation` then `07-deploy-and-query`) plus an
 - [ ] Production traces show up at `{mlflow_experiment_path}`
 - [ ] `agent_app_url`, `agent_app_name` captured in state',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- track_a_agent_eval_deploy v2: the inline `apps get` check reads `.app_status.state` RUNNING + `.compute_status.state` ACTIVE — there is no `.status.state` (supersedes input_id 206)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1340, 'track_a_agent_eval_deploy',
+'Run the smoke eval suite against the wired **{use_case_slug}** agent and deploy `{agent_app_name}` to Databricks Apps. Today the agent runs only locally; after this prompt runs, the smoke gate has either passed or fail-closed-blocked, the agent is deployed via `databricks bundle deploy`, three post-deploy probes (curl, Python SDK, MLflow trace at `{mlflow_experiment_path}`) succeed, and `databricks apps get` reports `RUNNING`.
+
+This will involve the following steps:
+
+- **Load smoke cases (union)** — UNION `governance.verification.smoke_test_cases[]` from the agent spec (use-case shaped) WITH `verification.tool_smoke_tests[]` from the tool plan (one per `selected_tools[]` entry — KA absent ⇒ no KA smoke test, Genie absent ⇒ no Genie smoke test). Write the union into `tests/eval_dataset.json`.
+- **Run the smoke eval** — execute `uv run agent-evaluate` against the configured `runtime_config.llm` route and write per-case pass/fail to MLflow
+- **Apply fail-closed conditions** — refuse to advance if any L1 scorer is below floor, `correctness/mean` is below floor, any tool LISTED IN `docs/agent_tool_plan.yaml.selected_tools[]` returns `UNRESOLVED_COLUMN` / `TABLE_OR_VIEW_NOT_FOUND` / permission-denied / empty output, any selected tool is missing a TOOL span in the trace, or any open known issue targets `first_scored_eval`. Tools absent from `selected_tools[]` cannot trip this condition (they were never wired).
+- **Bundle-deploy the agent app** — run `databricks bundle deploy` then `databricks apps deploy {agent_app_name}` so app code and resource grants from the Tool Plan deploy together
+- **Run three post-deploy probes** — curl `/invocations`, Python SDK invoke, and confirm production traces appear at `{mlflow_experiment_path}`
+- **Verify platform health** — confirm `databricks apps get "{agent_app_name}"` reports `RUNNING` before producing the gate
+
+This prompt maps to the canonical `local_eval_smoke` role. The smoke Gate **fails closed** — `exit` MUST refuse to write `Agent App RUNNING` (and instead emit `Smoke regressed — block`) if any of the following hold:
+
+- Any L1 scorer mean (e.g. `safety/mean`, `relevance/mean`, `guideline_adherence/mean`) is below its registered floor.
+- `correctness/mean` is below its registered floor.
+- Any tool call in the smoke run produces `UNRESOLVED_COLUMN`, `TABLE_OR_VIEW_NOT_FOUND`, a permission denied error, or empty tool output.
+- `mlflow_eval_known_quality_issues[]` contains an open item targeting `first_scored_eval` (i.e. a known regression that the smoke run is expected to surface but currently masks).
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "track_a_agent_eval_deploy"`, `require_prior_gate: {prompt_id: "track_a_agent_auth_memory", gate: "Auth + Memory verified"}`.
+2. @genai-agents/tracks/A-custom-agent-apps/06-evaluation/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `agent_spec_ref: "state://AgentSpec"`
+   - `agent_tool_plan_ref: "docs/agent_tool_plan.yaml"`
+   - `mlflow_experiment_path: "{mlflow_experiment_path}"`
+   - `runtime_model_ref: "docs/agent_tool_plan.yaml.runtime_config.llm"`
+   - `runner_cmd: "uv run agent-evaluate"`
+   - `dataset_path: "tests/eval_dataset.json"`
+   - The skill reads `governance.verification.smoke_test_cases[]` (Spec, use-case shaped) UNIONED with `docs/agent_tool_plan.yaml.verification.tool_smoke_tests[]` (Plan, one per `selected_tools[]` entry) for the developer-loop test cases. Tool families absent from `selected_tools[]` contribute zero smoke tests.
+3. @genai-agents/tracks/A-custom-agent-apps/07-deploy-and-query/SKILL.md — params:
+   - `agent_name: "{agent_app_name}"`
+   - `target: "databricks_apps"`
+   - `runtime_model_ref: "docs/agent_tool_plan.yaml.runtime_config.llm"`
+   - `ai_gateway_required: false`
+   - `post_deploy_checks: ["curl_query", "python_sdk_query", "traces_visible_in_mlflow"]`
+4. **Inline verification:** `databricks apps get "{agent_app_name}" --output json | jq ''{app: .app_status.state, compute: .compute_status.state}''` must return `RUNNING` / `ACTIVE` before exit (there is no `.status.state` field on `apps get`).
+5. `skills/vibecoding-state` op `exit` — params: `prompt_id: "track_a_agent_eval_deploy"`, `gate: "Agent App RUNNING"`, `captured: {agent_app_url, agent_app_name}`. `exit` re-evaluates the four fail-closed conditions above; any positive condition flips the Gate to `Smoke regressed — block` and refuses to advance.
+
+**Gate:** `Agent App RUNNING` — smoke eval pass/fail visible in MLflow AND none of the four fail-closed conditions above are tripped (no L1 scorer below floor, `correctness/mean` at or above floor, no `UNRESOLVED_COLUMN` / `TABLE_OR_VIEW_NOT_FOUND` / permission denied / empty tool output, no open `mlflow_eval_known_quality_issues[]` targeting `first_scored_eval`); agent app deployed; curl + Python SDK calls against `<agent_app_url>/invocations` succeed; traces from the deployed app show up at `{mlflow_experiment_path}`. The deployed app uses the configured model route from `runtime_config.llm`; the core gate does not create, configure, or require AI Gateway.',
+'',
+'Phase 2 / Agent Build — Smoke Eval + Deploy',
+'Run developer-loop smoke evaluation, deploy the agent to Databricks Apps, verify queryable end-to-end',
+47,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. The AI runs `06-evaluation` then `07-deploy-and-query` and finishes with the explicit `databricks apps get` health check before exiting state.
+
+### Prerequisite
+- `Auth + Memory verified` gate captured in state
+- `governance.verification.smoke_test_cases[]` populated in `state://AgentSpec`
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI executes `uv run agent-evaluate` against `tests/eval_dataset.json` and writes per-test pass/fail to MLflow.
+3. AI builds + uploads the app via Databricks Asset Bundles, redeploys, then runs the three post-deploy probes (curl, SDK, traces).
+4. Final inline check: `databricks apps get` reports `RUNNING`.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are running the **fail-closed smoke eval + deploy gate** that closes Track A. The smoke run refuses to advance on **any** of four conditions; the deploy then proves the running app is reachable through three probes before the gate fires `Agent App RUNNING`.
+
+```
+Smoke run (uv run agent-evaluate, tests/eval_dataset.json)
+                │
+                ▼
+   ┌────────────────────────────┐
+   │ Fail-closed conditions:    │
+   │  1. L1 scorer below floor? │   ANY YES ──► Gate: Smoke regressed - block
+   │  2. correctness < floor?   │              (refuse to deploy)
+   │  3. UNRESOLVED_COLUMN /    │
+   │     TABLE_NOT_FOUND /      │
+   │     permission denied /    │
+   │     empty tool output?     │
+   │  4. open known issue       │
+   │     targeting first_eval?  │   ALL NO  ──► proceed
+   └────────────────────────────┘                │
+                                                 ▼
+                                  databricks bundle deploy + apps deploy
+                                                 │
+                                                 ▼
+                              Three post-deploy probes:
+                                curl <agent_app_url>/invocations
+                                Python SDK invoke
+                                traces visible at {mlflow_experiment_path}
+                                                 │
+                                                 ▼
+                              databricks apps get reports RUNNING
+                                                 │
+                                                 ▼
+                                Gate: Agent App RUNNING
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **Smoke eval** | `uv run agent-evaluate` against `tests/eval_dataset.json`, reading `governance.verification.smoke_test_cases[]` from the spec | Developer-loop signal; the real scored eval happens in 50 |
+| **Fail-closed gate** | The gate refuses to advance on ANY of 4 conditions: L1 scorer below floor, `correctness/mean` below floor, tool errors (`UNRESOLVED_COLUMN`, `TABLE_OR_VIEW_NOT_FOUND`, permission denied, empty output), or open known issue targeting `first_scored_eval` | Quality regressions cannot ride a successful deploy into production |
+| **DAB-driven deploy** | `databricks bundle deploy` packages app + resources; nothing is deployed by hand | Bundle resources from 39 (`serving_endpoints`, `genie_space`, `sql_warehouse`, etc.) deploy together with the app code |
+| **Three post-deploy probes** | curl `/invocations`, Python SDK `invoke`, MLflow trace appears at `{mlflow_experiment_path}` | Independent paths verify the deployed app reaches users, automation, and observability |
+| **`databricks apps get` health check** | Final gate refuses to write `Agent App RUNNING` until the platform reports `RUNNING` | The platform''s own state is the source of truth, not local return codes |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Fail-closed by design** | The smoke gate refuses to advance on ANY of four conditions. Quality regressions cannot ride a successful deploy into production — the gate is built to refuse, not to negotiate. |
+| **Smoke ≠ full eval** | Smoke uses developer-loop test cases (`governance.verification.smoke_test_cases[]`); the real scored eval happens in 50. Smoke is fast and surfaces obvious regressions; it is not a quality bar. |
+| **Three deploy probes** | curl `/invocations`, Python SDK invoke, MLflow trace visible at `{mlflow_experiment_path}`. All three must pass before the gate fires — independent paths verify reachability for end-users, automation, and observability. |
+| **DAB-driven deploy** | `databricks bundle deploy` packages app + resources together; nothing is deployed by hand. Resource grants from the Tool Plan (39) are applied in the same bundle action as the app code. |
+| **`databricks apps get` health check** | The final gate refuses to write `Agent App RUNNING` until the platform reports `RUNNING`. The platform''s own state machine is the truth, not the local return code of `apps deploy`. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+Two skills run sequentially (`06-evaluation` then `07-deploy-and-query`) plus an inline platform health check, across 7 phases:
+
+| Phase | What Happens | Key Output |
+|-------|--------------|------------|
+| **Phase 0** | `vibecoding-state` op `enter` confirms `Auth + Memory verified` | Smoke context |
+| **Phase 1** | `uv run agent-evaluate --dataset tests/eval_dataset.json` against the configured `runtime_config.llm` route | Per-case pass/fail in MLflow |
+| **Phase 2** | Evaluate fail-closed conditions: L1 scorer floor, `correctness/mean` floor, tool errors, open known issues — ANY YES => `Smoke regressed - block` | Gate decision |
+| **Phase 3** | `databricks bundle deploy` packages app + resources from 39''s `databricks.yml` | Bundle deployed |
+| **Phase 4** | `databricks apps deploy {agent_app_name}` rolls the app to Databricks Apps | App rolling |
+| **Phase 5** | Three probes: `curl <agent_app_url>/invocations`, Python SDK `invoke`, MLflow trace appears at `{mlflow_experiment_path}` | Reachability verified |
+| **Phase 6** | Inline `databricks apps get "{agent_app_name}" --output json | jq ''{app: .app_status.state, compute: .compute_status.state}''` must return `RUNNING` / `ACTIVE` before exit (there is no `.status.state` field on `apps get`) | Platform health |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Auth + Memory verified` (from `track_a_agent_auth_memory`) | `Agent App RUNNING` OR `Smoke regressed - block` | `agent_app_url`, `agent_app_name` |',
+'### Resources Created
+- [ ] Smoke evaluation results in MLflow (pass/fail per test case)
+- [ ] Agent App deployed to Databricks Apps
+- [ ] `databricks apps get` reports `RUNNING`
+- [ ] curl + Python SDK queries succeed against `<agent_app_url>/invocations`
+- [ ] Production traces show up at `{mlflow_experiment_path}`
+- [ ] `agent_app_url`, `agent_app_name` captured in state',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- track_a_agent_eval_deploy (genie-code fork) — prescriptive paths; in-session `uv` eval; bundle deploy via runDatabricksCli from the bundle editor + apps deploy via SDK SNAPSHOT (server-side uv/FastAPI build); /invocations verified with the 3-hop OAuth session; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
@@ -15302,6 +19706,136 @@ When you paste the prompt, the AI walks the proxy install in five phases:
 - [ ] 3-probe e2e test passes (direct agent, AppKit SP-only, AppKit with forwarded OBO)',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- agent-app proxy chat step v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 207)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1349, 'appkit_agent_app_proxy_chat',
+'Wire the existing AppKit dashboard `{user_app_name}` to the separately-deployed Track A Agent App `{agent_app_name}` (running at `{agent_app_url}`) through an in-app `/api/chat` proxy. The Agent App is a Databricks App (FastAPI host with `/invocations`), not a Model Serving endpoint, so this uses a vanilla `server.extend()` proxy with OBO forwarding instead of the AppKit Serving plugin. Today the AppKit dashboard has no chat surface; after this prompt runs, `/chat` streams chat against the Agent App with the user''s OBO token forwarded byte-for-byte.
+
+This will involve the following steps:
+
+- **Declare the Agent App as `CAN_USE` resource** — patch `$APP_ROOT/databricks.yml` to declare the Agent App as a bundle resource named `agent-backend`
+- **Expose `AGENT_APP_URL` in `app.yaml`** — bind `AGENT_APP_URL` via `valueFrom: agent-backend` so swapping environments (dev/staging/prod) requires no code change
+- **Write the `server.extend()` proxy** — add `POST /api/chat` that forwards `x-forwarded-access-token` verbatim and bridges Agent-App SSE into the format the AppKit chat page understands
+- **Mount the chat page** — wire the AppKit chat React page at `/chat` to consume the proxy stream
+- **Run the 3-probe e2e test** — direct agent / AppKit SP-only / AppKit with forwarded OBO must all pass to prove the auth wiring is correct
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains the AppKit app identity (`APP_NAME`) and Lakebase values from prior phases.
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "appkit_agent_app_proxy_chat"`, `require_prior_gate: {prompt_id: "track_a_agent_eval_deploy", gate: "Agent App RUNNING"}`.
+2. @apps_lakebase/skills/06d-appkit-agent-app-proxy/SKILL.md — params:
+   - `app_dir: "$APP_ROOT"` (= `<artifact_root>/<app_name>`, the top-level AppKit app dir)
+   - `agent_app_name: "{agent_app_name}"`
+   - `agent_app_url: "{agent_app_url}"`
+   - `chat_route: "/api/chat"`
+   - `chat_page: "/chat"`
+   - `databricks_yml_resource: {type: "app", name: "agent-backend", permission: "CAN_USE"}`
+   - `app_yaml_env: {AGENT_APP_URL: {valueFrom: "agent-backend"}}`
+   - `streaming: "dual-format"`
+   - `obo_forwarding: true` (verbatim `x-forwarded-access-token`)
+   - `verification: {cmd: "bash apps_lakebase/skills/06d-appkit-agent-app-proxy/scripts/test-agent-app-proxy.sh --appkit-app {user_app_name} --agent-app {agent_app_name}", behavior: "3 probes pass"}`
+   - Wires the AppKit frontend to the Agent App backend via a vanilla `server.extend()` proxy with SP + OBO auth layers. Does **not** use the Serving plugin — the backend is a Databricks App, not a Model Serving endpoint.
+3. `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_agent_app_proxy_chat"`, `gate: "AppKit ↔ Agent App proxy live"`.
+
+**Gate:** `AppKit ↔ Agent App proxy live` — streaming chat works on `/chat` against the Agent App; the 3-probe e2e test (direct agent, AppKit SP-only, AppKit with forwarded OBO) passes.',
+'',
+'Phase 3 / AppKit Integration — AppKit ↔ Agent App Proxy (streaming chat)',
+'Wire AppKit dashboard to a Databricks Agent App via server.extend() proxy with SP + OBO and dual-format streaming',
+48,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. This installs the new `06d-appkit-agent-app-proxy` skill which is purpose-built for Agent App backends — distinct from the legacy Serving plugin which only targets Model Serving endpoints.
+
+### Prerequisite
+- `Agent App RUNNING` gate captured in state with `agent_app_url`, `agent_app_name`
+- AppKit dashboard from earlier prompts already deployed
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI patches `$APP_ROOT/databricks.yml` to declare the Agent App as a `CAN_USE` resource named `agent-backend`.
+3. AI patches `app.yaml` to expose `AGENT_APP_URL` via `valueFrom`.
+4. AI generates the `server.extend()` proxy at `/api/chat` that forwards `x-forwarded-access-token` and bridges the dual-format SSE stream to the AppKit chat page at `/chat`.
+5. AI runs the 3-probe e2e script to confirm the proxy works end-to-end.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are wiring an existing AppKit dashboard to a separately-deployed **Track A Agent App** through an in-app proxy route. The Agent App is a Databricks App (FastAPI host with `/invocations`), not a Model Serving endpoint, so we do **not** use the AppKit Serving plugin. Instead, the AppKit backend extends its FastAPI server with a `/api/chat` route that forwards the user''s OBO token and bridges Agent-App SSE into the format the AppKit chat page understands.
+
+```
+Browser (user)                    AppKit App                  Agent App (Track A)
+┌──────────┐    /chat            ┌──────────────────┐       ┌────────────────────┐
+│ Chat UI  │ ─────────────────►  │ React page +     │       │ FastAPI host       │
+│          │                     │  /api/chat route │       │  /invocations      │
+│          │  SSE stream         │   (server.extend)│       │  @invoke / @stream │
+│          │ ◀─────────────────  │  ┌────────────┐  │       │                    │
+└──────────┘                     │  │ proxy      │  │       └────────────────────┘
+                                 │  │ x-forwarded│  │ ───►  databricks.yml:
+                                 │  │ -access-   │  │       resources:
+                                 │  │   token    │  │         agent-backend:
+                                 │  │ verbatim   │  │           type: app
+                                 │  └────────────┘  │           permission: CAN_USE
+                                 └──────────────────┘       app.yaml:
+                                                              AGENT_APP_URL:
+                                                                valueFrom: agent-backend
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **server.extend() proxy** | Vanilla FastAPI route added by AppKit''s extension hook | Only path that supports an Agent App backend; the Serving plugin only targets Model Serving |
+| **`x-forwarded-access-token`** | Header AppKit injects with the end user''s OBO token | Verbatim forwarding lets the Agent App act as the user, not the AppKit SP |
+| **`agent-backend` resource** | A `databricks.yml` `app` resource with `CAN_USE` permission | Materializes the trust relationship in the bundle; `databricks bundle deploy` provisions the grant |
+| **`valueFrom: agent-backend`** | `app.yaml` env binding that resolves to the resource''s URL | Swap dev/staging/prod by changing the bundle target — no code edit |
+| **Dual-format streaming** | Agent App emits one SSE shape; AppKit chat expects another | Proxy translates per-event so the existing chat UI renders without a rewrite |
+| **3-probe e2e** | Direct agent / AppKit-SP-only / AppKit-with-OBO | All three must pass to prove auth wiring; the SP-only probe catches missing-OBO bugs |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Vanilla `server.extend()` proxy** | The AppKit Serving plugin only targets Model Serving endpoints. The Agent App is a Databricks App, so we proxy app-to-app via a custom FastAPI route — no plugin shortcut. |
+| **Verbatim OBO forwarding** | `x-forwarded-access-token` is forwarded byte-for-byte; the Agent App reuses the end-user''s identity for tool calls, preserving UC RLS and audit trails. |
+| **Dual-format streaming bridge** | The proxy translates Agent-App SSE events into AppKit chat-page SSE events on the fly so the existing chat UI works without modification. |
+| **`valueFrom` indirection** | `AGENT_APP_URL` resolves through the `agent-backend` resource in `app.yaml`, so swapping deploy targets (dev/staging/prod) requires no code change — only a bundle target switch. |
+| **Three-probe smoke test** | Direct agent, AppKit-with-SP-only, AppKit-with-OBO; all three must pass before the gate fires. The SP-only probe catches the "forgot to forward the user token" failure mode. |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI walks the proxy install in five phases:
+
+| Phase | What the AI Does | Where It Writes |
+|-------|------------------|-----------------|
+| 1. Declare resource | Add `agent-backend` `app` resource with `CAN_USE` | `$APP_ROOT/databricks.yml` |
+| 2. Expose env var | Bind `AGENT_APP_URL` via `valueFrom: agent-backend` | `$APP_ROOT/app.yaml` |
+| 3. Write proxy route | `server.extend()` adds `POST /api/chat` that forwards `x-forwarded-access-token` and bridges SSE | AppKit backend extension module |
+| 4. Wire chat page | React chat page hits `/api/chat`; consumes proxy SSE | AppKit frontend route at `/chat` |
+| 5. Run 3-probe e2e | `test-agent-app-proxy.sh` hits direct agent, AppKit SP-only, AppKit-with-OBO | Smoke output captured before gate exit |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `Agent App RUNNING` (from `track_a_agent_eval_deploy`, with `agent_app_url`, `agent_app_name`) | `AppKit ↔ Agent App proxy live` | `/chat` page renders streaming chat against the Agent App with OBO; 3-probe e2e green |',
+'### Resources Created
+- [ ] `$APP_ROOT/databricks.yml` declares the Agent App as `agent-backend` resource
+- [ ] `$APP_ROOT/app.yaml` exposes `AGENT_APP_URL` via `valueFrom: agent-backend`
+- [ ] `/api/chat` proxy route streams against the Agent App with OBO header forwarding
+- [ ] `/chat` AppKit page renders streaming chat
+- [ ] 3-probe e2e test passes (direct agent, AppKit SP-only, AppKit with forwarded OBO)',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- appkit_agent_app_proxy_chat (genie-code fork) — prescriptive paths; proxy authored under <APP_ROOT>; redeploy via SDK SNAPSHOT; 3-probe e2e via the 3-hop OAuth session (no bash script, no localhost); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -15372,6 +19906,77 @@ Load every further reference the skills name the same way (prefix with `skill_re
 **Gate:** `AppKit ↔ Agent App proxy live` — `/chat` streams chat against the Agent App with OBO forwarding; all three probes pass via the 3-hop OAuth session against the DEPLOYED URLs. NO bash test script, NO `curl`+`auth token`, NO localhost check was used.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- agent-app proxy chat step (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 918)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1350, 'appkit_agent_app_proxy_chat', 'genie-code',
+'Add an on-behalf-of (OBO) proxy so the AppKit app''s chat calls reach a separate Agent App. Before this step the two apps are disconnected; after it, `<APP_ROOT>` carries the `server.extend()` proxy plus grants, redeploys via SNAPSHOT, and a 3-probe OAuth end-to-end confirms the chat path works.
+
+This will involve the following steps:
+
+- **Load the skills** — read the proxy and agent-app skills by their full `skill_ref_root`-prefixed paths.
+- **Author the proxy and grants** — write the `server.extend()` proxy under `<APP_ROOT>` (files only).
+- **Redeploy and probe** — redeploy via SDK SNAPSHOT, then run the 3-probe OAuth end-to-end.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT run the bash test script or open localhost. The `server.extend()` proxy is authored under `<APP_ROOT>`; the AppKit app redeploys via the SDK SNAPSHOT call; the 3-probe e2e runs through the 3-hop OAuth `requests.Session()`.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER run `bash …/test-agent-app-proxy.sh` and NEVER open `http://localhost:8000`.** Genie Code has no local Node toolchain and the script''s `curl + databricks auth token` is hard-blocked. Run the 3 probes via the 3-hop OAuth `requests.Session()` against the DEPLOYED AppKit + Agent App URLs (`genie-code-environment` §7 / `app-verification.md`).
+
+❌ **DO NOT rely on `databricks apps deploy` via `runDatabricksCli`** for the AppKit host — use the SDK SNAPSHOT call (`w.apps.deploy(..., mode=SNAPSHOT)`); the Node/Vite build runs server-side.
+
+✅ The things you run directly are (a) authoring the proxy + `databricks.yml`/`app.yaml` edits under `<APP_ROOT>`, (b) the SDK SNAPSHOT redeploy via `executeCode`, and (c) the 3-hop OAuth 3-probe e2e.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "appkit_agent_app_proxy_chat"` and `require_prior_gate: {prompt_id: "track_a_agent_eval_deploy", gate: "Agent App RUNNING"}`. Read these resolved values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `app_root` = `<artifact_root>/{user_app_name}` — the top-level AppKit app dir (NOT under `apps_lakebase/`). Referred to below as `<APP_ROOT>`.
+- `app_deploy.verb` = `apps deploy` (resolves to the SDK SNAPSHOT call on Genie Code)
+- `{agent_app_name}`, `{agent_app_url}` = the separately-deployed Track A Agent App''s name + URL, from the `track_a_agent_eval_deploy` `exit` capture in `.vibecoding-state.md` (the proxy declares `{agent_app_name}` as the `agent-backend` `CAN_USE` resource and binds `AGENT_APP_URL` to `{agent_app_url}`)
+- Workspace: `{workspace_url}`
+
+**First:** read `<APP_ROOT>/.vibecoding-state.md` (full `<artifact_root>`-anchored path) for `APP_NAME`, Lakebase values, and `agent_app_url`/`agent_app_name`. If `enter` reports the Agent App gate is unmet, STOP.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` using its `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention. **The root-level `skills/` come FIRST as the highest-priority guardrails.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — §4 (server-side build) + §7 (deployed-app OAuth). Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06d-appkit-agent-app-proxy/SKILL.md")` — the vanilla `server.extend()` proxy with SP + OBO and dual-format streaming. **Replace its `bash …/test-agent-app-proxy.sh` verification with the OAuth 3-probe e2e in Step 3.**
+3. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/references/app-verification.md")` — the reusable 3-hop OAuth `requests.Session()` snippet.
+
+Load every further reference the skills name the same way (prefix with `skill_ref_root`). `AGENTS.md` root context does not carry across Genie Code threads.
+
+### Step 2 — Author the proxy + grants under `<APP_ROOT>` (write files only)
+
+- Patch `<APP_ROOT>/databricks.yml` to declare the Agent App as a `CAN_USE` resource named `agent-backend`.
+- Patch `<APP_ROOT>/app.yaml` to bind `AGENT_APP_URL` via `valueFrom: agent-backend`.
+- Add the `server.extend()` `POST /api/chat` proxy that forwards `x-forwarded-access-token` verbatim and bridges the Agent-App SSE into the AppKit chat-page format.
+- Mount the AppKit chat React page at `/chat` consuming the proxy stream.
+
+### Step 3 — Redeploy via SDK SNAPSHOT, then run the 3-probe e2e (OAuth)
+
+1. Redeploy the AppKit app: `w.apps.deploy(<app_name>, AppDeployment(source_code_path="<APP_ROOT>", mode=AppDeploymentMode.SNAPSHOT))`; poll to `SUCCEEDED`, compute `ACTIVE`.
+2. 3-probe e2e via the 3-hop OAuth `requests.Session()` (no bash, no localhost):
+   - **Direct agent** — POST a question to `<agent_app_url>/invocations`; expect 200 + agent response.
+   - **AppKit SP-only** — call `/api/chat` WITHOUT forwarding the user token; this probe catches a missing-OBO bug.
+   - **AppKit with forwarded OBO** — call `/api/chat` with the user''s OBO token forwarded; expect a streamed answer with the user''s identity.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_agent_app_proxy_chat"`, `gate: "AppKit ↔ Agent App proxy live"`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `AppKit ↔ Agent App proxy live` — `/chat` streams chat against the Agent App with OBO forwarding; all three probes pass via the 3-hop OAuth session against the DEPLOYED URLs. NO bash test script, NO `curl`+`auth token`, NO localhost check was used.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 48 / order 48: Phase 3 / AppKit Integration - Chatbot Feedback -> MLflow Trace Assessments
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
@@ -15541,6 +20146,174 @@ When you paste the prompt, the AI walks five sub-installs across two apps:
 - [ ] App passes 3–5 minute idle resilience re-test',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- chat feedback to MLflow step v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 208)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1351, 'appkit_chat_feedback_mlflow',
+'Add end-user feedback (👍 / 👎 + optional comment) on each chat response in the AppKit dashboard `{user_app_name}`, persisting every click as an MLflow trace `Assessment` (`user_feedback`, `source_type=HUMAN`) on the originating Agent App `{agent_app_name}` trace. This is the end-user EITL (Evaluator In The Loop) entry point: today there is no thumb / comment surface; after this prompt runs, chat history is persisted in Lakebase (`{lakebase_host}`), the AppKit chat page exposes thumb controls, the Agent App''s `/feedback` endpoint calls `mlflow.log_feedback(...)`, and the new feedback experiment lives at `{mlflow_feedback_experiment_path}`.
+
+**Feedback experiment-path derivation (REQUIRED — do not deviate).** `{mlflow_feedback_experiment_path}` MUST be `/Users/<user_email>/mlflow/{user_app_name}-feedback`, where `<user_email>` is the operator''s email (read from `Global Variables.User email` in `.vibecoding-state.md`) and `{user_app_name}` is the same `${FIRSTNAME}-${LASTINITIAL}-${use_case_slug}` identity that backs `APP_NAME` (e.g. `/Users/jane.doe@example.com/mlflow/jane-d-stayfinder-feedback`). This guarantees concurrent attendees on a shared workspace cannot collide on a single feedback experiment, and the MLflow UI never lists a generic `Default` / `Tracing` / `feedback` / `my-app-feedback` entry. Read the pinned value from `state://Resources.mlflow_feedback_experiment_path` if `vibecoding-state.migrate_canonical` has already populated it (it should have, at the same prompt that resolved `$APP_NAME`); otherwise derive it here using the formula above and capture the resolved path back into state. Forbidden leaves (HARD STOP if encountered): `feedback`, `Feedback`, `Default`, `my-app-feedback`, `/Shared/feedback`, `/Shared/my-app-feedback`, or any leaf not suffixed with `{user_app_name}-feedback`.
+
+This will involve the following steps:
+
+- **Add the chat history sidebar** — install OBO-scoped Lakebase chat persistence + sidebar navigation with ephemeral fallback when Lakebase is unreachable
+- **Plumb the `trace_id`** — return `trace_id` from `@invoke` and emit a final `{type: "done", trace_id}` SSE event from `@stream` so the chat page can anchor feedback to the right trace
+- **Expose `/feedback` on the Agent App** — wire the route that calls `mlflow.log_feedback(...)` with `Assessment(name="user_feedback", source_type="HUMAN", source_id=<user email via OBO>)`
+- **Wire the thumb controls** — add 👍 / 👎 buttons to the AppKit chat page that POST `{trace_id, value, dimension}` through the existing `/api/chat` proxy
+- **Persist feedback as MLflow assessments** — write to `{mlflow_feedback_experiment_path}` so end-user signal joins the same monitoring + dataset pipeline as SME labels and continuous-eval scorers
+- **Smoke-test the round-trip + idle** — send a turn, click 👎, refresh the trace, then wait 3–5 min idle and re-test to confirm wake-up resilience
+
+This prompt assumes the canonical two-app path: AppKit `/api/chat` → Agent App `/invocations` → MLflow trace. Do not switch to the legacy Serving plugin path.
+
+**First:** Read `$APP_ROOT/.vibecoding-state.md` if it exists — it contains the AppKit app identity (`APP_NAME`) and Lakebase values from prior phases.
+
+**How this prompt chains with the prior step (skill invocations):**
+
+**Invoke skills (in order):**
+
+1. `skills/vibecoding-state` op `enter` — params: `prompt_id: "appkit_chat_feedback_mlflow"`, `require_prior_gate: {prompt_id: "appkit_agent_app_proxy_chat", gate: "AppKit ↔ Agent App proxy live"}`.
+2. @apps_lakebase/skills/07-appkit-chat-history/SKILL.md — params:
+   - `app_dir: "$APP_ROOT"` (= `<artifact_root>/<app_name>`, the top-level AppKit app dir)
+   - `lakebase_host: "{lakebase_host}"`
+   - `sidebar_enabled: true`
+   - `navigation: "by_conversation"`
+   - `identity: "OBO"`
+   - `auto_title: true`
+   - `ephemeral_fallback: true`
+   - `streaming_proxy: "two-app-agent-proxy"` (proxy route streams via `/api/chat` from `06d-appkit-agent-app-proxy`, forwards OBO to the Agent App, persists messages, and captures MLflow `trace_id` for feedback linking)
+3. @genai-agents/sdlc/04c-end-user-feedback/SKILL.md — params:
+   - `agent_app_dir: "$AGENT_APP_ROOT"` (= `<artifact_root>/<agent_app_name>`, the top-level Track A agent app dir)
+   - `feedback_route: "/feedback"`
+   - `trace_id_source: "invoke_response_field"` (return `trace_id` from `@invoke`; for `@stream` send a final `{type: "done", trace_id}` SSE event)
+   - `assessment_name: "user_feedback"`
+   - `source_type: "HUMAN"`
+   - `user_id_resolver: "OBO"`
+   - `dimensions: ["accuracy", "helpfulness", "relevance"]`
+   - `support_update_delete: true`
+   - Owns the **Python `mlflow.log_feedback(...)` write-path** in the Track A Agent App.
+4. @apps_lakebase/skills/08-appkit-feedback/SKILL.md — params:
+   - `app_dir: "$APP_ROOT"` (= `<artifact_root>/<app_name>`, the top-level AppKit app dir)
+   - `mlflow_feedback_experiment_name: "{mlflow_feedback_experiment_path}"`
+   - `mlflow_api: "Assessments"`
+   - `auth: "client.config.authenticate()"`
+   - `controls: ["thumbs_up", "thumbs_down"]`
+   - `link_to_mlflow_traces: true`
+   - `python_contract: "genai-agents/sdlc/04c-end-user-feedback"`
+   - `capture_into_state: ["mlflow_feedback_experiment_path"]`
+5. **Inline steps:** `databricks experiments create --name "{mlflow_feedback_experiment_path}"` (capture path), then deploy and run E2E including idle resilience (wait 3–5 min then re-test). Verify the round-trip: send a chat turn, click 👎, refresh the trace in the MLflow UI and confirm the `user_feedback=false` assessment with `source_type=HUMAN, source_id=<your email>` is attached.
+6. `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_chat_feedback_mlflow"`, `gate: "Deployed + idle resilience passed + 04c round-trip verified"`, `captured: {mlflow_feedback_experiment_path}`.
+
+**Gate:** `Deployed + idle resilience passed + 04c round-trip verified` — sidebar + history works; thumbs-up/down linked to MLflow traces via `mlflow.log_feedback(...)` from the Track A Agent App; an end-to-end 👎 round-trip shows up in the MLflow trace UI; the app survives 3–5 min idle.',
+'',
+'Phase 3 / AppKit Integration — Chatbot Feedback → MLflow Trace Assessments (Expert-in-the-Loop, End-User)',
+'Chat history sidebar + thumbs up/down captured as MLflow user_feedback assessments (HUMAN source)',
+49,
+'## 1️⃣ How To Apply
+
+Open a **new Agent thread in your Coding Assistant** and paste the prompt above. This is the user-facing landing of the **expert-in-the-loop phase** — every end-user thumbs click becomes a `user_feedback` assessment (`source_type=HUMAN`) on the underlying MLflow trace, feeding the same monitoring + dataset pipeline as SME labels from `mlflow_agent_human_review`.
+
+### Prerequisite
+- `AppKit ↔ Agent App proxy live` gate captured in state
+- Lakebase project provisioned (chat history persistence)
+- `agent_app_name` captured in state
+
+### Steps to Apply
+1. New thread in your Coding Assistant, paste prompt.
+2. AI installs `07-appkit-chat-history` (sidebar + per-conversation navigation + OBO identity + ephemeral fallback).
+3. AI installs `04c-end-user-feedback` on the Agent App side: returns `trace_id` from `@invoke`, emits a final `{type: "done", trace_id}` SSE event from `@stream`, exposes `/feedback` REST endpoint that calls `mlflow.log_feedback(...)`.
+4. AI installs `08-appkit-feedback` on the AppKit side: thumbs up/down controls bound to the `/feedback` REST endpoint with the matching contract.
+5. AI creates the `{mlflow_feedback_experiment_path}` experiment and runs the 👎 round-trip verification.
+
+---
+
+## 2️⃣ What Are We Building?
+
+We are turning every end-user thumbs click in the AppKit chat into an MLflow trace assessment so end-user signal lands in the **same** dataset pipeline that SME labels (Skill 53) and continuous-eval (Skill 56) feed off. The key plumbing is the `trace_id`: `@invoke` returns it in the response body; `@stream` emits a final `{type: "done", trace_id}` SSE event. The chat page captures it per turn and attaches it to the feedback POST. The proxy forwards OBO; the Agent App calls `mlflow.log_feedback(...)`.
+
+```
+@invoke returns trace_id        @stream emits {type:"done", trace_id} as final SSE event
+            │                                          │
+            └────────────────────┬─────────────────────┘
+                                 ▼
+            AppKit chat page captures trace_id per turn
+                                 │
+        User clicks thumbs-down  ▼
+            │            POST /api/feedback
+            ▼              { trace_id, value: false,
+                             dimension: "accuracy" | "helpfulness" | "relevance" }
+            │                    │
+            ▼                    ▼
+            Proxy forwards x-forwarded-access-token
+                                 │
+                                 ▼
+                  Agent App /feedback endpoint
+                                 │
+                                 ▼
+                  mlflow.log_feedback(
+                      trace_id=trace_id,
+                      assessment=Assessment(name="user_feedback",
+                                           value=False,
+                                           source=AssessmentSource(
+                                               source_type="HUMAN",
+                                               source_id=user_email)))
+                                 │
+                                 ▼
+                  MLflow trace UI shows assessment
+                  (joins benchmark + monitoring pipelines)
+```
+
+### Key Concepts
+
+| Concept | What It Means | Why It Matters |
+|---------|---------------|----------------|
+| **`user_feedback` assessment** | An MLflow `Assessment` named `user_feedback` with a boolean value | Same schema as SME labels; both sources roll up in dataset / monitoring queries |
+| **`source_type=HUMAN`** | Provenance flag that distinguishes humans from judges | End-user clicks are weighted alongside SME labels, not against scorer means |
+| **`trace_id` plumbing** | Returned from `@invoke`, emitted in the final `done` SSE event from `@stream` | Without it the feedback row has no anchor — it cannot join MLflow trace tables |
+| **Lakebase chat history** | OBO-scoped conversation persistence with ephemeral fallback | Survives app restarts; falls back to in-memory if Lakebase is unreachable |
+| **`mlflow.log_feedback(...)`** | Python API that writes an `Assessment` to a trace | Owned by Skill `04c-end-user-feedback` on the **agent-app side**; AppKit only POSTs |
+| **Idle resilience** | App survives 3-5 min idle and re-tests cleanly | Databricks Apps spin down when idle; the round-trip test must wake them and re-pass |
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **`source_type=HUMAN` for end-user signal** | End-user feedback joins SME labels in the same MLflow trace-assessment schema; both feed continuous-eval and dataset growth — there is no second pipeline to maintain. |
+| **`trace_id` plumbing** | `@invoke` returns `trace_id` in the response; `@stream` emits a final `{type: "done", trace_id}` SSE event so the front-end can attach feedback to the right trace. No magic correlation. |
+| **Idle resilience matters** | Databricks Apps idle after 3-5 min; the round-trip test must include an idle period and re-test to catch wake-up bugs that only manifest after cold start. |
+| **Lakebase for chat history** | Conversations persist OBO-scoped in Lakebase; ephemeral fallback if Lakebase is unreachable so the chat does not hard-fail on a dependency hiccup. |
+| **Two endpoints, one contract** | `04c-end-user-feedback` owns the Python `mlflow.log_feedback(...)` write; `08-appkit-feedback` owns the AppKit-side wiring; both bind to the same dimension list (`accuracy / helpfulness / relevance`). |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+When you paste the prompt, the AI walks five sub-installs across two apps:
+
+| Phase | What the AI Does | Where It Writes |
+|-------|------------------|-----------------|
+| 1. Chat history | Install `07-appkit-chat-history`: Lakebase persistence, OBO scoping, sidebar UI | AppKit app dir (`$APP_ROOT`) |
+| 2. Agent feedback | Install `04c-end-user-feedback`: `/feedback` REST + `mlflow.log_feedback(...)` on every POST; emit final `done` SSE with `trace_id` | Agent app dir (`$AGENT_APP_ROOT`) |
+| 3. AppKit feedback | Install `08-appkit-feedback`: thumbs up/down controls bound to the `/feedback` route; capture `trace_id` per turn | AppKit chat page |
+| 4. Experiment | Create `{mlflow_feedback_experiment_path}` and capture path into state | MLflow experiment + state file |
+| 5. Round-trip + idle | Send a turn, click thumbs-down, refresh trace, wait 3-5 min idle, re-test | Verification log before gate exit |
+
+### Gate Contract
+
+| Reads gate | Produces gate | Captured state |
+|------------|---------------|----------------|
+| `AppKit ↔ Agent App proxy live` (from `appkit_agent_app_proxy_chat`) | `Deployed + idle resilience passed + 04c round-trip verified` | `mlflow_feedback_experiment_path`; one `user_feedback` assessment with `source_type=HUMAN` visible on a trace |',
+'### Resources Created
+- [ ] Chat history sidebar live; conversations persisted in Lakebase
+- [ ] `/feedback` REST endpoint on the Agent App invokes `mlflow.log_feedback(...)`
+- [ ] AppKit thumbs-up/down controls wired to `/feedback`
+- [ ] MLflow experiment at `{mlflow_feedback_experiment_path}` created
+- [ ] At least one `user_feedback` assessment visible in the MLflow trace UI with `source_type=HUMAN`
+- [ ] App passes 3–5 minute idle resilience re-test',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- appkit_chat_feedback_mlflow (genie-code fork) — prescriptive paths; chat history + feedback authored under <APP_ROOT>, agent feedback under <AGENT_APP_ROOT>; redeploy via SDK SNAPSHOT; verify via OAuth session (no localhost); bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -15609,6 +20382,75 @@ Load every further reference the skills name the same way (prefix with `skill_re
 **Gate:** `Deployed + idle resilience passed + 04c round-trip verified` — sidebar + history works; thumbs up/down linked to MLflow traces via `mlflow.log_feedback(...)` from the Track A Agent App; an end-to-end 👎 round-trip shows up in the MLflow trace UI (verified through the 3-hop OAuth session against the DEPLOYED URL); the app survives 3-5 min idle. NO localhost check, NO `curl`+`auth token`.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- chat feedback to MLflow step (genie-code fork) v2: the app this step builds is the participant's own, so its name is the per-user name token, not the workshop app's global name (supersedes input_id 919)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1352, 'appkit_chat_feedback_mlflow', 'genie-code',
+'Persist chat history and wire thumbs feedback to MLflow. Before this step chats are ephemeral; after it, `<APP_ROOT>` stores conversations and a `/feedback` write-path (under the agent app) logs thumbs as MLflow assessments — verified end-to-end over OAuth.
+
+This will involve the following steps:
+
+- **Load the skills** — read the chat-history and feedback skills by their full `skill_ref_root`-prefixed paths.
+- **Author chat history and feedback** — write the persistence and feedback code (files only).
+- **Redeploy and verify** — redeploy both hosts via SDK SNAPSHOT, then verify over OAuth.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT open localhost. AppKit chat history + thumbs feedback are authored under `<APP_ROOT>`; the agent''s `/feedback` write-path under `<AGENT_APP_ROOT>`; redeploy via the SDK SNAPSHOT call; verify through the 3-hop OAuth session.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER open `http://localhost:8000` and NEVER `curl`+`databricks auth token`.** Verify the feedback round-trip through the 3-hop OAuth `requests.Session()` against the DEPLOYED AppKit URL, and inspect MLflow assessments via `executeCode` (`genie-code-environment` §7).
+
+❌ **DO NOT rely on `databricks apps deploy` via `runDatabricksCli`** for either host — use the SDK SNAPSHOT call; builds run server-side.
+
+✅ The things you run directly are (a) authoring the chat-history/feedback code under `<APP_ROOT>` and the agent `/feedback` path under `<AGENT_APP_ROOT>`, (b) SDK SNAPSHOT redeploys, and (c) the OAuth round-trip + MLflow assessment check.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "appkit_chat_feedback_mlflow"` and `require_prior_gate: {prompt_id: "appkit_agent_app_proxy_chat", gate: "AppKit ↔ Agent App proxy live"}`. Read these resolved values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `app_root` = `<artifact_root>/{user_app_name}` — the top-level AppKit app dir. Referred to below as `<APP_ROOT>`.
+- `agent_app_root` = `<artifact_root>/{agent_app_name}` — the top-level Track A agent app dir. Referred to below as `<AGENT_APP_ROOT>`.
+- `lakebase_host` = `{lakebase_host}`; `mlflow_feedback_experiment_path` = `{mlflow_feedback_experiment_path}` — MUST be `/Users/<user_email>/mlflow/{user_app_name}-feedback` (the same `${FIRSTNAME}-${LASTINITIAL}-${use_case_slug}` identity that backs `APP_NAME`), so concurrent attendees never collide; HARD STOP on a generic leaf like `feedback` / `Default` / `my-app-feedback`
+- Workspace: `{workspace_url}`
+
+**First:** read `<APP_ROOT>/.vibecoding-state.md` for `APP_NAME` + Lakebase values. If `enter` reports the prior gate is unmet, STOP.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` using its `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention. **The root-level `skills/` come FIRST as the highest-priority guardrails.**
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — §4 (server-side build) + §7 (deployed-app OAuth). Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/07-appkit-chat-history/SKILL.md")` — Lakebase chat persistence, OBO scoping, sidebar UI (authored under `<APP_ROOT>`).
+3. `readSkillFile("skills/vibe-coding-workshop/genai-agents/sdlc/04c-end-user-feedback/SKILL.md")` — the Python `mlflow.log_feedback(...)` write-path + `/feedback` route in the Agent App (authored under `<AGENT_APP_ROOT>`); return `trace_id` from `@invoke`, final `{type:"done", trace_id}` SSE from `@stream`.
+4. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/08-appkit-feedback/SKILL.md")` — thumbs up/down controls bound to `/feedback` + MLflow Assessments (authored under `<APP_ROOT>`); auth via `client.config.authenticate()`.
+5. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/references/app-verification.md")` — the 3-hop OAuth `requests.Session()` snippet.
+
+Load every further reference the skills name the same way (prefix with `skill_ref_root`). `AGENTS.md` root context does not carry across Genie Code threads.
+
+### Step 2 — Author chat history + feedback (write files only)
+
+- Under `<APP_ROOT>`: Lakebase-backed chat history (per-conversation sidebar, OBO-scoped, auto-title, ephemeral fallback); thumbs up/down controls capturing `trace_id` per turn and writing MLflow Assessments to `{mlflow_feedback_experiment_path}`.
+- Under `<AGENT_APP_ROOT>`: the `/feedback` REST route that calls `mlflow.log_feedback(...)` on every POST and emits the final `done` SSE with `trace_id`.
+- Create the MLflow feedback experiment `{mlflow_feedback_experiment_path}` and capture its path into state.
+
+### Step 3 — Redeploy both hosts via SDK SNAPSHOT, then verify (OAuth)
+
+1. Redeploy the AppKit app (`w.apps.deploy(<app_name>, AppDeployment(source_code_path="<APP_ROOT>", mode=SNAPSHOT))`) and, if the agent `/feedback` path changed, the agent app (`source_code_path="<AGENT_APP_ROOT>"`). Poll each to `SUCCEEDED`, compute `ACTIVE`.
+2. Through the 3-hop OAuth `requests.Session()`: send a chat turn, click thumbs-down (POST `/feedback`), then confirm via `executeCode` that an MLflow Assessment row appears for that `trace_id` at `{mlflow_feedback_experiment_path}`. Wait 3-5 min idle and re-test to confirm persistence.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "appkit_chat_feedback_mlflow"`, `gate: "Deployed + idle resilience passed + 04c round-trip verified"`, `captured: {mlflow_feedback_experiment_path}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Deployed + idle resilience passed + 04c round-trip verified` — sidebar + history works; thumbs up/down linked to MLflow traces via `mlflow.log_feedback(...)` from the Track A Agent App; an end-to-end 👎 round-trip shows up in the MLflow trace UI (verified through the 3-hop OAuth session against the DEPLOYED URL); the app survives 3-5 min idle. NO localhost check, NO `curl`+`auth token`.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- =============================================================================
 -- AGENTS ACCELERATOR — MLflow for Gen-AI (Steps 47-54)
@@ -17951,6 +22793,194 @@ Confirm counts are non-zero and consistent with the Gold source row counts.
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- activation_reverse_sync (genie-code fork) v2: the Provisioned `database` API / `DatabaseInstancesAPI` is named as retired, not as a Provisioned-only option; use the `postgres` REST endpoints (supersedes input_id 925); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1337, 'activation_reverse_sync', 'genie-code',
+'Reverse-sync the gold Lakehouse tables into Lakebase as synced tables. Before this step Lakebase has no data; after it, each synced table is created in dependency order, healthy, and row-count-verified in Lakebase.
+
+This will involve the following steps:
+
+- **Read the plan docs** — `<artifact_root>`-anchored paths.
+- **Pre-flight** — confirm the endpoint caps did not drift (read-only).
+- **Enable CDF** — on Delta sources for TRIGGERED candidates only (gated).
+- **Create the synced tables** — via the REST client, in dependency order.
+- **Poll and verify** — poll each to a healthy state, then verify row counts in Lakebase.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT use the `postgres` SDK module, the retired Provisioned `database` API, or the `databricks postgres` CLI. Synced tables are created with the pre-authenticated REST client (`w.api_client.do`); you are already authenticated — never run `databricks auth login`.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create synced tables with `databricks.sdk.service.postgres` (**absent** in this runtime — SDK 0.67.0), `databricks.sdk.service.database.DatabaseInstancesAPI` (the **retired** Provisioned `database` API — Provisioned Lakebase is retired; use the `postgres` REST endpoints), or the `databricks postgres` CLI (**blocked** on Genie Code). ❌ **NEVER** run `databricks auth login` / `databricks auth token` — `runDatabricksCli` and the `w` client are already pre-authenticated to `{workspace_url}`.
+
+✅ Create / poll / verify synced tables with the pre-authenticated `WorkspaceClient` via `executeCode`: `w.api_client.do("POST" | "GET" | "DELETE", "/api/2.0/postgres/synced_tables…")`. ✅ Enabling Change Data Feed on a **source Delta table** with `spark.sql` IS allowed here — it is a source-table property, not a synced-table create (the bundle-only invariant from the data-layer forks does not apply to a one-off `ALTER TABLE` on an already-deployed Gold table).
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "activation_reverse_sync"` and `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop`
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the data-product bundle whose `.vibecoding-state.md` is the activation track''s live state file (the SAME one Step 32 wrote). Referred to below as `<DP_BUNDLE_ROOT>`.
+
+If `enter` reports the prior gate is not `Synced tables planned`, STOP — finish the **Design & Provision Synced Tables** step (32) first. If `enter` has not run in this thread, run it now. (Resilience: if that gate is absent yet `<artifact_root>/docs/reverse_etl.md` AND a provisioned `primary` endpoint both exist, provisioning already happened and the gate write was likely missed — reconcile by re-running Step 32''s `exit` to record it, rather than silently proceeding or re-provisioning.)
+
+**On resume after a context reset:** trust the live state file over any chat summary — a synced table already created and healthy is DONE; before recreating, GET it first (`/api/2.0/postgres/synced_tables/{synced_table_id}`) and skip if already `ONLINE`.
+
+### Step 1 — Read the plan docs (`<artifact_root>`-anchored paths, NOT `@docs/…`)
+
+Read these back at runtime; do NOT restate their values in the prompt:
+
+- `<artifact_root>/docs/reverse_etl.md` — authoritative environment block (workspace, catalog, `user_app_name`/project, `production` branch, endpoint, `databricks_postgres` database, `{user_schema_prefix}` Postgres schema, mode, and the cost-control block).
+- `<artifact_root>/docs/activation_sync_plan.md` — the source of truth for which objects to sync, PKs, sync modes, type notes, and dependency order.
+- `<artifact_root>/docs/gold_layer_design.md` — confirm the Gold source table names and columns, then confirm the tables are **materialized** in `{lakehouse_default_catalog}.{user_schema_prefix}` (the Gold pipeline has run and the tables hold real rows — synced tables copy live data, not the design doc). If a source table is missing or empty, STOP and finish the Gold pipeline first.
+
+### Step 2 — Pre-flight: confirm the endpoint caps did not drift (read-only)
+
+Before the first create, read-only GET the endpoint and confirm it still matches `reverse_etl.md`:
+
+```python
+ep = w.api_client.do(
+    "GET",
+    "/api/2.0/postgres/projects/<user_app_name>/branches/production/endpoints/primary",
+)
+# assert min_cu == 0.5, max_cu == 2.0, suspend_timeout_duration == "1800s"
+```
+
+If sizing has drifted, STOP and re-apply from Step 32 (re-run the **Design & Provision Synced Tables** provisioning step) — do NOT call `update-endpoint` here.
+
+### Step 3 — Enable CDF on Delta sources for TRIGGERED candidates only (gated)
+
+For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed. **Skip SNAPSHOT, and skip any non-Delta source** (Iceberg / materialized view) — those sync as SNAPSHOT here and `ALTER TABLE … delta.enableChangeDataFeed` fails on them (Automatic CDF is the preview path for non-Delta TRIGGERED, out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32. Gate each with a format check so you never attempt CDF on a non-Delta source:
+
+```python
+fmt = spark.sql("DESCRIBE DETAIL <cat>.<schema>.<source>").collect()[0].asDict().get("format")
+if fmt == "delta":
+    spark.sql("ALTER TABLE <cat>.<schema>.<source> SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+else:
+    print(f"skip CDF — <source> is {fmt}, not delta (SNAPSHOT only)")
+```
+
+If every candidate in `activation_sync_plan.md` is SNAPSHOT (the workshop default), Step 3 is a no-op — skip it entirely and go to Step 4.
+
+### Step 4 — Create each synced table via the REST client (dependency order)
+
+For each candidate in `activation_sync_plan.md`, in dependency order (dims before facts), POST with the **unwrapped `SyncedTable` body** and `synced_table_id` as a **query parameter** (the create-body shape pinned for the Autoscaling `/postgres/` route — the fields go directly under `spec`, NOT nested inside an extra `"synced_table"` wrapper):
+
+```python
+synced_table_id = "{lakehouse_default_catalog}.{user_schema_prefix}." + name + "_synced"
+body = {
+    "name": synced_table_id,
+    "spec": {
+        "source_table_full_name": "<cat>.<schema>.<gold_source>",
+        "branch": "projects/{user_app_name}/branches/production",   # Autoscaling target
+        "primary_key_columns": [ ... ],                              # from the sync plan
+        "scheduling_policy": "SNAPSHOT",   # or "TRIGGERED"; NEVER "CONTINUOUS"
+        "postgres_database": "databricks_postgres",
+        "create_database_objects_if_missing": True,
+    },
+}
+# NOTE: there is no `postgres_schema` field. The Postgres schema is taken from the
+# middle component of synced_table_id ({lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced
+# -> Postgres schema {user_schema_prefix}, NOT public, NOT _gold). Set it via that middle component.
+op = w.api_client.do(
+    "POST", "/api/2.0/postgres/synced_tables",
+    query={"synced_table_id": synced_table_id}, body=body,
+)
+```
+
+🔴 **Confirm field-exactness on the FIRST create.** The body shape is pinned from probing, but if the first POST returns a validation error, advance it (read the error, adjust the offending field) BEFORE looping the rest — do not blast the whole candidate list against an unverified body. Synced names MUST differ from source, end in `_synced`, and be `[A-Za-z0-9_]+` only.
+
+**Bin-pack into one pipeline (cost) — then trigger it ONCE:**
+1. Create the FIRST candidate WITHOUT `existing_pipeline_id` (default pipeline); poll it to healthy, then read `pid = st.get("pipeline_id")` (top-level field on the synced-table GET).
+2. Create every REMAINING candidate WITH `"existing_pipeline_id": pid` in `spec` (do NOT also set `new_pipeline_spec` — at most one of the two).
+3. 🔴 **A bin-packed table does NOT auto-run.** Once the first table finished, the shared pipeline is IDLE, so a table added via `existing_pipeline_id` stays `SYNCED_TABLE_OFFLINE` forever if you only wait (this is the 15-minute stall). After the LAST create, trigger the shared pipeline exactly ONCE, THEN poll the rest to healthy:
+
+```python
+w.api_client.do("POST", f"/api/2.0/pipelines/{pid}/updates", body={"full_refresh": False})
+```
+
+(This POST is permitted by the executeCode action-safety checker — it is a pipeline run, not a `postgres` project/endpoint mutation.)
+
+### Step 5 — Poll the long-running operation to a healthy state
+
+Poll the synced table''s OWN `status.detailed_state` until a terminal healthy `SYNCED_TABLE_*` value — it is the source of truth on the Autoscaling `/postgres/` route. The create response also returns a long-running `Operation`, but `GET /api/2.0/{op_name}` MAY 404 on this route, so treat it as best-effort and gate on `detailed_state`, NOT on the operation. Cap at 15 minutes per table:
+
+```python
+import time
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+deadline = time.time() + 900
+state = ""
+while time.time() < deadline:
+    st = w.api_client.do("GET", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+    state = (st.get("status") or {}).get("detailed_state", "")   # authoritative signal
+    if state in HEALTHY or state in FAILED:
+        break
+    time.sleep(10)
+# (the create''s Operation name is best-effort only: GET /api/2.0/{op_name} MAY 404 on this route)
+# healthy terminal states: SYNCED_TABLE_ONLINE / SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE /
+#   SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE / SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE
+# failed states: SYNCED_TABLE_OFFLINE_FAILED / SYNCED_TABLE_ONLINE_PIPELINE_FAILED
+# (there is NO *_SNAPSHOT_UPDATED state — a completed SNAPSHOT lands in ONLINE_NO_PENDING_UPDATE)
+```
+
+If `detailed_state` reaches `SYNCED_TABLE_OFFLINE_FAILED` or `SYNCED_TABLE_ONLINE_PIPELINE_FAILED`, surface the full `status` payload, then DELETE and recreate — never edit in place:
+
+```python
+w.api_client.do("DELETE", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+```
+
+(The `Operation` path is best-effort and may 404 on the `/postgres/` route — `status.detailed_state` from the synced-table GET is authoritative; gate on it, not on the operation.)
+
+### Step 6 — Verify row counts in Lakebase
+
+Confirm each synced table landed rows. Prefer the no-connection paths; drop to Postgres only if you need a live read:
+
+1. **PRIMARY (authoritative, no DB connection):** read `status.synced_row_count` from the Step 5 GET and confirm it is non-zero and matches the Gold source `SELECT count(*)`.
+2. **FALLBACK (no DB connection):** Spark SQL on the synced UC object — `spark.sql("SELECT count(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced").collect()`.
+3. **Live Postgres read (`psycopg2`, pre-installed):** this DOES work from serverless, but the credentials response returns a token with **no username**, so you MUST supply the full recipe or it fails with a SASL auth error:
+
+```python
+cred = w.api_client.do(
+    "POST", "/api/2.0/postgres/credentials",
+    body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"},
+)
+import psycopg2
+conn = psycopg2.connect(
+    host=lakebase_host,                    # from reverse_etl.md
+    port=5432,
+    dbname="databricks_postgres",
+    user=w.current_user.me().user_name,    # NOT in the credential payload — you must supply it
+    password=cred.get("token"),
+    sslmode="require",
+)
+#   SELECT count(*) FROM {user_schema_prefix}.<table>_synced
+```
+
+Use path 3 only for a live Postgres read; for a row-count check, paths 1-2 are faster and cannot SASL-fail. (Do NOT conclude "psycopg2 does not work from serverless" — downstream steps, the app build and CDF discovery, use `psycopg2` with this exact recipe, so it must be correct, not avoided.)
+
+Confirm counts are non-zero and consistent with the Gold source row counts.
+
+### Cost re-checks (hard limits — re-enforced here in case Step 32 was skipped)
+
+- **CONTINUOUS sync mode is banned.** Never POST `scheduling_policy: "CONTINUOUS"`. Convert any CONTINUOUS candidate to SNAPSHOT (or TRIGGERED with a `>=24h` cron for a Delta source) and update the plan before calling the API.
+- **Honor the TRIGGERED cron floor** (`triggered_min_cron_interval` from `reverse_etl.md`, default 24h). Reject any cron tighter than the floor.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only — each extra endpoint is independently billable.
+- **Do NOT call `update-endpoint`** — endpoint sizing was set by Step 32''s bundle and must stay at the recorded values.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- activation_app_design (genie-code fork) — DESIGN-ONLY: author the analytics UI design doc over the SYNCED Lakebase tables; AppKit/<APP_ROOT> extend-vs-greenfield re-keyed; no scaffold/build/deploy; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -19099,6 +24129,216 @@ Run via `executeCode` against warm compute. **DO NOT** rely on `databricks apps 
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- wire_ui_agent (genie-code fork) v2: declare the `model-serving` user scope next to the CAN_QUERY resource (else invoke fails with "Invalid scope"); verify `app_status.state` RUNNING + `compute_status.state` ACTIVE via the SDK (supersedes input_id 930); bypass_LLM = TRUE
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1331, 'wire_ui_agent', 'genie-code',
+'Wire a deployed Model Serving / Agent endpoint into the existing AppKit app and redeploy. Before this step the app has no agent chat; after it, the Serving plugin is registered, the endpoint resource is bound, a streaming chat UI is authored, and the redeployed app''s chat is confirmed live.
+
+This will involve the following steps:
+
+- **Confirm context** — `APP_NAME`, `<APP_ROOT>`, and that the endpoint is READY (read-only).
+- **Load the skills** — full `skill_ref_root`-prefixed paths.
+- **Register the Serving plugin** — bind the endpoint resource and declare the `model-serving` user scope.
+- **Author the streaming chat UI** — files only, no server.
+- **Static gate and redeploy** — scan, then redeploy via the SDK SNAPSHOT path and verify the deployed chat.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook for wiring a deployed Model Serving / Agent endpoint into the existing AppKit app and redeploying it. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions. This step registers the AppKit **Serving plugin** in `server.ts`, authors a streaming chat UI, redeploys the AppKit app via the SDK SNAPSHOT call, and verifies the agent chat against the DEPLOYED URL. There is no local Node toolchain: the build runs server-side at redeploy, not via a local `npm run build`. The app is anchored to `<APP_ROOT>`; every skill is named by its full `skill_ref_root`-prefixed path.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER** run `npm run build` / `npm run dev` locally or open `http://localhost:8000` — Genie Code is serverless with **no local Node toolchain** (`genie-code-environment` "AppKit/Node reality"). The IDE''s `npm run build` gate has **no Genie equivalent**; build correctness is proven server-side by the redeploy''s SNAPSHOT build, where any error is read from `databricks apps logs <APP_NAME>` / `<app-url>/logz` (not from compute). Also do NOT run `npm run dev` — the `serving()` plugin throws `ConfigurationError` when `DATABRICKS_SERVING_ENDPOINT_NAME` is unset (the platform injects it only after deploy).
+
+🔑 **Canonical plugin import — import `serving` from `@databricks/appkit`, NOT from `@databricks/serving` or any driver package.** `import { createApp, server, serving } from "@databricks/appkit";`. The Serving plugin **auto-registers** its HTTP routes (`/api/serving/invoke` + `/api/serving/stream`) through the plugin lifecycle — so, unlike Lakebase wiring, you do **NOT** need `onPluginsReady` or `server.extend()` for the basic invoke/stream path. Use `server.extend()` only for an optional custom proxy (Step 3 fallback / post-processing).
+
+🔴 **Verify the `serving` export before importing it.** On Genie Code there is no local `node_modules`/`node -e` check — instead confirm `serving` exists in the AppKit docs (WebFetch `https://databricks.github.io/appkit/docs/plugins/serving`) and treat the server-side build logs as authoritative. If `serving` is **undefined** in the installed AppKit version, do NOT write `import { serving }` (the bundler accepts it silently and the redeploy fails) — use the custom-proxy fallback in Step 3.
+
+✅ The CLI you run here is **read-only** identity/endpoint inspection via `runDatabricksCli` (`databricks current-user me`, `databricks serving-endpoints get …`). You are pre-authenticated — do **NOT** run `databricks auth login`, and do **NOT** use `databricks auth token` + a raw `Authorization: Bearer` `curl` (the Apps OAuth gate rejects it). File writes + the SDK redeploy go through `executeCode` against warm compute.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "wire_ui_agent"` and `require_prior_gate: {prompt_id: "agent_framework", gate: "Agent endpoint READY"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if different)
+- `app_root` = `<artifact_root>/<app_name>` — the self-contained AppKit app project (a TOP-LEVEL sibling of any `{use_case_slug}_dab` bundle, NOT under `apps_lakebase/`). Referred to below as `<APP_ROOT>`; `<APP_ROOT>/.vibecoding-state.md`, `app.yaml`, `databricks.yml`, `server/`, and `client/` all live here.
+- `app_deploy.verb` = `apps deploy` — the gated deploy verb; on Genie Code it resolves to the SDK SNAPSHOT call (CLI deploy is the IDE path).
+
+**First:** read `<APP_ROOT>/.vibecoding-state.md` (full `<artifact_root>`-anchored path — NOT a bare `@…` mention) for `APP_NAME` and the prior app state. The agent serving endpoint name comes from the `agent_framework` step''s `exit` capture (`agent_serving_endpoint`) — read it from state, do **NOT** re-derive it.
+
+**Precondition (from `agent_framework`, gate `Agent endpoint READY`):** the agent is deployed on Databricks Model Serving and READY, and the AppKit app from earlier chapters is already scaffolded/deployed under `<APP_ROOT>`. If `enter` reports the prior gate is unmet, STOP — finish the **Build & Deploy Agent** step first.
+
+### Step 1 — Confirm `APP_NAME`, `<APP_ROOT>`, and the endpoint is READY (read-only)
+
+You are pre-authenticated — do **NOT** run `databricks auth login`:
+
+```bash
+databricks current-user me --output json
+```
+
+- `APP_NAME` = `<FIRSTNAME>-<LASTINITIAL>-{use_case_slug}` (must match earlier steps); `<APP_ROOT>` = `<artifact_root>/<APP_NAME>`.
+- `ENDPOINT_NAME` = `agent_serving_endpoint` from `<APP_ROOT>/.vibecoding-state.md`.
+
+Confirm the endpoint is reachable and READY via `runDatabricksCli` (read-tier, omit `--profile`):
+
+```bash
+databricks serving-endpoints get <ENDPOINT_NAME> --output json
+```
+
+Expect `.state.ready == "READY"`. Optionally run a domain-specific smoke test through the pre-authenticated SDK via `executeCode` — `w.serving_endpoints.query(name="<ENDPOINT_NAME>", inputs={"input":[{"role":"user","content":"<domain-specific data question>"}]})` (the same OBO probe the agent step used). Do NOT use `databricks auth token` + `curl`.
+
+> Workspace target: `{workspace_url}`. The session profile placeholder `{databricks_cli_profile}` is **inert on Genie Code** — runDatabricksCli/SDK are pre-authenticated, so omit `--profile`. **Host of record is the runtime, not the template** — derive it from `w.config.host`; if `databricks.yml`''s `host:` disagrees with `{workspace_url}`, trust the runtime host.
+
+### Step 2 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each with `readSkillFile` — NEVER a bare `@…` mention, NEVER a repo-relative path. **The root-level `skills/` come FIRST as the highest-priority guardrails.** Read them in ONE batched `readSkillFile` turn:
+
+1. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/04-appkit-plugin-add/SKILL.md")` + `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/04-appkit-plugin-add/references/plugin-serving.md")` — plugin registration, the `app.yaml` env mapping, and the `databricks.yml` serving-endpoint resource (with the `name` vs `endpoint_name` trap).
+2. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06-appkit-serving-wiring/SKILL.md")` — Step 4 streaming chat, conversation state, and the dual-format chunk parser; plus `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06-appkit-serving-wiring/references/chat-ui-patterns.md")` and `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/06-appkit-serving-wiring/references/sse-format-patterns.md")`.
+
+When either skill names further mandatory references, load EACH the same way (repo-relative path prefixed with `skill_ref_root`). The skills'' `npm run build` gates and `databricks apps validate` are the IDE path; on Genie Code substitute the deploy-time server-side build in Step 6.
+
+**🔴 Preflight acknowledgement (hard gate).** Echo a one-line acknowledgement of the dual-format SSE rule (Responses API vs OpenAI chunk shapes) before authoring the chat UI. If you cannot state it, you have not read `sse-format-patterns.md` — read it first.
+
+### Step 3 — Register the Serving plugin + bind the endpoint resource
+
+Edit `<APP_ROOT>/server/server.ts` to add the plugin to the `plugins` array (no `onPluginsReady`, no `server.extend()` for the happy path — the plugin owns the routes):
+
+```typescript
+import { createApp, server, serving } from "@databricks/appkit";
+
+await createApp({
+  plugins: [server(), serving()],
+});
+```
+
+With no config the plugin reads `DATABRICKS_SERVING_ENDPOINT_NAME` and registers the `default` alias at `/api/serving/invoke` + `/api/serving/stream`.
+
+Bind the endpoint so the app''s service principal can query it:
+
+- `<APP_ROOT>/app.yaml` — add the env var the plugin reads, mapped from the resource:
+
+```yaml
+env:
+  - name: DATABRICKS_SERVING_ENDPOINT_NAME
+    valueFrom: serving-endpoint
+```
+
+  🔴 **Env-var name trap:** the platform injects `SERVING_ENDPOINT=<name>` via the resource binding, but the plugin reads `DATABRICKS_SERVING_ENDPOINT_NAME`. You MUST declare the longer name explicitly with `valueFrom: serving-endpoint`.
+
+- `<APP_ROOT>/databricks.yml` — declare the serving-endpoint resource with `CAN_QUERY`. 🔴 **The field is `name`, NOT `endpoint_name`** (using `endpoint_name` fails validation):
+
+```yaml
+resources:
+  apps:
+    <APP_NAME>:
+      resources:
+        - name: serving-endpoint
+          serving_endpoint:
+            name: <ENDPOINT_NAME>
+            permission: CAN_QUERY
+      user_api_scopes:
+        - model-serving
+```
+
+  🔴 **OAuth scope trap:** the serving routes run on behalf of the signed-in user, so the app MUST declare the `model-serving` user scope (`user_api_scopes: [model-serving]`) in addition to the `CAN_QUERY` resource. Without it, every invoke fails with `Invalid scope, required scopes: model-serving, model-serving-inference` even though the endpoint is READY. Keep any scopes the app already declares (for example `sql`, `genie`) in the same list (serving-wiring skill Step 2c).
+
+**Custom-proxy fallback (ONLY if `serving` is undefined in the installed AppKit version).** Replace the plugin with a `server.extend()` proxy (per `06`''s `references/custom-proxy-fallback.md`) that mirrors the plugin''s route surface so the Step 4 hooks work unchanged. The three pieces agents most commonly get wrong:
+
+- **Auth:** use `await config.authenticate(headers)` from `getExecutionContext().client.config` — NOT `config.getToken()` (does not exist), and NOT `process.env.DATABRICKS_HOST` (may lack `https://`; use `config.host`).
+- **Payload:** transform `{ messages }` → `{ input }` before forwarding — Agent endpoints expect `input` at top level (sending `messages` yields `400: Model is missing inputs [''input'']`).
+- **Routes:** expose `/api/serving/invoke` + `/api/serving/stream` (SSE passthrough), and use `server({ autoStart: false })` + `AppKit.server.start()` after `extend()`.
+
+### Step 4 — Author the streaming chat UI (files only — no server)
+
+Author the chat under `<APP_ROOT>/client/` using `useServingStream` (recommended for agents). It is **stateless** — manage conversation history in `useState<Message[]>`, pass the FULL history on every call, append the assistant turn **in `onComplete`**, then `reset()`:
+
+```tsx
+import { useServingStream } from "@databricks/appkit-ui/react";
+// messages: useState<{ role: string; content: string }[]>
+// onComplete(finalChunks): join extractDelta(c) -> append {user},{assistant} -> reset()
+```
+
+🔴 **Dual-format SSE parser (must-keep correctness rule).** Databricks emits chunks in two shapes depending on how the endpoint was deployed; a parser that reads only `choices[0].delta.content` produces silent empty output against a Responses-API endpoint:
+
+```typescript
+function extractDelta(chunk: any): string {
+  if (chunk.type === "response.output_text.delta") return chunk.delta ?? "";
+  return chunk.choices?.[0]?.delta?.content ?? "";
+}
+```
+
+Write files via `executeCode` `open(path,"w").write(...)` against warm compute (warm up once with a trivial `print("ready")` to absorb the serverless cold start; keep `timeoutMinutes` generous). 🔴 **Write literal characters — do not over-escape**; prefer Python triple-quoted raw strings (`r"""…"""`) and write the real `''`/`"`, never `\uXXXX`. 🔴 **Preserve the scaffold''s import specifiers verbatim** (`@databricks/appkit-ui/react`, `@import "@databricks/appkit-ui/styles.css";`) — edit `App.tsx`/`index.css` incrementally, never regenerate them from memory, and keep the scaffold''s `client/src/ErrorBoundary.tsx`.
+
+### Step 5 — Static gate (the only local check) + deploy-time build
+
+There is **no local `tsc`/`npm`** on Genie Code, so the build is validated server-side by the redeploy''s SNAPSHOT build; surface any error via `databricks apps logs <APP_NAME>` / `<app-url>/logz`. Before redeploying, run the serving-specific static scan with `executeCode` (read the file in Python + regex — do NOT depend on the IDE''s shell `grep`):
+
+```python
+import re, pathlib
+srv = pathlib.Path("<APP_ROOT>/server/server.ts").read_text()
+bad = []
+# wrong plugin import: the serving PLUGIN comes from @databricks/appkit, not a driver pkg
+if re.search(r''import\s*\{[^}]*\bserving\b[^}]*\}\s*from\s*["\''](?!@databricks/appkit["\''])'', srv):
+    bad.append("serving plugin not imported from ''@databricks/appkit'' -> fix the import specifier")
+# app.yaml env mapping the plugin actually reads
+appyaml = pathlib.Path("<APP_ROOT>/app.yaml")
+ay = appyaml.read_text() if appyaml.exists() else ""
+if "DATABRICKS_SERVING_ENDPOINT_NAME" not in ay or "valueFrom: serving-endpoint" not in ay:
+    bad.append("app.yaml missing DATABRICKS_SERVING_ENDPOINT_NAME with valueFrom: serving-endpoint")
+# client-side build/runtime killers (over-escape + escaped attribute quote)
+for f in pathlib.Path("<APP_ROOT>/client/src").rglob("*"):
+    if f.suffix in {".ts", ".tsx", ".css"}:
+        t = f.read_text()
+        if re.search(r''\\u00[0-9a-fA-F]{2}'', t):
+            bad.append(f"{f}: literal \\uXXXX escape -> write the real character")
+        if re.search(r"=\s*''[^'']*\\''", t):
+            bad.append(f"{f}: escaped single-quote in attribute -> use double quotes or {{\"...\"}}")
+        if re.search(r''from\s+["\'']@databricks/appkit-ui["\'']'', t):
+            bad.append(f"{f}: bare ''@databricks/appkit-ui'' -> use ''/react''")
+print("BLOCKING:\n" + ("\n".join(bad) or "OK"))
+```
+
+Fix every **BLOCKING** hit before redeploying. `BLOCKING: OK` clears you to Step 6.
+
+### Step 6 — Redeploy via the SDK SNAPSHOT path, then verify the DEPLOYED chat
+
+Run via `executeCode` against warm compute. **DO NOT** rely on `databricks apps deploy` via `runDatabricksCli` — it is page-dependent (hard-blocked on dashboard/file-editor pages) and CWD-defeated. *blocked ≠ impossible — fall through to the SDK path.* 🛑 **NEVER delete or regenerate `<APP_ROOT>/package-lock.json`** — a missing lockfile hard-fails the source-export phase in ~10s.
+
+1. Ensure the app exists — `w.apps.get(APP_NAME)`; confirm the `serving-endpoint` resource is bound (Step 3) so the redeployed app boots straight to `RUNNING`, and that `w.apps.get(APP_NAME).user_api_scopes` includes `model-serving`. The SNAPSHOT deploy never applies the `databricks.yml` scope, so on this path it is usually missing — set it with the SDK (a masked update that keeps every scope already declared), then re-check:
+
+   ```python
+   from databricks.sdk.service.apps import App
+   cur = w.apps.get(APP_NAME).user_api_scopes or []
+   if "model-serving" not in cur:
+       w.apps.create_update(APP_NAME, "user_api_scopes", app=App(name=APP_NAME, user_api_scopes=sorted(set(cur) | {"model-serving"}))).result()
+   print(w.apps.get(APP_NAME).user_api_scopes)  # must include model-serving
+   ```
+
+   Use `create_update` with the `user_api_scopes` mask, NOT `w.apps.update` (an unmasked replace). Browser fallback for the operator: app **Settings** → **User authorization** → add `model-serving`.
+2. Redeploy source directly (the Node/Vite build runs server-side): `w.apps.deploy(APP_NAME, AppDeployment(source_code_path="<APP_ROOT>", mode=AppDeploymentMode.SNAPSHOT))`.
+3. Poll the returned deployment until `SUCCEEDED`; then confirm the app is running — `w.apps.get(APP_NAME).app_status.state` is `RUNNING` and `.compute_status.state` is `ACTIVE`. A `SUCCEEDED` deployment alone does not mean the app is running.
+
+**On `FAILED` → `/logz`-human escalation (build logs are NOT readable from compute).** `databricks apps logs <APP_NAME>` returns an OAuth-token error and raw `/logz` hits PKCE/401; the only place the exact error appears is `<app-url>/logz` in a browser. Print `f"{w.apps.get(APP_NAME).url}/logz"`, have the operator paste the failing `file(line,col): error TS####` line, fix it, and redeploy. No-browser fallback: the 2–3-file batch ladder (revert to last `SUCCEEDED`, re-apply 2–3 files at a time, redeploy ~50s each, bisect the batch that flips green→`FAILED`).
+
+**Verify the DEPLOYED app (not localhost).** A deployed App sits behind the Apps OAuth gate — a raw Bearer token is rejected (`/api/health` → 401). Verify one of two ways (`genie-code-environment` §7):
+
+- **Browser (required for the render check)** — print `w.apps.get(APP_NAME).url`, have the operator open it (OAuth establishes the session) and confirm the chat UI renders, streams progressively, and — critically — **a domain-specific data question returns real data, not just a greeting** (a greeting can pass while the tool-calling path is broken). For deeper errors open `<app-url>/logz` in the same browser.
+- **Programmatic** — replay the **3-hop Apps OAuth handshake in one `requests.Session()`** (CSRF cookie persists through the PKCE callback), then POST to `/api/serving/invoke`. Reusable snippet: `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/references/app-verification.md")`.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "wire_ui_agent"`, `gate: "Agent wired to UI"`, `captured: {serving_endpoint_name, app_name}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Agent wired to UI` — `<APP_ROOT>/server/server.ts` registers `serving()` from `@databricks/appkit`, `app.yaml` carries `DATABRICKS_SERVING_ENDPOINT_NAME` (`valueFrom: serving-endpoint`) with the endpoint bound `CAN_QUERY`, `w.apps.get(APP_NAME).user_api_scopes` includes `model-serving` (set via `w.apps.create_update` if the SNAPSHOT deploy left it unset), the static scan prints `BLOCKING: OK`, `w.apps.get(APP_NAME)` reports `app_status.state: "RUNNING"` and `compute_status.state: "ACTIVE"` with the latest deployment `SUCCEEDED`, and the deployed `/api/serving/invoke` (or the chat UI) returned a valid agent response — a domain-data answer, not just a greeting — reached through the OAuth session. Verification used the DEPLOYED URL — NO `http://localhost:8000` check and NO hand-created UI assets as a workaround.
+
+**🛑 STOP — do not work around a blocked redeploy.** If the SDK SNAPSHOT redeploy or the OAuth verification fails, STOP and report the exact error and which path (CLI vs SDK) was attempted. Do NOT hand-create the app, do NOT fabricate a URL, and do NOT skip verification. Only take an alternate path if the user explicitly authorizes it.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Step 56 / order 56: Phase 4 / Operate in Production - Monitoring + Agent-as-Judge Debugging
 -- Split from live DDL row 149 (Skill 07 Production Monitoring + Track A
 -- Skill 08 agent-as-judge debugging). Replaces the deprecated standalone
@@ -19439,6 +24679,188 @@ Echo a final summary: `sync_mode`, the destination schema, the table list, and p
 **Gate:** `Lakebase->lakehouse sync live` — the Lakebase tables are synced into `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase` and verified. In **clone** mode (`sync_mode = "clone"`), every table from `<APP_ROOT>/server/server.ts`''s DDL exists in the destination schema with row counts matching Postgres. In **CDF** mode (`sync_mode = "cdf"`), the `lb_<table>_history` Delta tables exist and `wal2delta.tables` reports `STREAMING`. NO new Unity Catalog catalog was created or registered, and NO `databricks database create-database-catalog` / `databricks auth login` was run. If CDF was requested but unavailable, the fallback to clone was explicitly announced and `sync_mode` records `"clone"`.',
 '',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- sync_from_lakebase (genie-code fork) v2: the `databricks database create-database-catalog` prohibition names the `databricks database` CLI group as retired Provisioned Lakebase (supersedes input_id 931)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1346, 'sync_from_lakebase', 'genie-code',
+'Sync your Lakebase Postgres tables into the lakehouse, writing Delta into your existing user-scoped schema (no new catalog). Before this step the operational data lives only in Lakebase; after it, it is mirrored into `{lakehouse_default_catalog}` — as a one-time clone (default) or live Change Data Feed (opt-in, with automatic clone fallback).
+
+This will involve the following steps:
+
+- **Resolve context** — load the environment and the Lakebase coordinates from state and `reverse_etl.md`.
+- **Load the skills** — full `skill_ref_root`-prefixed paths, then acknowledge each rule (hard gate).
+- **Resolve the destination schema** — create the user-scoped `_lakebase` schema inside the existing catalog.
+- **Branch on the CDF flag** — the clone path (default) or the CDF path (opt-in, auto-fallback to clone).
+- **Verify and lock state** — echo row counts / stream status and record `sync_mode`.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT register a new Unity Catalog catalog. This step syncs your Lakebase Postgres tables INTO the lakehouse, writing to your EXISTING user-scoped schema. It has two modes, selected by the `{enable_lakebase_cdf}` flag: the default (`false`) does a one-time CLONE built from the app''s own DDL; the opt-in (`true`) wires Lakebase Change Data Feed (CDF) and AUTOMATICALLY falls back to the clone — with an explicit notice — if this workspace cannot host CDF.**
+
+### 🔴 Non-negotiable execution rules (read before anything)
+
+❌ **NEVER register a Unity Catalog catalog and NEVER run `databricks database create-database-catalog`** (the `databricks database` CLI group is retired Provisioned Lakebase). This workshop forbids creating/registering new catalogs (a Default-Storage workspace cannot, and it is not the pattern being taught), and that CLI group is blocked on Genie Code anyway. The original IDE step registered Lakebase as the read-only UC catalog `{lakebase_uc_catalog_name}` and queried it through the `{default_warehouse}` SQL warehouse — this fork does NEITHER. You write Delta tables into your existing `{lakehouse_default_catalog}` under a user-scoped schema instead, via in-process `spark.sql` (no SQL warehouse).
+
+❌ **NEVER run `databricks auth login`** (you are pre-authenticated), **NEVER use the SDK `databricks.sdk.service.postgres` module** (absent on this runtime''s SDK), and **NEVER use the `databricks postgres` / `databricks database` CLI groups** (blocked on Genie Code). Lakebase Postgres is reached with `psycopg2` using a short-lived token minted from the REST credentials endpoint (see Step 3).
+
+✅ The ONLY things you run directly are (a) **read-only** inspection (`w.catalogs.get(...)`, `SHOW TABLES`, `SELECT count(*)`), (b) `spark.sql` Delta DDL + writes into your **user-scoped** destination schema, (c) `psycopg2` reads and (CDF mode) `REPLICA IDENTITY FULL` DDL against the `databricks_postgres` database, and (d) read-only CDF feed inspection. There is **no local server** — everything runs in-process via `executeCode` against warm serverless compute.
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "sync_from_lakebase"`. It writes and echoes the `## Environment Capabilities` block. Read these resolved values and use them literally throughout:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop` (substitute your clone folder if you cloned somewhere other than `.assistant/skills/vibe-coding-workshop`)
+- `app_root` = `<artifact_root>/<app_name>` — the AppKit app whose `server/server.ts` holds the Lakebase DDL. Referred to below as `<APP_ROOT>`.
+- `enable_lakebase_cdf` = `{enable_lakebase_cdf}` — the mode flag (`true`/`false`, default `false`).
+
+**Then read the resolved Lakebase coordinates.** Read `<APP_ROOT>/.vibecoding-state.md` and `<artifact_root>/docs/reverse_etl.md` (full `<artifact_root>`-anchored paths — NOT bare `@…` mentions) to resolve, and echo:
+
+- `user_app_name` (= the Lakebase Autoscaling `project_id`)
+- `lakebase_host` (the Postgres host; from `reverse_etl.md` or `GET /api/2.0/postgres/projects/{user_app_name}/branches/production/endpoints/primary` → `status.hosts.host`)
+- `source_pg_schema` — the Postgres schema holding the operational app tables. This is the app''s `DB_SCHEMA` = `<app_name>` with hyphens turned into underscores (e.g. `jane_d_booking_app`), set in `<APP_ROOT>/app.yaml`. It is NOT necessarily the same as `{user_schema_prefix}`.
+- `lakebase_postgres_database` = `databricks_postgres` (fixed Lakebase default DB)
+- `lakehouse_default_catalog` = `{lakehouse_default_catalog}` (existing pre-provisioned catalog — never create one)
+- `user_schema_prefix` = `{user_schema_prefix}`
+
+**On resume after a context reset:** trust the live state file over any chat summary — if this prompt''s state entry shows its gate PASSED, it is DONE (do NOT re-run it). Before re-writing files, reconcile what is already on disk with `os.listdir(...)` (NOT `listFiles`, which lags FUSE writes) against the state file''s captured paths.
+
+If `enter` has not run in this thread, run it now — every step below depends on these values.
+
+### Step 1 — Load the required skills by their FULL `skill_ref_root`-prefixed paths
+
+Load each skill with `readSkillFile` using its fully-qualified `<skill_ref_root>`-prefixed path — NEVER a bare `@…` mention, NEVER a repo-relative path. **The root-level `skills/` come FIRST: they are the highest-priority, always-on guardrails.** Read independent skills in ONE batched `readSkillFile` turn (`genie-code-environment` §10 — Genie Code reads multiple files in parallel in a single turn).
+
+1. `readSkillFile("skills/vibe-coding-workshop/skills/genie-code-environment/SKILL.md")` — the runtime contract: pre-authenticated `WorkspaceClient` (`w`), `executeCode` + `psycopg2`, the Postgres credentials endpoint, no local server, and the `os.listdir`-not-`listFiles` write-verify rule. Loading this flips the manifest-load gate.
+2. `readSkillFile("skills/vibe-coding-workshop/skills/databricks-expert-agent/SKILL.md")` — core rule: extract names (tables, columns, schemas) from the source, never hardcode.
+3. `readSkillFile("skills/vibe-coding-workshop/apps_lakebase/skills/05-appkit-lakebase-wiring/SKILL.md")` — confirms the Lakebase DDL lives in `<APP_ROOT>/server/server.ts` as idempotent `CREATE TABLE IF NOT EXISTS ${DB_SCHEMA}.<table> (...)` blocks (Step 1d "Write Idempotent DDL"). This is the authoritative table list + column types the clone path reuses.
+
+**🔴 Preflight acknowledgement (hard gate).** Echo a one-line acknowledgement of each skill''s rule before writing or running anything. If you cannot state a skill''s rule, you have not read it — STOP and read it.
+
+### Step 2 — Resolve the destination schema (shared by both modes; read-only-safe)
+
+Create (idempotently) the user-scoped destination schema INSIDE the existing catalog — never a new catalog:
+
+```python
+spark.sql(
+    "CREATE SCHEMA IF NOT EXISTS "
+    "`{lakehouse_default_catalog}`.`{user_schema_prefix}_lakebase` "
+    "COMMENT ''Lakebase -> lakehouse sync target (clone or CDF history) for {user_app_name}''"
+)
+```
+
+All synced/cloned tables land in `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase`. Echo the resolved destination so the operator sees exactly where data is written.
+
+**Shared PostgreSQL -> Delta type map** (used by BOTH modes so tables land identically typed; matches the Lakebase CDF type mapping):
+
+| PostgreSQL type | Delta type | Note |
+|---|---|---|
+| `BOOLEAN` | `BOOLEAN` | |
+| `SMALLINT` / `INT` / `INTEGER` / `BIGINT` | `SMALLINT` / `INT` / `BIGINT` | |
+| `SERIAL` / `BIGSERIAL` | `BIGINT` | drop the sequence default |
+| `TEXT` / `VARCHAR(n)` / `CHAR(n)` | `STRING` | |
+| `JSONB` / `JSON` | `STRING` | stored as JSON text |
+| `NUMERIC(p,s)` / `DECIMAL(p,s)` | `DECIMAL(p,s)` | fall back to `STRING` if precision > 38 or unbounded |
+| `DATE` | `DATE` | |
+| `TIMESTAMP` | `TIMESTAMP_NTZ` | |
+| `TIMESTAMPTZ` | `TIMESTAMP` | |
+| `REAL` / `FLOAT` / `DOUBLE PRECISION` | `FLOAT` / `DOUBLE` | |
+| `ARRAY` / composite / `geometry` / `geography` / `vector` / `hstore` | `STRING` | no direct Delta equivalent |
+
+### Step 3 — Branch on `{enable_lakebase_cdf}`
+
+```
+if {enable_lakebase_cdf} == true:  attempt the CDF path (Step 3B). On Risk A/B failure -> announce, set sync_mode="clone", run the clone path (Step 3A).
+else (default false):              run the clone path (Step 3A) directly; sync_mode="clone".
+```
+
+Track a `sync_mode` variable (`"clone"` or `"cdf"`) — it is captured in the gate so the state file records which path actually ran.
+
+#### Step 3A — Clone path (default / fallback; fully programmatic)
+
+A one-time, point-in-time snapshot of the operational Lakebase tables into Delta. **It carries no change history** (no `_pg_change_type`); re-run this step to refresh.
+
+1. **Read the authoritative DDL from the app.** Read `<APP_ROOT>/server/server.ts` and regex-extract every `CREATE TABLE IF NOT EXISTS ${DB_SCHEMA}.<table> ( ... )` block. Build a `{table: [(column, pg_type, nullable, is_pk), ...]}` map. Use these names verbatim — never invent or guess column names (`databricks-expert-agent` rule). If `server.ts` has no DDL blocks, STOP and report (there is nothing to clone).
+
+```python
+import re, pathlib
+src = pathlib.Path("<APP_ROOT>/server/server.ts").read_text()
+# match: CREATE TABLE IF NOT EXISTS ${DB_SCHEMA}.<table> ( <cols> )
+blocks = re.findall(r''CREATE TABLE IF NOT EXISTS\s+\$\{DB_SCHEMA\}\.(\w+)\s*\((.*?)\)\s*;'', src, re.DOTALL)
+print("tables found:", [b[0] for b in blocks])
+```
+
+2. **Create the Delta tables** in the destination schema by translating each column via the Step 2 type map. Drop PG-only clauses (`SERIAL`/`DEFAULT`/`REFERENCES`/inline `PRIMARY KEY`); keep `NOT NULL`. Run one `spark.sql("CREATE TABLE IF NOT EXISTS \`{lakehouse_default_catalog}\`.\`{user_schema_prefix}_lakebase\`.<table> ( ... )")` per table.
+
+3. **Load current data (one-time).** Mint a short-lived Lakebase token, connect with `psycopg2`, and copy each table:
+
+```python
+from databricks.sdk import WorkspaceClient
+import psycopg2, pandas as pd
+w = WorkspaceClient()
+cred = w.api_client.do("POST", "/api/2.0/postgres/credentials",
+                       body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"})
+token = cred["token"] if isinstance(cred, dict) else cred
+user = w.current_user.me().user_name
+conn = psycopg2.connect(host="<lakebase_host>", port=5432, dbname="databricks_postgres",
+                        user=user, password=token, sslmode="require")
+for tbl in ["<table>", ...]:
+    pdf = pd.read_sql(f''SELECT * FROM "<source_pg_schema>"."{tbl}"'', conn)
+    sdf = spark.createDataFrame(pdf)
+    sdf.write.mode("overwrite").saveAsTable(
+        f"`{lakehouse_default_catalog}`.`{user_schema_prefix}_lakebase`.{tbl}")
+conn.close()
+```
+
+4. **Verify** each Delta table''s `SELECT count(*)` matches the Postgres `SELECT count(*) FROM "<source_pg_schema>"."<table>"`. Echo a per-table row-count table. Set `sync_mode = "clone"`.
+
+#### Step 3B — CDF path (opt-in: `{enable_lakebase_cdf}` = true)
+
+Lakebase Change Data Feed streams every insert/update/delete from the WAL into UC managed Delta `lb_<table>_history` tables (system columns `_pg_change_type`, `_pg_lsn`, `_pg_xid`, `_timestamp`, `_sort_by`). Two runtime risks gate it; **if either fails, print an explicit notice and fall back to Step 3A** (do NOT hard stop):
+
+- **Risk A — destination storage (make-or-break).** CDF cannot target a default-storage catalog. Check read-only and, if it is default storage (or the CDF preview is not enabled), announce and fall back:
+
+```python
+c = w.catalogs.get("{lakehouse_default_catalog}")
+print("storage_root:", getattr(c, "storage_root", None), "| type:", getattr(c, "catalog_type", None))
+# null/empty external storage_root => default storage => CDF unsupported here => fall back to clone
+```
+
+  Announce verbatim when falling back: `"Lakebase CDF is not available in this workspace (destination catalog uses default storage / preview disabled). Falling back to a one-time clone. Re-run with a non-default-storage catalog for live CDC."`
+
+- **Risk B — starting the feed.** On this runtime the SDK has no `postgres` module and the `databricks postgres` CLI is blocked, so a programmatic "start feed" may not exist. First probe for a route read-only (e.g. `GET`/`POST` under `/api/2.0/postgres/.../change_data_feed`); if none is reachable, this becomes an **operator UI handoff** — print the exact path: *Lakebase Postgres app → project `{user_app_name}` → branch `production` → Change Data Feed tab → Start*, with source database `databricks_postgres`, source schema `<source_pg_schema>`, destination catalog `{lakehouse_default_catalog}`, destination schema `{user_schema_prefix}_lakebase`.
+
+Steps (only after Risk A clears):
+
+1. **Set `REPLICA IDENTITY FULL`** on every source table (required for full before/after change capture) via `psycopg2` against `databricks_postgres`:
+
+```sql
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT table_schema, table_name FROM information_schema.tables
+           WHERE table_schema = ''<source_pg_schema>'' AND table_type = ''BASE TABLE''
+  LOOP EXECUTE format(''ALTER TABLE %I.%I REPLICA IDENTITY FULL;'', r.table_schema, r.table_name);
+  END LOOP;
+END $$;
+```
+
+2. **Start the feed** (programmatic route if Risk-B probe found one; otherwise the operator UI handoff above). Schema-level scope: all current + future tables in `<source_pg_schema>` are included; empty tables are skipped until they have ≥1 row.
+3. **Verify ingest.** Poll `SELECT * FROM wal2delta.tables` (via `psycopg2`) until tables show `STREAMING` with a non-`-` `committed_lsn`, then confirm the `lb_<table>_history` Delta tables exist in `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase` (`spark.sql SHOW TABLES`) and sample `_pg_change_type`. Note the ~15-second flush latency. Set `sync_mode = "cdf"`.
+
+### Step 4 — Verify and lock state
+
+Echo a final summary: `sync_mode`, the destination schema, the table list, and per-table row counts (clone) or `committed_lsn`/status (CDF).
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "sync_from_lakebase"`, `gate: "Lakebase->lakehouse sync live"`, `captured: {sync_mode, dest_schema, tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** Step 0''s `enter` MUST locate — or, if this is the first prompt of the track, bootstrap-create — the canonical live state file at `<app_root>/.vibecoding-state.md` (never the temporary `example/…` bootstrap path). The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to that file, then **re-read it and echo the appended section to prove the write landed**. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Lakebase->lakehouse sync live` — the Lakebase tables are synced into `{lakehouse_default_catalog}.{user_schema_prefix}_lakebase` and verified. In **clone** mode (`sync_mode = "clone"`), every table from `<APP_ROOT>/server/server.ts`''s DDL exists in the destination schema with row counts matching Postgres. In **CDF** mode (`sync_mode = "cdf"`), the `lb_<table>_history` Delta tables exist and `wal2delta.tables` reports `STREAMING`. NO new Unity Catalog catalog was created or registered, and NO `databricks database create-database-catalog` / `databricks auth login` was run. If CDF was requested but unavailable, the fallback to clone was explicitly announced and `sync_mode` records `"clone"`.',
+'',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- =============================================================================
 -- SEED FORK EXAMPLES (Genie Code / CoDA)
@@ -20845,6 +26267,109 @@ Some workspaces return the Metric View under `tables` instead of `metric_views` 
 'Help me create a Genie space from my PRD personas, attach the Metric View and its detail tables, and let me review the config before it''s created.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- gagent_describe v2: the expected_output column_configs sample uses the version 2 fields `enable_format_assistance` / `enable_entity_matching` (v1 `build_value_dictionary` is rejected in a version 2 export) (supersedes input_id 65)
+INSERT INTO ${catalog}.${schema}.section_input_prompts 
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1342, 'gagent_describe',
+'**Create a Genie Agent scoped from the PRD personas. Attach the governed Metric View for measures AND its base detail table(s) one grain below for row-level questions, then review the serialized config before you create the space.**
+
+Read `docs/design_prd.md`, `docs/genie_brief.md`, and `.vibecoding-state.md` first — the agent''s users and topics come straight from the PRD''s personas and User Journeys, and the exact Metric View name is the one recorded in state.
+
+**Prior step, implicit approval.** If Step 5 left a synonym diff shown but not yet applied to the Metric View, my running this prompt approves it: apply those synonyms to the Metric View first, then create the agent.
+
+Create a Genie space (Genie Agent) for {use_case_title}. This agent answers questions about what my team reviews for {use_case_title}. Its users are the PRD personas, and they typically ask about the top two or three topics in the brief.
+
+Attach two kinds of data source, both read from `.vibecoding-state.md`:
+
+- The governed **Metric View** (the FQN recorded in state) — the source for every measure/metric.
+- The **base detail table(s) one grain below** that Metric View (the fact table(s) it aggregates from), which still carry the row-level and narrative columns — individual records, descriptions, free text — the Metric View drops. Attach these so the agent can answer "show / list / export the individual records" questions the Metric View structurally can''t.
+
+Do NOT attach the whole raw `{chapter_3_lakehouse_catalog}.{chapter_3_lakehouse_schema}` schema — only the Metric View plus the one-grain-below detail table(s). On the detail table''s lookup columns (the identifiers and categories users name), enable entity matching so user-named values resolve.
+
+Validate the config and, after creation, confirm the Metric View actually resolved before you call the step done. The live workspace may store the Metric View under `data_sources.tables` rather than `data_sources.metric_views` — either is fine as long as it validates and resolves; don''t fail the step over the slot name.
+
+Show me the space''s serialized config before you create it, then create it.
+
+Once the space is created and confirmed, print a clickable link to it — `{host}/genie/rooms/{genie_space_id}?o={o}` (`host` = your workspace URL, `o` = the workspace id) — so I can open it directly for the next steps.
+
+Record the space id and the gate result in `.vibecoding-state.md`.',
+'',
+'Describe the Genie Agent (Genie Accelerator)',
+'Create a Genie space (Genie Agent) from the PRD personas, attach the governed Metric View for measures plus its base detail table(s) one grain below for row-level questions, validate the config, and review before creating',
+65,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` and write every artifact under it.
+
+## 1️⃣ How To Apply
+
+Copy the prompt, paste it into a Genie Code Agent chat, and press Enter. Review the serialized config (that the Metric View is attached for measures and the base detail table(s) for row-level questions, and that the config validates and the Metric View resolves), then let Genie Code create the space and capture its id.
+
+## 2️⃣ What Are We Building?
+
+A **Genie Agent** (space) scoped to `{use_case_title}`, with the governed Metric View as its measure source **and** the base detail table(s) one grain below for row-level questions, plus a plain-language description of what it answers. Its space id is saved to `.vibecoding-state.md` for the next steps.
+
+```mermaid
+flowchart LR
+  mv["governed Metric View<br/>(measures)"] --> space["Genie space (Agent)"]
+  detail["base detail table(s)<br/>one grain below (row detail)"] --> space
+  prd["PRD personas<br/>+ User Journeys"] --> space
+  space --> cfg["validate + review config<br/>(MV resolves; slot-agnostic)"]
+  cfg -->|"create"| id["space id → .vibecoding-state.md"]
+```
+
+The agent answers **metrics** from the governed Metric View (never re-deriving them off raw tables) and **row-level detail** from the one-grain-below table — the two together cover the PRD journeys the Metric View alone can''t.
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How it''s used here |
+|----------|-------------------|
+| **MV for measures, detail for rows** | The governed Metric View answers every metric via `MEASURE()`; the base detail table(s) one grain below answer row-level/listing questions the MV can''t |
+| **Not the whole raw schema** | Only the Metric View + its one-grain-below detail table(s) are attached, never the upstream raw schema |
+| **Entity matching on lookups** | Entity matching on the detail table''s identifier/category columns resolves the values users name |
+| **PRD-driven scope** | Users and topics come from PRD personas/journeys, not invented |
+| **Validate + confirm resolves** | The config is validated and the Metric View is confirmed to resolve before the step is done — the slot key (`metric_views` vs `tables`) is not asserted |
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Read the scope + sources** — Genie Code reads `design_prd.md` + brief for the personas/topics, and reads the Metric View FQN and its base detail table(s) from `.vibecoding-state.md`.
+2. **Mint the shell** — it creates the space with `createAsset(assetType:"genie", …)`.
+3. **Attach + describe** — it attaches the Metric View (measures) and the one-grain-below detail table(s) (row detail), enables entity matching on the detail lookup columns, and writes a plain-language scope.
+4. **Validate, review, create** — it validates the config, shows it, creates on your OK, then confirms the Metric View resolved and saves the space id to state.
+
+### Reference: the PATCH gotcha (and the slot)
+
+Populate the space with `PATCH /api/2.0/genie/spaces/{id}` — **never** `PATCH /api/2.0/data-rooms/{id}`, which wipes the config. This runs from a workspace/Genie surface, not a bundle-editor page. The live API may return the Metric View under `data_sources.tables`; validate and confirm it resolves rather than asserting the slot.',
+'## Expected Deliverables
+
+- A live Genie space (Genie Agent) for `{use_case_title}` with a plain-language scope
+- The governed Metric View attached for measures AND the base detail table(s) one grain below for row-level questions (not the whole raw schema)
+- Entity matching enabled on the detail table''s lookup columns
+- Config validated and the Metric View confirmed to resolve (slot-agnostic — `metric_views` or `tables`)
+- Space id saved to `.vibecoding-state.md`
+
+**Sample — the data_sources shape (yours will differ):**
+
+```json
+{
+  "data_sources": {
+    "metric_views": ["{lakehouse_default_catalog}.{user_schema_prefix}_gold.fleet_defect_history_metrics"],
+    "tables": [
+      {
+        "identifier": "{chapter_3_lakehouse_catalog}.{chapter_3_lakehouse_schema}.defect_report",
+        "column_configs": [
+          {"column_name": "aircraft_registration", "enable_format_assistance": true, "enable_entity_matching": true}
+        ]
+      }
+    ]
+  },
+  "title": "{use_case_title} — Agent"
+}
+```
+
+Some workspaces return the Metric View under `tables` instead of `metric_views` — validate and confirm it resolves rather than asserting the slot.',
+'Help me create a Genie space from my PRD personas, attach the Metric View and its detail tables, and let me review the config before it''s created.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Step 7 (Genie Accelerator · Genie Agent): Author Instructions - bypass_llm=TRUE (Type B; PATCH serialized_space, one lean text_instructions entry)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -21346,6 +26871,49 @@ Record the space id and the gate result in `<STATE_FILE>`.
 **➡️ Next step.** Author lean general instructions (Step 7) — a `MEASURE()`-vs-detail routing rule and a scope boundary.',
 '',
 true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
+-- gagent_describe (genie-code fork) v3: column_configs use only the version 2 fields `enable_format_assistance` / `enable_entity_matching`; the v1 names are rejected in a version 2 export (supersedes input_id 1023)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1343, 'gagent_describe', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+**Create a Genie Agent scoped from the PRD personas. Attach the governed Metric View (for measures) AND its base detail table(s) one grain below (for row-level questions), validate the serialized config, and review it before you create the space.**
+
+**Genie Code navigation:** the space is minted with the native `createAsset(assetType:"genie", tableIdentifiers=[…])` shell, then populated with `PATCH /api/2.0/genie/spaces/{id}` using the full body. **Never `PATCH /api/2.0/data-rooms/{id}`** — it silently wipes the space. Run this from a **workspace / Genie surface**, not a bundle-editor page. Leans on `semantic-layer/04-genie-space-export-import-api` (the `serialized_space` contract, the `_assert_sql_arrays` validator, and `sort_genie_config`) and `03-genie-space-patterns`.
+
+Read `<ARTIFACT_ROOT>/docs/design_prd.md`, `<ARTIFACT_ROOT>/docs/genie_brief.md`, and `<STATE_FILE>` first — the agent''s users and the topics it covers come straight from the PRD''s personas and User Journeys, and the exact Metric View FQN is the one recorded in state.
+
+**Prior step, implicit approval.** If Step 5 left a synonym diff shown but not yet applied to the Metric View, my running this prompt approves it: rebuild the Metric View with those synonyms (`CREATE OR REPLACE`) and record it in `<STATE_FILE>` first, then create the agent. Don''t re-ask about the previous step.
+
+Create a Genie space (Genie Agent) for {use_case_title}. This agent answers questions about what my team reviews for {use_case_title}. Its users are the PRD personas, and they typically ask about the top two or three topics in the brief.
+
+Attach two kinds of data source, read from `<STATE_FILE>`:
+
+- The governed **Metric View** (the FQN recorded in state) — the source for every measure/metric.
+- The **base detail table(s) one grain below** that Metric View (the fact table(s) it aggregates from), which still carry the row-level and narrative columns — individual records, descriptions, free text — the Metric View drops. Attach these so the agent can answer "show / list / export the individual records" questions the Metric View structurally can''t.
+
+Do NOT attach the whole raw `{chapter_3_lakehouse_catalog}.{chapter_3_lakehouse_schema}` schema — only the Metric View plus the one-grain-below detail table(s). On the detail table''s lookup columns (the identifiers and categories users name), set `column_configs` with the version 2 fields `enable_format_assistance` and `enable_entity_matching` (the v1 names `get_example_values` / `build_value_dictionary` are rejected in a version 2 export).
+
+Build the full `serialized_space`, run `_assert_sql_arrays` and `sort_genie_config` on it before the POST/PATCH, then after creation GET it back with `?include_serialized_space=true` and confirm the Metric View resolved. The live workspace may return the Metric View under `data_sources.tables` rather than `data_sources.metric_views` — accept either as long as it validates and resolves; do not fail the step over the slot name.
+
+Show me the space''s serialized config before you create it, then create it.
+
+**Open + auto-navigate (so the space-scoped tools/skills load).** Once the space is created and GET-confirmed, call `openAsset(assetType:"genie", assetId=<genie_space_id>)` to navigate me onto the new space''s page — Genie Code''s space-scoped native tools/skills only load on the asset page, and the next steps (Author Instructions → Verified Queries → Optimize) run there. `openAsset` is best-effort for `genie` assets, so ALWAYS print a clickable link as the guaranteed fallback: `{host}/genie/rooms/{genie_space_id}?o={o}`, built with the pre-authenticated `w` (`host = w.config.host`, `o = w.get_workspace_id()`).
+
+Record the space id and the gate result in `<STATE_FILE>`.
+
+**State-lock:** after the space is created, append this step''s Per-Step Log entry, gate result, and the captured `genie_space_id` to `<STATE_FILE>`, then re-read to confirm the write landed.
+
+**Gate:** `Agent scaffolded` — a live Genie space exists for `{use_case_title}` with a plain-language scope; the governed Metric View is attached for measures AND the base detail table(s) one grain below are attached for row-level questions (the whole raw schema is NOT attached); the config was validated (`_assert_sql_arrays`) and the Metric View is GET-confirmed to resolve (slot-agnostic); the serialized config was reviewed before creation; the space id is recorded in `<STATE_FILE>`.
+
+**➡️ Next step.** Author lean general instructions (Step 7) — a `MEASURE()`-vs-detail routing rule and a scope boundary.',
+'',
+true, 3, true, current_timestamp(), current_timestamp(), current_user());
 
 -- gagent_optimize (genie-code fork) — native page-locked benchmark loop (runBenchmarks/getBenchmarkResults + benchmark-failure-analysis skill), append-only 6-mode fixers, 2-3 iterations, ask_genie fallback; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
@@ -23247,6 +28815,280 @@ After initial sync, Snapshot and Triggered modes need explicit triggers via REST
 - [ ] Sync status confirmed healthy for each table
 - [ ] Row counts verified in Lakebase', true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- insights_reverse_sync (default, version 2)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1338, 'insights_reverse_sync', '> **Insights path.** This copy is used only by the Insights view. There is no Bronze/Silver/Gold bundle and no `gold_layer_design.md`; your governed Metric View, Genie space and dashboard came from the Genie Accelerator steps, and their base tables may live in any schema.
+
+Reverse-sync the gold Lakehouse tables into Lakebase as synced tables. Before this step Lakebase has no data; after it, each synced table is created in dependency order, healthy, and row-count-verified in Lakebase.
+
+This will involve the following steps:
+
+- **Read the plan docs** — `<artifact_root>`-anchored paths.
+- **Pre-flight** — confirm the endpoint caps did not drift (read-only).
+- **Enable CDF** — on Delta sources for TRIGGERED candidates only (gated).
+- **Create the synced tables** — via the REST client, in dependency order.
+- **Poll and verify** — poll each to a healthy state, then verify row counts in Lakebase.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT use the `postgres` SDK module, the retired Provisioned `database` API, or the `databricks postgres` CLI. Synced tables are created with the pre-authenticated REST client (`w.api_client.do`); you are already authenticated — never run `databricks auth login`.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create synced tables with `databricks.sdk.service.postgres` (**absent** in this runtime — SDK 0.67.0), `databricks.sdk.service.database.DatabaseInstancesAPI` (the **retired** Provisioned `database` API — Provisioned Lakebase is retired; use the `postgres` REST endpoints), or the `databricks postgres` CLI (**blocked** on Genie Code). ❌ **NEVER** run `databricks auth login` / `databricks auth token` — `runDatabricksCli` and the `w` client are already pre-authenticated to `{workspace_url}`.
+
+✅ Create / poll / verify synced tables with the pre-authenticated `WorkspaceClient` via `executeCode`: `w.api_client.do("POST" | "GET" | "DELETE", "/api/2.0/postgres/synced_tables…")`. ✅ Enabling Change Data Feed on a **source Delta table** with `spark.sql` IS allowed here — it is a source-table property, not a synced-table create (the bundle-only invariant from the data-layer forks does not apply to a one-off `ALTER TABLE` on an already-deployed Gold table).
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "activation_reverse_sync"` and `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop`
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the data-product bundle whose `.vibecoding-state.md` is the activation track''s live state file (the SAME one Step 32 wrote). Referred to below as `<DP_BUNDLE_ROOT>`.
+
+If `enter` reports the prior gate is not `Synced tables planned`, STOP — finish the **Design & Provision Synced Tables** step (32) first. If `enter` has not run in this thread, run it now. (Resilience: if that gate is absent yet `<artifact_root>/docs/reverse_etl.md` AND a provisioned `primary` endpoint both exist, provisioning already happened and the gate write was likely missed — reconcile by re-running Step 32''s `exit` to record it, rather than silently proceeding or re-provisioning.)
+
+**On resume after a context reset:** trust the live state file over any chat summary — a synced table already created and healthy is DONE; before recreating, GET it first (`/api/2.0/postgres/synced_tables/{synced_table_id}`) and skip if already `ONLINE`.
+
+### Step 1 — Read the plan docs (`<artifact_root>`-anchored paths, NOT `@docs/…`)
+
+Read these back at runtime; do NOT restate their values in the prompt:
+
+- `<artifact_root>/docs/reverse_etl.md` — authoritative environment block (workspace, catalog, `user_app_name`/project, `production` branch, endpoint, `databricks_postgres` database, `{user_schema_prefix}` Postgres schema, mode, and the cost-control block).
+- `<artifact_root>/docs/activation_sync_plan.md` — the source of truth for which objects to sync, PKs, sync modes, type notes, and dependency order.
+- The source tables listed in `activation_sync_plan.md` (fully qualified names, any schema) — confirm each one is **materialized** and holds real rows with a read-only `SELECT count(*)` (synced tables copy live data). If `<artifact_root>/docs/gold_layer_design.md` exists, also cross-check names and columns against it. If a source table is missing or empty, STOP and report it.
+- The UC schema the synced tables land in, `{lakehouse_default_catalog}.{user_schema_prefix}` — check it exists read-only (`w.schemas.get(...)`). If it does not, create just that schema (`CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{user_schema_prefix}`). Never create a catalog.
+
+### Step 2 — Pre-flight: confirm the endpoint caps did not drift (read-only)
+
+Before the first create, read-only GET the endpoint and confirm it still matches `reverse_etl.md`:
+
+```python
+ep = w.api_client.do(
+    "GET",
+    "/api/2.0/postgres/projects/<user_app_name>/branches/production/endpoints/primary",
+)
+# assert min_cu == 0.5, max_cu == 2.0, suspend_timeout_duration == "1800s"
+```
+
+If sizing has drifted, STOP and re-apply from Step 32 (re-run the **Design & Provision Synced Tables** provisioning step) — do NOT call `update-endpoint` here.
+
+### Step 3 — Enable CDF on Delta sources for TRIGGERED candidates only (gated)
+
+For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed. **Skip SNAPSHOT, and skip any non-Delta source** (Iceberg / materialized view) — those sync as SNAPSHOT here and `ALTER TABLE … delta.enableChangeDataFeed` fails on them (Automatic CDF is the preview path for non-Delta TRIGGERED, out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32. Gate each with a format check so you never attempt CDF on a non-Delta source:
+
+```python
+fmt = spark.sql("DESCRIBE DETAIL <cat>.<schema>.<source>").collect()[0].asDict().get("format")
+if fmt == "delta":
+    spark.sql("ALTER TABLE <cat>.<schema>.<source> SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+else:
+    print(f"skip CDF — <source> is {fmt}, not delta (SNAPSHOT only)")
+```
+
+If every candidate in `activation_sync_plan.md` is SNAPSHOT (the workshop default), Step 3 is a no-op — skip it entirely and go to Step 4.
+
+### Step 4 — Create each synced table via the REST client (dependency order)
+
+For each candidate in `activation_sync_plan.md`, in dependency order (dims before facts), POST with the **unwrapped `SyncedTable` body** and `synced_table_id` as a **query parameter** (the create-body shape pinned for the Autoscaling `/postgres/` route — the fields go directly under `spec`, NOT nested inside an extra `"synced_table"` wrapper):
+
+```python
+synced_table_id = "{lakehouse_default_catalog}.{user_schema_prefix}." + name + "_synced"
+body = {
+    "name": synced_table_id,
+    "spec": {
+        "source_table_full_name": "<cat>.<schema>.<gold_source>",
+        "branch": "projects/{user_app_name}/branches/production",   # Autoscaling target
+        "primary_key_columns": [ ... ],                              # from the sync plan
+        "scheduling_policy": "SNAPSHOT",   # or "TRIGGERED"; NEVER "CONTINUOUS"
+        "postgres_database": "databricks_postgres",
+        "create_database_objects_if_missing": True,
+    },
+}
+# NOTE: there is no `postgres_schema` field. The Postgres schema is taken from the
+# middle component of synced_table_id ({lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced
+# -> Postgres schema {user_schema_prefix}, NOT public, NOT _gold). Set it via that middle component.
+op = w.api_client.do(
+    "POST", "/api/2.0/postgres/synced_tables",
+    query={"synced_table_id": synced_table_id}, body=body,
+)
+```
+
+🔴 **Confirm field-exactness on the FIRST create.** The body shape is pinned from probing, but if the first POST returns a validation error, advance it (read the error, adjust the offending field) BEFORE looping the rest — do not blast the whole candidate list against an unverified body. Synced names MUST differ from source, end in `_synced`, and be `[A-Za-z0-9_]+` only.
+
+**Bin-pack into one pipeline (cost) — then trigger it ONCE:**
+1. Create the FIRST candidate WITHOUT `existing_pipeline_id` (default pipeline); poll it to healthy, then read `pid = st.get("pipeline_id")` (top-level field on the synced-table GET).
+2. Create every REMAINING candidate WITH `"existing_pipeline_id": pid` in `spec` (do NOT also set `new_pipeline_spec` — at most one of the two).
+3. 🔴 **A bin-packed table does NOT auto-run.** Once the first table finished, the shared pipeline is IDLE, so a table added via `existing_pipeline_id` stays `SYNCED_TABLE_OFFLINE` forever if you only wait (this is the 15-minute stall). After the LAST create, trigger the shared pipeline exactly ONCE, THEN poll the rest to healthy:
+
+```python
+w.api_client.do("POST", f"/api/2.0/pipelines/{pid}/updates", body={"full_refresh": False})
+```
+
+(This POST is permitted by the executeCode action-safety checker — it is a pipeline run, not a `postgres` project/endpoint mutation.)
+
+### Step 5 — Poll the long-running operation to a healthy state
+
+Poll the synced table''s OWN `status.detailed_state` until a terminal healthy `SYNCED_TABLE_*` value — it is the source of truth on the Autoscaling `/postgres/` route. The create response also returns a long-running `Operation`, but `GET /api/2.0/{op_name}` MAY 404 on this route, so treat it as best-effort and gate on `detailed_state`, NOT on the operation. Cap at 15 minutes per table:
+
+```python
+import time
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+deadline = time.time() + 900
+state = ""
+while time.time() < deadline:
+    st = w.api_client.do("GET", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+    state = (st.get("status") or {}).get("detailed_state", "")   # authoritative signal
+    if state in HEALTHY or state in FAILED:
+        break
+    time.sleep(10)
+# (the create''s Operation name is best-effort only: GET /api/2.0/{op_name} MAY 404 on this route)
+# healthy terminal states: SYNCED_TABLE_ONLINE / SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE /
+#   SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE / SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE
+# failed states: SYNCED_TABLE_OFFLINE_FAILED / SYNCED_TABLE_ONLINE_PIPELINE_FAILED
+# (there is NO *_SNAPSHOT_UPDATED state — a completed SNAPSHOT lands in ONLINE_NO_PENDING_UPDATE)
+```
+
+If `detailed_state` reaches `SYNCED_TABLE_OFFLINE_FAILED` or `SYNCED_TABLE_ONLINE_PIPELINE_FAILED`, surface the full `status` payload, then DELETE and recreate — never edit in place:
+
+```python
+w.api_client.do("DELETE", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+```
+
+(The `Operation` path is best-effort and may 404 on the `/postgres/` route — `status.detailed_state` from the synced-table GET is authoritative; gate on it, not on the operation.)
+
+### Step 6 — Verify row counts in Lakebase
+
+Confirm each synced table landed rows. Prefer the no-connection paths; drop to Postgres only if you need a live read:
+
+1. **PRIMARY (authoritative, no DB connection):** read `status.synced_row_count` from the Step 5 GET and confirm it is non-zero and matches the Gold source `SELECT count(*)`.
+2. **FALLBACK (no DB connection):** Spark SQL on the synced UC object — `spark.sql("SELECT count(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced").collect()`.
+3. **Live Postgres read (`psycopg2`, pre-installed):** this DOES work from serverless, but the credentials response returns a token with **no username**, so you MUST supply the full recipe or it fails with a SASL auth error:
+
+```python
+cred = w.api_client.do(
+    "POST", "/api/2.0/postgres/credentials",
+    body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"},
+)
+import psycopg2
+conn = psycopg2.connect(
+    host=lakebase_host,                    # from reverse_etl.md
+    port=5432,
+    dbname="databricks_postgres",
+    user=w.current_user.me().user_name,    # NOT in the credential payload — you must supply it
+    password=cred.get("token"),
+    sslmode="require",
+)
+#   SELECT count(*) FROM {user_schema_prefix}.<table>_synced
+```
+
+Use path 3 only for a live Postgres read; for a row-count check, paths 1-2 are faster and cannot SASL-fail. (Do NOT conclude "psycopg2 does not work from serverless" — downstream steps, the app build and CDF discovery, use `psycopg2` with this exact recipe, so it must be correct, not avoided.)
+
+Confirm counts are non-zero and consistent with the Gold source row counts.
+
+### Cost re-checks (hard limits — re-enforced here in case Step 32 was skipped)
+
+- **CONTINUOUS sync mode is banned.** Never POST `scheduling_policy: "CONTINUOUS"`. Convert any CONTINUOUS candidate to SNAPSHOT (or TRIGGERED with a `>=24h` cron for a Delta source) and update the plan before calling the API.
+- **Honor the TRIGGERED cron floor** (`triggered_min_cron_interval` from `reverse_etl.md`, default 24h). Reject any cron tighter than the floor.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only — each extra endpoint is independently billable.
+- **Do NOT call `update-endpoint`** — endpoint sizing was set by Step 32''s bundle and must stay at the recorded values.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.', '', 'Copy the Data for the App (Insights)', 'Insights copy of Create Synced Tables: sources come from the sync plan by fully qualified name, with no Gold design required.', 33, '> **Insights path.** This copy is used only by the Insights view. There is no Bronze/Silver/Gold bundle and no `gold_layer_design.md`; your governed Metric View, Genie space and dashboard came from the Genie Accelerator steps, and their base tables may live in any schema.
+
+## 1️⃣ How To Apply
+
+Copy the prompt above, start a **new Agent chat** in your coding assistant, and paste it.
+
+### Prerequisite
+
+**Run this in your cloned Template Repository.**
+
+Ensure you have:
+- ✅ Completed **Design & Provision Synced Tables** (Step 32) — `reverse_etl.md` + `activation_sync_plan.md` exist and the Lakebase project is provisioned
+- ✅ **Materialized Gold tables** — the Gold pipeline has run and the `{user_schema_prefix}` Gold tables referenced in `activation_sync_plan.md` hold real rows (synced tables copy live data, not `gold_layer_design.md`)
+- ✅ The cost-capped `primary` endpoint reachable (sizing unchanged from Step 32)
+
+### Steps to Apply
+
+**Step 1:** Start a new Agent thread in your coding assistant
+**Step 2:** Copy the prompt and paste it into your coding assistant
+**Step 3:** The assistant reads the sync plan + Gold design and enables CDF where needed
+**Step 4:** It creates one synced table per candidate (in dependency order), then **polls** each to a healthy state
+**Step 5:** It **verifies** row counts in Lakebase and stops
+
+> **Client note — same outcome (synced tables created and healthy), different auth plumbing:**
+> - **IDE (Cursor/Copilot):** you authenticate to the workspace, then the assistant drives the Databricks API to create and poll each synced table.
+> - **Genie Code:** runs already authenticated inside the workspace, so it calls the same API directly — no login step.
+
+---
+
+## 2️⃣ What Are We Building?
+
+**Synced Tables** that replicate your Gold layer into Lakebase PostgreSQL so the operational app can read low-latency rows. Each candidate is created, polled to health, and verified — in dependency order so dimensions exist before facts.
+
+```mermaid
+flowchart LR
+  plan["activation_sync_plan.md (candidates, PKs, modes)"] --> cdf["Enable CDF on Delta TRIGGERED sources only"]
+  cdf --> create["Create synced tables (dims → facts)"]
+  create --> poll["Poll until healthy (≤ 15 min)"]
+  poll -->|healthy| verify["Verify row counts in Lakebase"]
+  poll -->|failed| recreate["Delete + recreate (never edit in place)"]
+  recreate --> create
+```
+
+A synced table is **healthy** once its state reaches a terminal "online" value — the first load has finished and the table is ready to serve reads.
+
+---
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How It''s Used Here |
+|----------|--------------------|
+| **Write-time CDF only where valid** | Write-time Change Data Feed is enabled only on Delta sources backing TRIGGERED candidates — never on Iceberg, materialized views, TVFs, or metric views (it fails there); non-Delta sources sync as SNAPSHOT |
+| **DELETE + recreate** | A wrong definition is deleted and recreated, never edited in place, so state stays consistent |
+| **Cost re-checks** | CONTINUOUS stays banned, the ≥24h cron floor is honored, and no new branch/endpoint is created — re-enforced here in case Step 32 was skipped |
+| **Dependency ordering** | Dims sync before facts so foreign-key targets land first |
+
+---
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Pre-flight** — the assistant reads the plan docs and confirms the endpoint caps did not drift from `reverse_etl.md`.
+2. **CDF gate** — it turns on Change Data Feed for each Delta source behind a TRIGGERED candidate (skipping non-Delta sources, where it doesn''t apply).
+3. **Create** — it creates one synced table per candidate in dependency order, so dimensions land before the facts that reference them.
+4. **Poll** — it waits for each table to finish its first load and reach a healthy state (≤15 min), deleting and recreating any that fail.
+5. **Verify** — it confirms each table landed a non-zero row count in Lakebase before handing off.
+
+### Reference: Capacity Constraints
+
+- Each synced table uses up to **16 connections** to the Lakebase database
+- Total logical data limit: **16 TB** across all synced tables (recommended <1 TB per table that needs refreshes)
+- Up to **20 synced tables per source** table
+- A **full refresh temporarily double-counts** the old + new copies toward the 16 TB quota until the new sync completes
+- Schema evolution: only **additive changes** for Triggered mode
+- Throughput: ~150 rows/sec/CU (Triggered), ~2,000 rows/sec/CU (Snapshot)
+
+### Reference: Scheduling Subsequent Syncs
+
+After initial sync, Snapshot and Triggered modes need explicit triggers via REST API or Lakeflow Jobs cron schedule.
+
+### Docs
+
+- [Synced Tables](https://docs.databricks.com/aws/en/oltp/projects/sync-tables)
+- [createSyncedTable REST API](https://docs.databricks.com/api/workspace/postgres/createsyncedtable)', '## Expected Output
+
+- [ ] CDF enabled on required source tables
+- [ ] All synced tables created in dependency order
+- [ ] Sync status confirmed healthy for each table
+- [ ] Row counts verified in Lakebase', true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- insights_reverse_sync (genie-code fork)
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -23433,6 +29275,193 @@ Confirm counts are non-zero and consistent with the Gold source row counts.
 **State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
 
 **Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.', '', true, 1, true, current_timestamp(), current_timestamp(), current_user());
+
+-- insights_reverse_sync (genie-code fork, version 2)
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1339, 'insights_reverse_sync', 'genie-code', '> **Insights path.** This copy is used only by the Insights view. There is no Bronze/Silver/Gold bundle and no `gold_layer_design.md`; your governed Metric View, Genie space and dashboard came from the Genie Accelerator steps, and their base tables may live in any schema.
+
+Reverse-sync the gold Lakehouse tables into Lakebase as synced tables. Before this step Lakebase has no data; after it, each synced table is created in dependency order, healthy, and row-count-verified in Lakebase.
+
+This will involve the following steps:
+
+- **Read the plan docs** — `<artifact_root>`-anchored paths.
+- **Pre-flight** — confirm the endpoint caps did not drift (read-only).
+- **Enable CDF** — on Delta sources for TRIGGERED candidates only (gated).
+- **Create the synced tables** — via the REST client, in dependency order.
+- **Poll and verify** — poll each to a healthy state, then verify row counts in Lakebase.
+
+The steps below are the prescriptive runbook for those actions; follow them in order.
+
+**Genie Code — this is a prescriptive runbook. Follow the steps in order. Do NOT improvise paths, do NOT use bare relative paths, do NOT use `@`-mentions, and do NOT use the `postgres` SDK module, the retired Provisioned `database` API, or the `databricks postgres` CLI. Synced tables are created with the pre-authenticated REST client (`w.api_client.do`); you are already authenticated — never run `databricks auth login`.**
+
+### 🔴 Non-negotiable execution rule (read before anything)
+
+❌ **NEVER** create synced tables with `databricks.sdk.service.postgres` (**absent** in this runtime — SDK 0.67.0), `databricks.sdk.service.database.DatabaseInstancesAPI` (the **retired** Provisioned `database` API — Provisioned Lakebase is retired; use the `postgres` REST endpoints), or the `databricks postgres` CLI (**blocked** on Genie Code). ❌ **NEVER** run `databricks auth login` / `databricks auth token` — `runDatabricksCli` and the `w` client are already pre-authenticated to `{workspace_url}`.
+
+✅ Create / poll / verify synced tables with the pre-authenticated `WorkspaceClient` via `executeCode`: `w.api_client.do("POST" | "GET" | "DELETE", "/api/2.0/postgres/synced_tables…")`. ✅ Enabling Change Data Feed on a **source Delta table** with `spark.sql` IS allowed here — it is a source-table property, not a synced-table create (the bundle-only invariant from the data-layer forks does not apply to a one-off `ALTER TABLE` on an already-deployed Gold table).
+
+### Step 0 — Resolve your environment (once, before anything else)
+
+Run `skills/vibecoding-state` operation `enter` with `prompt_id: "activation_reverse_sync"` and `require_prior_gate: {prompt_id: "activation_table_design", gate: "Synced tables planned"}`. Read the resolved `## Environment Capabilities` values and use them literally:
+
+- `client_context` = `genie_code`
+- `artifact_root` = your workshop project root (e.g. `/Workspace/Users/<your-email>/vibe-coding-workshop`), a **git clone** of the workshop repo so generated bundles/apps/docs build in a git working tree and are recognized as Databricks Asset Bundles; the skill tree is **copied** to `/Workspace/Users/<your-email>/.assistant/skills/vibe-coding-workshop` for discovery (skills load from there via `skill_ref_root`, NOT from `artifact_root`)
+- `skill_ref_root` = `skills/vibe-coding-workshop`
+- `dp_bundle_root` = `<artifact_root>/{user_schema_prefix}_{use_case_slug}_dab` — the data-product bundle whose `.vibecoding-state.md` is the activation track''s live state file (the SAME one Step 32 wrote). Referred to below as `<DP_BUNDLE_ROOT>`.
+
+If `enter` reports the prior gate is not `Synced tables planned`, STOP — finish the **Design & Provision Synced Tables** step (32) first. If `enter` has not run in this thread, run it now. (Resilience: if that gate is absent yet `<artifact_root>/docs/reverse_etl.md` AND a provisioned `primary` endpoint both exist, provisioning already happened and the gate write was likely missed — reconcile by re-running Step 32''s `exit` to record it, rather than silently proceeding or re-provisioning.)
+
+**On resume after a context reset:** trust the live state file over any chat summary — a synced table already created and healthy is DONE; before recreating, GET it first (`/api/2.0/postgres/synced_tables/{synced_table_id}`) and skip if already `ONLINE`.
+
+### Step 1 — Read the plan docs (`<artifact_root>`-anchored paths, NOT `@docs/…`)
+
+Read these back at runtime; do NOT restate their values in the prompt:
+
+- `<artifact_root>/docs/reverse_etl.md` — authoritative environment block (workspace, catalog, `user_app_name`/project, `production` branch, endpoint, `databricks_postgres` database, `{user_schema_prefix}` Postgres schema, mode, and the cost-control block).
+- `<artifact_root>/docs/activation_sync_plan.md` — the source of truth for which objects to sync, PKs, sync modes, type notes, and dependency order.
+- The source tables listed in `activation_sync_plan.md` (fully qualified names, any schema) — confirm each one is **materialized** and holds real rows with a read-only `SELECT count(*)` (synced tables copy live data). If `<artifact_root>/docs/gold_layer_design.md` exists, also cross-check names and columns against it. If a source table is missing or empty, STOP and report it.
+- The UC schema the synced tables land in, `{lakehouse_default_catalog}.{user_schema_prefix}` — check it exists read-only (`w.schemas.get(...)`). If it does not, create just that schema (`CREATE SCHEMA IF NOT EXISTS {lakehouse_default_catalog}.{user_schema_prefix}`). Never create a catalog.
+
+### Step 2 — Pre-flight: confirm the endpoint caps did not drift (read-only)
+
+Before the first create, read-only GET the endpoint and confirm it still matches `reverse_etl.md`:
+
+```python
+ep = w.api_client.do(
+    "GET",
+    "/api/2.0/postgres/projects/<user_app_name>/branches/production/endpoints/primary",
+)
+# assert min_cu == 0.5, max_cu == 2.0, suspend_timeout_duration == "1800s"
+```
+
+If sizing has drifted, STOP and re-apply from Step 32 (re-run the **Design & Provision Synced Tables** provisioning step) — do NOT call `update-endpoint` here.
+
+### Step 3 — Enable CDF on Delta sources for TRIGGERED candidates only (gated)
+
+For every **Delta-sourced TRIGGERED** candidate, enable write-time Change Data Feed. **Skip SNAPSHOT, and skip any non-Delta source** (Iceberg / materialized view) — those sync as SNAPSHOT here and `ALTER TABLE … delta.enableChangeDataFeed` fails on them (Automatic CDF is the preview path for non-Delta TRIGGERED, out of scope for this workshop). TVFs and metric views are not valid sources and must have been resolved to underlying tables in Step 32. Gate each with a format check so you never attempt CDF on a non-Delta source:
+
+```python
+fmt = spark.sql("DESCRIBE DETAIL <cat>.<schema>.<source>").collect()[0].asDict().get("format")
+if fmt == "delta":
+    spark.sql("ALTER TABLE <cat>.<schema>.<source> SET TBLPROPERTIES (delta.enableChangeDataFeed = true)")
+else:
+    print(f"skip CDF — <source> is {fmt}, not delta (SNAPSHOT only)")
+```
+
+If every candidate in `activation_sync_plan.md` is SNAPSHOT (the workshop default), Step 3 is a no-op — skip it entirely and go to Step 4.
+
+### Step 4 — Create each synced table via the REST client (dependency order)
+
+For each candidate in `activation_sync_plan.md`, in dependency order (dims before facts), POST with the **unwrapped `SyncedTable` body** and `synced_table_id` as a **query parameter** (the create-body shape pinned for the Autoscaling `/postgres/` route — the fields go directly under `spec`, NOT nested inside an extra `"synced_table"` wrapper):
+
+```python
+synced_table_id = "{lakehouse_default_catalog}.{user_schema_prefix}." + name + "_synced"
+body = {
+    "name": synced_table_id,
+    "spec": {
+        "source_table_full_name": "<cat>.<schema>.<gold_source>",
+        "branch": "projects/{user_app_name}/branches/production",   # Autoscaling target
+        "primary_key_columns": [ ... ],                              # from the sync plan
+        "scheduling_policy": "SNAPSHOT",   # or "TRIGGERED"; NEVER "CONTINUOUS"
+        "postgres_database": "databricks_postgres",
+        "create_database_objects_if_missing": True,
+    },
+}
+# NOTE: there is no `postgres_schema` field. The Postgres schema is taken from the
+# middle component of synced_table_id ({lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced
+# -> Postgres schema {user_schema_prefix}, NOT public, NOT _gold). Set it via that middle component.
+op = w.api_client.do(
+    "POST", "/api/2.0/postgres/synced_tables",
+    query={"synced_table_id": synced_table_id}, body=body,
+)
+```
+
+🔴 **Confirm field-exactness on the FIRST create.** The body shape is pinned from probing, but if the first POST returns a validation error, advance it (read the error, adjust the offending field) BEFORE looping the rest — do not blast the whole candidate list against an unverified body. Synced names MUST differ from source, end in `_synced`, and be `[A-Za-z0-9_]+` only.
+
+**Bin-pack into one pipeline (cost) — then trigger it ONCE:**
+1. Create the FIRST candidate WITHOUT `existing_pipeline_id` (default pipeline); poll it to healthy, then read `pid = st.get("pipeline_id")` (top-level field on the synced-table GET).
+2. Create every REMAINING candidate WITH `"existing_pipeline_id": pid` in `spec` (do NOT also set `new_pipeline_spec` — at most one of the two).
+3. 🔴 **A bin-packed table does NOT auto-run.** Once the first table finished, the shared pipeline is IDLE, so a table added via `existing_pipeline_id` stays `SYNCED_TABLE_OFFLINE` forever if you only wait (this is the 15-minute stall). After the LAST create, trigger the shared pipeline exactly ONCE, THEN poll the rest to healthy:
+
+```python
+w.api_client.do("POST", f"/api/2.0/pipelines/{pid}/updates", body={"full_refresh": False})
+```
+
+(This POST is permitted by the executeCode action-safety checker — it is a pipeline run, not a `postgres` project/endpoint mutation.)
+
+### Step 5 — Poll the long-running operation to a healthy state
+
+Poll the synced table''s OWN `status.detailed_state` until a terminal healthy `SYNCED_TABLE_*` value — it is the source of truth on the Autoscaling `/postgres/` route. The create response also returns a long-running `Operation`, but `GET /api/2.0/{op_name}` MAY 404 on this route, so treat it as best-effort and gate on `detailed_state`, NOT on the operation. Cap at 15 minutes per table:
+
+```python
+import time
+HEALTHY = {"SYNCED_TABLE_ONLINE", "SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE",
+           "SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE", "SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE"}
+FAILED  = {"SYNCED_TABLE_OFFLINE_FAILED", "SYNCED_TABLE_ONLINE_PIPELINE_FAILED"}
+deadline = time.time() + 900
+state = ""
+while time.time() < deadline:
+    st = w.api_client.do("GET", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+    state = (st.get("status") or {}).get("detailed_state", "")   # authoritative signal
+    if state in HEALTHY or state in FAILED:
+        break
+    time.sleep(10)
+# (the create''s Operation name is best-effort only: GET /api/2.0/{op_name} MAY 404 on this route)
+# healthy terminal states: SYNCED_TABLE_ONLINE / SYNCED_TABLE_ONLINE_NO_PENDING_UPDATE /
+#   SYNCED_TABLE_ONLINE_TRIGGERED_UPDATE / SYNCED_TABLE_ONLINE_CONTINUOUS_UPDATE
+# failed states: SYNCED_TABLE_OFFLINE_FAILED / SYNCED_TABLE_ONLINE_PIPELINE_FAILED
+# (there is NO *_SNAPSHOT_UPDATED state — a completed SNAPSHOT lands in ONLINE_NO_PENDING_UPDATE)
+```
+
+If `detailed_state` reaches `SYNCED_TABLE_OFFLINE_FAILED` or `SYNCED_TABLE_ONLINE_PIPELINE_FAILED`, surface the full `status` payload, then DELETE and recreate — never edit in place:
+
+```python
+w.api_client.do("DELETE", f"/api/2.0/postgres/synced_tables/{synced_table_id}")
+```
+
+(The `Operation` path is best-effort and may 404 on the `/postgres/` route — `status.detailed_state` from the synced-table GET is authoritative; gate on it, not on the operation.)
+
+### Step 6 — Verify row counts in Lakebase
+
+Confirm each synced table landed rows. Prefer the no-connection paths; drop to Postgres only if you need a live read:
+
+1. **PRIMARY (authoritative, no DB connection):** read `status.synced_row_count` from the Step 5 GET and confirm it is non-zero and matches the Gold source `SELECT count(*)`.
+2. **FALLBACK (no DB connection):** Spark SQL on the synced UC object — `spark.sql("SELECT count(*) FROM {lakehouse_default_catalog}.{user_schema_prefix}.<table>_synced").collect()`.
+3. **Live Postgres read (`psycopg2`, pre-installed):** this DOES work from serverless, but the credentials response returns a token with **no username**, so you MUST supply the full recipe or it fails with a SASL auth error:
+
+```python
+cred = w.api_client.do(
+    "POST", "/api/2.0/postgres/credentials",
+    body={"endpoint": "projects/{user_app_name}/branches/production/endpoints/primary"},
+)
+import psycopg2
+conn = psycopg2.connect(
+    host=lakebase_host,                    # from reverse_etl.md
+    port=5432,
+    dbname="databricks_postgres",
+    user=w.current_user.me().user_name,    # NOT in the credential payload — you must supply it
+    password=cred.get("token"),
+    sslmode="require",
+)
+#   SELECT count(*) FROM {user_schema_prefix}.<table>_synced
+```
+
+Use path 3 only for a live Postgres read; for a row-count check, paths 1-2 are faster and cannot SASL-fail. (Do NOT conclude "psycopg2 does not work from serverless" — downstream steps, the app build and CDF discovery, use `psycopg2` with this exact recipe, so it must be correct, not avoided.)
+
+Confirm counts are non-zero and consistent with the Gold source row counts.
+
+### Cost re-checks (hard limits — re-enforced here in case Step 32 was skipped)
+
+- **CONTINUOUS sync mode is banned.** Never POST `scheduling_policy: "CONTINUOUS"`. Convert any CONTINUOUS candidate to SNAPSHOT (or TRIGGERED with a `>=24h` cron for a Delta source) and update the plan before calling the API.
+- **Honor the TRIGGERED cron floor** (`triggered_min_cron_interval` from `reverse_etl.md`, default 24h). Reject any cron tighter than the floor.
+- **Do NOT create new branches or endpoints.** Reuse the existing `production` branch and `primary` endpoint only — each extra endpoint is independently billable.
+- **Do NOT call `update-endpoint`** — endpoint sizing was set by Step 32''s bundle and must stay at the recorded values.
+
+**State-lock:** this prompt runs between an `enter` (Step 0) and an `exit`. After the gate passes, run `skills/vibecoding-state` op `exit` — params: `prompt_id: "activation_reverse_sync"`, `gate: "Synced tables live"`, `captured: {synced_schema, synced_tables}`. **This `enter`/`exit` pair is a mandatory ritual, not advisory.** The closing `exit` MUST append this prompt''s Per-Step Log entry, Gate result, and `captured` vars to the canonical live state file at `<dp_bundle_root>/.vibecoding-state.md`, then **re-read it and echo the appended section to prove the write landed**. Perform the `enter`/`exit` writes with `executeCode` `open(path,"w").write(...)` — NOT `editAsset`/`workspaceUpdateFile`, which are scoped to the current page''s folder tree; the state file lives INSIDE `<dp_bundle_root>` so it is reachable from the bundle-editor page. **Gate completion rule:** this prompt is NOT complete until that re-read confirms the appended entry — the chat summary is NOT the state store.
+
+**Gate:** `Synced tables live` — every candidate in `<artifact_root>/docs/activation_sync_plan.md` was created via `w.api_client.do POST /api/2.0/postgres/synced_tables` (unwrapped `SyncedTable` body, `synced_table_id` query param), polled to a healthy `detailed_state` within the 15-minute cap (any bin-packed table triggered its shared pipeline once via `POST /api/2.0/pipelines/{pid}/updates`), and `SELECT count(*)` (or `status.synced_row_count`) returns non-zero rows consistent with the Gold source. No synced table used `CONTINUOUS`; CDF was enabled only on Delta TRIGGERED sources (never on Metric Views / TVFs / Iceberg); no new branch/endpoint was created; `update-endpoint` and `auth login` were never run.', '', true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
 -- insights_genie_in_app (default)
 INSERT INTO ${catalog}.${schema}.section_input_prompts

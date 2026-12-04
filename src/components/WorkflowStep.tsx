@@ -10,6 +10,7 @@ import { ImageGallery } from './ImageGallery';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 import { colorClasses } from '../constants/colorClasses';
 import type { ColorType } from '../constants/colorClasses';
+import { isStepRequired } from '../constants/workflowSections';
 import { apiClient, type GeneratedContent } from '../api/client';
 import { VerificationLinks } from './VerificationLinks';
 import { SkillBlueprintTab, SkillBlueprintFullScreenModal } from './SkillBlueprintTab';
@@ -17,6 +18,9 @@ import { useSkillBlueprint } from '../hooks/useSkillBlueprint';
 import { BorderBeamButton } from './BorderBeamButton';
 import { ExpandableErrorBanner } from './ExpandableErrorBanner';
 import { useReadOnly } from '../contexts/ReadOnlyContext';
+
+const TRUNCATION_FALLBACK_MESSAGE =
+  'Generation stopped at the token limit. The output may be incomplete — click Regenerate.';
 
 interface WorkflowStepProps {
   icon: ReactNode;
@@ -31,8 +35,12 @@ interface WorkflowStepProps {
   useCase?: string;
   /** When true, removes outer container styles (for embedding in tabs) */
   embedded?: boolean;
-  /** Callback when prompt is generated (for session tracking) */
-  onPromptGenerated?: (stepNumber: number, promptText: string) => void;
+  /**
+   * Callback when prompt is generated (for session tracking). `truncated` is set
+   * when a run finishes (whether it hit the token limit); the periodic saves
+   * while streaming leave it undefined.
+   */
+  onPromptGenerated?: (stepNumber: number, promptText: string, truncated?: boolean) => void;
   /** Step number for session tracking */
   stepNumber?: number;
   /** Pre-loaded prompt from session restore */
@@ -59,6 +67,10 @@ interface WorkflowStepProps {
   onNavigateNext?: () => void;
   /** When set, disables the Generate button and shows this as a tooltip reason */
   generateDisabledReason?: string;
+  /** The stored prompt (initialPrompt) was cut off at the token limit: warn while it is shown */
+  initiallyTruncated?: boolean;
+  /** An advisory notice shown at the top of the expanded step (e.g. an upstream step was truncated) */
+  notice?: string;
 }
 
 // Snapshots shouldAnimate when the tab mounts, so the parent marking the
@@ -95,6 +107,8 @@ export function WorkflowStep({
   onToggleSkip,
   onNavigateNext,
   generateDisabledReason,
+  initiallyTruncated = false,
+  notice,
 }: WorkflowStepProps) {
   const readOnly = useReadOnly();
   const colors = colorClasses[color];
@@ -112,6 +126,8 @@ export function WorkflowStep({
   // Ref to accumulate streaming content — survives re-renders without forced sync rendering
   const streamBufferRef = useRef('');
   const rafIdRef = useRef<number>(0);
+  // Set when the current generation hit the token limit (warning arrives before done).
+  const truncatedRunRef = useRef(false);
   
   // State for fetched content
   const [generatedContent, setGeneratedContent] = useState<GeneratedContent | null>(null);
@@ -122,6 +138,9 @@ export function WorkflowStep({
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamedPrompt, setStreamedPrompt] = useState('');
   const [truncationWarning, setTruncationWarning] = useState<string | null>(null);
+  // The output of the last truncated run. The output is still stored for the step, so
+  // the banner stays up while that output is displayed, until a regenerate replaces it.
+  const [truncatedOutput, setTruncatedOutput] = useState<string | null>(null);
   
   const [showGeneratedPrompt, setShowGeneratedPrompt] = useState(false);
   const [activeTab, setActiveTab] = useState<'prompt' | 'how_to_apply' | 'expected_output' | 'skill_blueprint'>('prompt');
@@ -146,9 +165,11 @@ export function WorkflowStep({
 
     // Reset buffer and state
     streamBufferRef.current = '';
+    truncatedRunRef.current = false;
     setIsLoadingPrompt(true);
     setIsStreaming(true);
     setTruncationWarning(null);
+    setTruncatedOutput(null);
     setPromptError(null);
     setRetryStatus(null);
     setStreamedPrompt('');
@@ -205,8 +226,9 @@ export function WorkflowStep({
           source: 'llm_generated',
           model: model,
         }));
+        setTruncatedOutput(truncatedRunRef.current ? streamBufferRef.current : null);
         if (onPromptGenerated && stepNumber && streamBufferRef.current) {
-          onPromptGenerated(stepNumber, streamBufferRef.current);
+          onPromptGenerated(stepNumber, streamBufferRef.current, truncatedRunRef.current);
         }
       },
       (error: string) => {
@@ -225,9 +247,8 @@ export function WorkflowStep({
       undefined,
       (code, message) => {
         if (code === 'max_tokens') {
-          setTruncationWarning(
-            message || 'Generation stopped at the token limit. The PRD may be incomplete — try Re-generate or shorten the use case description.'
-          );
+          truncatedRunRef.current = true;
+          setTruncationWarning(message || TRUNCATION_FALLBACK_MESSAGE);
         }
       }
     );
@@ -246,6 +267,7 @@ export function WorkflowStep({
     setStreamedPrompt('');
     setIsStreaming(false);
     setTruncationWarning(null);
+    setTruncatedOutput(null);
     
     setTimeout(() => {
       handleGeneratePrompt();
@@ -265,6 +287,7 @@ export function WorkflowStep({
     setStreamedPrompt('');
     setIsStreaming(false);
     setTruncationWarning(null);
+    setTruncatedOutput(null);
   }
 
   useEffect(() => {
@@ -348,6 +371,14 @@ export function WorkflowStep({
   const hasPrompt = !title.includes('Branding & Design Iteration') && !title.includes('Final Interactive Demo Experience');
   const showGenerateButton = hasPrompt && !isSkipped;
   const isPrdStep = sectionTag === 'prd_generation';
+  // Only while the displayed prompt is the truncated run's output, or the stored
+  // prompt that was saved as truncated (the flag survives a reload).
+  const shownTruncationWarning =
+    truncationWarning && !isStreaming && truncatedOutput !== null && promptText === truncatedOutput
+      ? truncationWarning
+      : initiallyTruncated && !isStreaming && !!initialPrompt && promptText === initialPrompt
+        ? TRUNCATION_FALLBACK_MESSAGE
+        : null;
   
   const isPromptComplete = showGeneratedPrompt && !isStreaming && !isLoadingPrompt && !!promptText;
   
@@ -381,6 +412,12 @@ export function WorkflowStep({
             <h3 className={`text-ui-lg font-semibold text-foreground leading-tight ${isComplete ? 'line-through opacity-50' : ''}`}>
               {title}
             </h3>
+            {/* Display-only Required / Optional tag */}
+            {stepNumber !== undefined && (
+              <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded flex-shrink-0">
+                {isStepRequired(stepNumber) ? 'Required' : 'Optional'}
+              </span>
+            )}
             {isComplete && (
               <span className="text-emerald-400 text-ui-xs font-medium bg-emerald-900/30 px-1.5 py-0.5 rounded">✓ Done</span>
             )}
@@ -506,6 +543,7 @@ export function WorkflowStep({
               Retrying ({retryStatus.attempt} of {retryStatus.maxAttempts}) &mdash; {retryStatus.reason}...
             </div>
           )}
+          {notice && <TruncationWarningBanner message={notice} className="mt-3" />}
           {/* Error message */}
           {!isStreaming && promptError && (
             <ExpandableErrorBanner
@@ -632,12 +670,16 @@ export function WorkflowStep({
                   copied={copied}
                   onCopy={onCopy}
                   title={`${title} - Generated Prompt`}
-                  truncationWarning={truncationWarning}
+                  truncationWarning={shownTruncationWarning}
                 />
               ) : (
                 <>
-                  {truncationWarning && !isStreaming && (
-                    <TruncationWarningBanner message={truncationWarning} className="mb-3" />
+                  {shownTruncationWarning && (
+                    <TruncationWarningBanner
+                      message={shownTruncationWarning}
+                      className="mb-3"
+                      onRetry={showGenerateButton && !readOnly ? handleRegenerate : undefined}
+                    />
                   )}
                   <MarkdownContent 
                     ref={promptContentRef}

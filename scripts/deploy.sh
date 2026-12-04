@@ -42,6 +42,8 @@
 #   ./scripts/deploy.sh --skip-permissions     # Skip permission setup
 #   ./scripts/deploy.sh --code-only            # Quick deploy (builds frontend + syncs + deploys)
 #   ./scripts/deploy.sh --watch                # Continuous sync on file changes
+#   ./scripts/deploy.sh --force-recreate       # Allow deleting YOUR existing app/Lakebase instance
+#                                              # when the bundle deploy hits "already exists"
 #
 # REQUIREMENTS:
 #   - Databricks CLI (authenticated via `databricks auth login`)
@@ -100,6 +102,7 @@ PERMISSIONS_ONLY=false
 PROFILE=""
 AUTO_APPROVE=false
 TABLES_RECREATE=false
+FORCE_RECREATE=false
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -153,6 +156,10 @@ while [[ $# -gt 0 ]]; do
             AUTO_APPROVE=true
             shift
             ;;
+        --force-recreate)
+            FORCE_RECREATE=true
+            shift
+            ;;
         --help|-h)
             echo "Usage: $0 [options]"
             echo ""
@@ -170,6 +177,9 @@ while [[ $# -gt 0 ]]; do
             echo "  --skip-build             Skip frontend build (for backend-only changes)"
             echo "  --watch, -w              Continuous sync mode (auto-syncs on file changes)"
             echo "  --yes, --auto-approve    Skip the destructive-action confirmation prompt"
+            echo "  --force-recreate         Allow deleting an existing app/Lakebase instance that YOU own"
+            echo "                           (needed when the bundle deploy fails with 'already exists';"
+            echo "                           other users' resources are never deleted)"
             echo "  --help, -h               Show this help"
             echo ""
             echo "Quick UI Update Examples:"
@@ -291,7 +301,7 @@ wait_for_app_deletion() {
     local interval=5
     print_step "Waiting for app '$app_name' to be fully removed..."
     while [[ $elapsed -lt $max_wait ]]; do
-        if ! databricks apps get "$app_name" $PROFILE_FLAG 2>/dev/null | grep -q '"name"'; then
+        if ! databricks apps get "$app_name" --output json $PROFILE_FLAG 2>/dev/null | grep -q '"name"'; then
             print_success "App '$app_name' confirmed deleted"
             return 0
         fi
@@ -303,10 +313,103 @@ wait_for_app_deletion() {
     return 0
 }
 
-# Find and delete stale apps (CRASHED/UNAVAILABLE/ERROR) to free OAuth slots
+# Ownership guard: succeeds only when the resource's creator is the current user.
+# kind = app | instance. Sets RESOURCE_CREATOR (empty when it could not be read).
+# Fail safe: an unreadable creator counts as NOT owned, so nothing gets deleted.
+RESOURCE_CREATOR=""
+assert_owned_by_me() {
+    local kind=$1
+    local name=$2
+    local raw=""
+    RESOURCE_CREATOR=""
+    case "$kind" in
+        app)
+            raw=$(databricks apps get "$name" --output json $PROFILE_FLAG 2>/dev/null) || raw=""
+            ;;
+        instance)
+            raw=$(databricks api get "/api/2.0/database/instances/$name" $PROFILE_FLAG 2>/dev/null) || raw=""
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+    RESOURCE_CREATOR=$(echo "$raw" | $PYTHON_BIN -c "
+import sys, json
+try:
+    print(json.load(sys.stdin).get('creator', '') or '')
+except Exception:
+    print('')
+" 2>/dev/null) || RESOURCE_CREATOR=""
+    [[ -n "$RESOURCE_CREATOR" && -n "${CURRENT_USER:-}" ]] || return 1
+    local creator_lc me_lc
+    creator_lc=$(printf '%s' "$RESOURCE_CREATOR" | tr '[:upper:]' '[:lower:]')
+    me_lc=$(printf '%s' "$CURRENT_USER" | tr '[:upper:]' '[:lower:]')
+    [[ "$creator_lc" == "$me_lc" ]]
+}
+
+# Stop unless the user opted in to deleting their own existing resource.
+# $1 = description of what would be deleted, e.g. "The app 'x'".
+require_force_recreate() {
+    local what=$1
+    if [[ "$FORCE_RECREATE" == true ]]; then
+        return 0
+    fi
+    print_error "$what already exists and is owned by you ($CURRENT_USER), so it was NOT deleted."
+    echo -e "  Deleting it destroys its data and configuration. If you intend to recreate it, re-run with ${CYAN}--force-recreate${NC}:"
+    echo -e "    ${CYAN}./vibe2value deploy --full --force-recreate${NC}"
+    echo -e "    ${CYAN}./scripts/deploy.sh --target $TARGET --force-recreate${NC}"
+    echo -e "  Otherwise set a different ${CYAN}app.name${NC} in ${CYAN}user-config.yaml${NC} and run ${CYAN}./vibe2value configure${NC}."
+    exit 1
+}
+
+# Print why a name collision is not ours to resolve, then stop. Deletes nothing.
+refuse_foreign_resource() {
+    local kind=$1
+    local name=$2
+    if [[ -n "$RESOURCE_CREATOR" ]]; then
+        print_error "The $kind '$name' already exists and is owned by $RESOURCE_CREATOR, not by you ($CURRENT_USER)."
+    else
+        print_error "The $kind '$name' already exists and its owner could not be determined (not verified as yours)."
+    fi
+    echo -e "  This name collides with someone else's resource in the workspace. ${BOLD}Nothing was deleted.${NC}"
+    echo -e "  Set a different ${CYAN}app.name${NC} in ${CYAN}user-config.yaml${NC}, then run:"
+    echo -e "    ${CYAN}./vibe2value configure${NC}"
+    echo -e "    ${CYAN}./vibe2value deploy --full${NC}"
+    exit 1
+}
+
+# The bundle deploy failed with "already exists": remove OUR stale app/instance, then retry.
+# Reads DEPLOY_OUTPUT. Never deletes a resource the current user does not own.
+remove_preexisting_resources() {
+    if echo "$DEPLOY_OUTPUT" | grep -qi "failed to create app\|databricks_app"; then
+        if ! assert_owned_by_me app "$APP_NAME"; then
+            refuse_foreign_resource app "$APP_NAME"
+        fi
+        require_force_recreate "The app '$APP_NAME'"
+        print_step "Removing pre-existing app: $APP_NAME"
+        databricks apps delete "$APP_NAME" $PROFILE_FLAG 2>/dev/null || true
+        wait_for_app_deletion "$APP_NAME"
+    fi
+
+    if [[ "$LAKEBASE_MODE" == "provisioned" ]] \
+        && echo "$DEPLOY_OUTPUT" | grep -qi "failed to create database\|databricks_database"; then
+        if ! assert_owned_by_me instance "$LAKEBASE_INSTANCE"; then
+            refuse_foreign_resource "Lakebase instance" "$LAKEBASE_INSTANCE"
+        fi
+        require_force_recreate "The Lakebase instance '$LAKEBASE_INSTANCE'"
+        print_step "Removing pre-existing Lakebase instance: $LAKEBASE_INSTANCE"
+        databricks api delete "/api/2.0/database/instances/$LAKEBASE_INSTANCE" $PROFILE_FLAG 2>/dev/null || true
+        sleep 10
+        print_success "Removed stale instance"
+    fi
+}
+
+# Find and delete the CURRENT USER'S stale apps (CRASHED/UNAVAILABLE/ERROR) to free OAuth slots.
+# Other users' apps are never candidates, even when crashed. Returns 0 only if at least one
+# app was actually deleted.
 cleanup_stale_apps() {
     local current_app=$1
-    print_step "Scanning workspace for stale apps to free OAuth integration slots..."
+    print_step "Scanning workspace for your stale apps to free OAuth integration slots..."
     local stale_apps
     stale_apps=$(databricks apps list --output json $PROFILE_FLAG 2>/dev/null | $PYTHON_BIN -c "
 import sys, json
@@ -314,29 +417,61 @@ try:
     data = json.load(sys.stdin)
     apps = data if isinstance(data, list) else data.get('apps', [])
     current = sys.argv[1] if len(sys.argv) > 1 else ''
+    me = (sys.argv[2] if len(sys.argv) > 2 else '').strip().lower()
     for app in apps:
         name = app.get('name', '')
         status = app.get('status', {})
         state = status.get('state', '') if isinstance(status, dict) else ''
-        if name != current and state in ('CRASHED', 'UNAVAILABLE', 'ERROR', 'DELETED'):
+        creator = (app.get('creator') or '').strip().lower()
+        if me and creator == me and name != current and state in ('CRASHED', 'UNAVAILABLE', 'ERROR', 'DELETED'):
             print(name)
 except Exception:
     pass
-" "$current_app") || true
+" "$current_app" "$CURRENT_USER") || true
 
     if [[ -z "$stale_apps" ]]; then
-        print_warning "No stale apps found in this workspace"
+        print_warning "No stale apps owned by you found in this workspace"
         return 1
     fi
 
-    local count=0
+    print_step "Stale apps owned by $CURRENT_USER:"
     while IFS= read -r app; do
         [[ -z "$app" ]] && continue
-        print_step "Deleting stale app: $app"
-        databricks apps delete "$app" $PROFILE_FLAG 2>/dev/null || true
-        count=$((count + 1))
+        echo -e "    - $app"
     done <<< "$stale_apps"
-    print_success "Deleted $count stale app(s). Waiting for cleanup to propagate..."
+
+    if [[ "$FORCE_RECREATE" != true ]]; then
+        print_error "These apps were NOT deleted: removing them needs explicit opt-in."
+        echo -e "  Re-run with ${CYAN}--force-recreate${NC} to delete them:"
+        echo -e "    ${CYAN}./vibe2value deploy --full --force-recreate${NC}"
+        echo -e "    ${CYAN}./scripts/deploy.sh --target $TARGET --force-recreate${NC}"
+        echo -e "  Or delete them yourself: ${CYAN}databricks apps delete <name>${NC}"
+        exit 1
+    fi
+
+    local deleted=0
+    local failed=0
+    while IFS= read -r app; do
+        [[ -z "$app" ]] && continue
+        if ! assert_owned_by_me app "$app"; then
+            print_warning "Skipping $app: ownership could not be confirmed"
+            failed=$((failed + 1))
+            continue
+        fi
+        print_step "Deleting stale app: $app"
+        if databricks apps delete "$app" $PROFILE_FLAG 2>/dev/null; then
+            deleted=$((deleted + 1))
+        else
+            print_warning "Could not delete $app"
+            failed=$((failed + 1))
+        fi
+    done <<< "$stale_apps"
+
+    [[ $failed -gt 0 ]] && print_warning "$failed stale app(s) could not be deleted"
+    if [[ $deleted -eq 0 ]]; then
+        return 1
+    fi
+    print_success "Deleted $deleted stale app(s). Waiting for cleanup to propagate..."
     sleep 15
     return 0
 }
@@ -448,7 +583,11 @@ for line in open('$PROJECT_ROOT/user-config.yaml'):
         in_lakebase = stripped.startswith('lakebase:')
         continue
     if in_lakebase and stripped.startswith('mode:'):
-        val = stripped.split(':', 1)[1].strip().strip('\"').strip(\"'\")
+        val = stripped.split(':', 1)[1].strip()
+        if val[:1] in ('\"', \"'\"):
+            val = val[1:].split(val[0], 1)[0]
+        else:
+            val = val.split('#', 1)[0].strip()
         if val: print(val)
         break
 " 2>/dev/null) || true
@@ -606,6 +745,41 @@ for b in json.load(sys.stdin):
     fi
 }
 
+# True when app.yaml turns Lakebase on (USE_LAKEBASE = "true").
+app_yaml_uses_lakebase() {
+    grep -q 'name: USE_LAKEBASE' app.yaml 2>/dev/null \
+        && grep -A1 'name: USE_LAKEBASE' app.yaml | grep -q '"true"'
+}
+
+# Poll discover_lakebase_host a bounded number of times after the bundle deploy: the endpoint
+# can still be provisioning right after `bundle deploy` returns. Interval is overridable
+# (LAKEBASE_DISCOVERY_RETRY_SECONDS) so tests do not have to wait. Sets TARGET_LAKEBASE_HOST.
+wait_for_lakebase_host() {
+    local max_tries=${LAKEBASE_DISCOVERY_MAX_TRIES:-6}
+    local interval=${LAKEBASE_DISCOVERY_RETRY_SECONDS:-10}
+    local attempt=1
+    while [[ $attempt -le $max_tries ]]; do
+        print_step "Waiting for the Lakebase host (attempt $attempt/$max_tries)..."
+        discover_lakebase_host
+        [[ -n "$TARGET_LAKEBASE_HOST" ]] && return 0
+        [[ $attempt -lt $max_tries ]] && sleep "$interval"
+        attempt=$((attempt + 1))
+    done
+    return 1
+}
+
+# A full deploy must not finish "successfully" with Lakebase on and a blank host in app.yaml
+# (the app would then start without a database). Same stance as the code-only path.
+fail_if_lakebase_host_missing() {
+    if app_yaml_uses_lakebase; then
+        print_error "Lakebase is on in app.yaml but its host could not be found after the bundle deploy."
+        echo -e "  The Lakebase endpoint may still be provisioning. Check it with:"
+        echo -e "    ${CYAN}databricks postgres list-endpoints <branch>${NC}"
+        echo -e "  Once it is ready, re-run: ${CYAN}./vibe2value deploy --full${NC}"
+        exit 1
+    fi
+}
+
 update_app_yaml_lakebase() {
     if [[ -n "$TARGET_LAKEBASE_HOST" ]]; then
         sed -i.bak '/name: LAKEBASE_HOST/{n;s|value: ".*"|value: "'"$TARGET_LAKEBASE_HOST"'"|;}' app.yaml
@@ -684,7 +858,7 @@ if [[ "$CODE_ONLY" == true ]]; then
         echo ""
         
         # app.yaml is regenerated with a blank host by configure; the app then runs without Lakebase.
-        if grep -q 'name: USE_LAKEBASE' app.yaml && grep -A1 'name: USE_LAKEBASE' app.yaml | grep -q '"true"' \
+        if app_yaml_uses_lakebase \
             && grep -A1 'name: LAKEBASE_HOST' app.yaml | grep -q 'value: ""'; then
             print_step "Filling in the Lakebase host in app.yaml..."
             discover_lakebase_host
@@ -811,21 +985,10 @@ if [[ "$TABLES_ONLY" != true && "$PERMISSIONS_ONLY" != true ]]; then
 
     if [[ "$BUNDLE_DEPLOY_OK" != true ]]; then
 
-        if echo "$DEPLOY_OUTPUT" | grep -q "already exists"; then
+        if echo "$DEPLOY_OUTPUT" | grep -qi "already exists"; then
             print_warning "Detected pre-existing resources from a previous attempt. Cleaning up..."
 
-            if echo "$DEPLOY_OUTPUT" | grep -q "failed to create app\|databricks_app"; then
-                print_step "Removing pre-existing app: $APP_NAME"
-                databricks apps delete "$APP_NAME" $PROFILE_FLAG 2>/dev/null || true
-                wait_for_app_deletion "$APP_NAME"
-            fi
-
-            if echo "$DEPLOY_OUTPUT" | grep -q "failed to create database\|databricks_database"; then
-                print_step "Removing pre-existing Lakebase instance: $LAKEBASE_INSTANCE"
-                databricks api delete "/api/2.0/database/instances/$LAKEBASE_INSTANCE" $PROFILE_FLAG 2>/dev/null || true
-                sleep 10
-                print_success "Removed stale instance"
-            fi
+            remove_preexisting_resources
 
             print_step "Retrying bundle deploy..."
             if ! databricks bundle deploy -t "$TARGET" $PROFILE_FLAG 2>&1; then
@@ -900,6 +1063,9 @@ if [[ "$TABLES_ONLY" != true && "$PERMISSIONS_ONLY" != true ]]; then
     # Now that the Lakebase resources exist, update app.yaml with host/endpoint
     print_step "Updating app.yaml with Lakebase connection details..."
     discover_lakebase_host
+    if [[ -z "$TARGET_LAKEBASE_HOST" ]]; then
+        wait_for_lakebase_host || true
+    fi
     if [[ -n "$TARGET_LAKEBASE_HOST" ]]; then
         update_app_yaml_lakebase
         print_success "LAKEBASE_HOST: $TARGET_LAKEBASE_HOST"
@@ -947,6 +1113,7 @@ except Exception:
         print_step "Syncing updated app.yaml to workspace..."
         databricks bundle deploy -t "$TARGET" $PROFILE_FLAG 2>&1 | tail -3
     else
+        fail_if_lakebase_host_missing
         print_warning "Could not get Lakebase host -- app.yaml may need manual update"
     fi
 fi

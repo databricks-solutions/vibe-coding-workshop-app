@@ -33,6 +33,10 @@ V2_IDS = {
     ("insights_alerts", "__default__"): 321,
     ("insights_activation", "genie-code"): 1320,
     ("insights_alerts", "genie-code"): 1321,
+    # Task 22: the activation_reverse_sync genie-code v2 fork 1337 names the Provisioned
+    # `database` API as retired; 302/1302 keep their shipped text (MAIN_V1_ROWS).
+    ("insights_reverse_sync", "__default__"): 1338,
+    ("insights_reverse_sync", "genie-code"): 1339,
 }
 MAIN_V1_ROWS = HERE / "main_v1_rows.json"
 

@@ -67,6 +67,10 @@ export interface WorkflowSection {
   bgColor: string;
   borderColor: string;
   steps: WorkflowStep[];
+  // Display-only: the learner may leave this section's steps out. It labels the
+  // steps "Optional" in the UI and `required: false` in the manifest / outline /
+  // MCP payloads; gating, strict order, skipping and scoring are unchanged.
+  optional?: boolean;
 }
 
 // Workshop Level Types - 4-column structure
@@ -653,6 +657,7 @@ export const WORKFLOW_SECTIONS: WorkflowSection[] = [
     // AI/BI Dashboard built) and before Activation: domain-scoping comes
     // before any Lakebase or app step. Optional (includeGenieOntology).
     id: 'genie-ontology',
+    optional: true,
     chapter: 'AI and Agents',
     title: 'Genie Ontology',
     focus: 'Model the Discover domain, pages, and routing (Genie One)',
@@ -707,6 +712,7 @@ export const WORKFLOW_SECTIONS: WorkflowSection[] = [
   },
   {
     id: 'iterate-enhance',
+    optional: true,
     chapter: 'Refinement',
     title: 'Iterate & Enhance',
     focus: 'Continuous improvement, testing, and optimization',
@@ -743,6 +749,7 @@ export const WORKFLOW_SECTIONS: WorkflowSection[] = [
   },
   {
     id: 'cleanup',
+    optional: true,
     chapter: 'Clean Up',
     title: 'Clean Up',
     focus: 'Safely remove all workshop-created resources from your workspace',
@@ -768,6 +775,15 @@ export function getSectionForStep(
   return sections.find(section =>
     section.steps.some(step => step.number === stepNumber)
   ) || null;
+}
+
+// Display-only "Required" flag: a step is required unless a section that holds it
+// is `optional`. Steps 32-37 sit in two sections (activation, genie-activate);
+// neither is optional, so they stay required.
+export function isStepRequired(stepNumber: number): boolean {
+  return !WORKFLOW_SECTIONS.some(
+    section => section.optional && section.steps.some(step => step.number === stepNumber),
+  );
 }
 
 // Helper to get section index for a step

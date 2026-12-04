@@ -1451,6 +1451,10 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
             params.update(session_overrides)
             logger.debug(f"[Session Params] Applied {len(session_overrides)} session overrides for session {session_id}")
     
+    # A saved app name over 30 characters can't be deployed: treat it as missing and re-derive.
+    if len(str(params.get('user_app_name') or '')) > APP_NAME_STORED_MAX:
+        params.pop('user_app_name', None)
+
     # Derive user_schema_prefix, user_app_name, use_case_slug, and use_case_file_prefix on-the-fly if any is missing
     _needs_schema = results and 'user_schema_prefix' not in params
     _needs_app_name = results and 'user_app_name' not in params
@@ -1464,13 +1468,7 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
             or (results[0].get('use_case') or '')
             or (results[0].get('use_case_label') or '')
         )
-        _user_part = "user"
-        if _created_by and '@' in _created_by:
-            _local = _created_by.split('@')[0]
-            _parts = _local.split('.')
-            _first = _parts[0].lower()
-            _last_init = _parts[1][0].lower() if len(_parts) > 1 and _parts[1] else ''
-            _user_part = f"{_first}_{_last_init}" if _last_init else _first
+        _user_part = user_part(_created_by, '_')
         
         _is_accelerator = results[0].get('workshop_level') in ('accelerator', 'genie-accelerator')
         if _is_accelerator:
@@ -1480,20 +1478,24 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
         else:
             _suffix = None
         
+        _patch = {}
+        if _needs_app_name:
+            # Without a use case the vibe-coding fallback is for this read only: the learner
+            # picks a use case later, and a persisted fallback would never re-derive. This is
+            # gated on the use case itself, not _suffix (on accelerator tracks _suffix is the
+            # lakehouse schema and is always set).
+            params['user_app_name'] = derive_user_app_name(_created_by, _uc_name)
+            if _uc_name.strip():
+                _patch['user_app_name'] = params['user_app_name']
+            logger.info(f"[Session Params] Derived user_app_name: {params['user_app_name']} for session {session_id}")
+        
         if _suffix:
-            _patch = {}
             _uc_slug_hyphen = _re.sub(r'[^a-z0-9]+', '-', (_uc_name.strip().lower() if _uc_name.strip() else 'vibe-coding')).strip('-')
             
             if _needs_schema:
                 params['user_schema_prefix'] = f"{_user_part}_{_suffix}"
                 _patch['user_schema_prefix'] = params['user_schema_prefix']
                 logger.info(f"[Session Params] Derived user_schema_prefix: {params['user_schema_prefix']} (accelerator={_is_accelerator}) for session {session_id}")
-            
-            if _needs_app_name:
-                _user_part_hyphen = _user_part.replace('_', '-')
-                params['user_app_name'] = f"{_user_part_hyphen}-{_uc_slug_hyphen}"
-                _patch['user_app_name'] = params['user_app_name']
-                logger.info(f"[Session Params] Derived user_app_name: {params['user_app_name']} for session {session_id}")
             
             if _needs_slug:
                 params['use_case_slug'] = _uc_slug_hyphen
@@ -1506,20 +1508,20 @@ def get_effective_workshop_parameters(session_id: Optional[str] = None) -> Dict[
                 _patch['use_case_file_prefix'] = params['use_case_file_prefix']
                 logger.info(f"[Session Params] Derived use_case_file_prefix: {params['use_case_file_prefix']} (from use_case_name, accelerator={_is_accelerator}) for session {session_id}")
             
-            if _patch:
-                try:
-                    import json as _json
-                    _merge_sql = f"""
-                        UPDATE {schema}.sessions
-                        SET session_parameters = COALESCE(session_parameters, '{{}}'::jsonb) || %s::jsonb,
-                            updated_at = CURRENT_TIMESTAMP
-                        WHERE session_id = %s
-                    """
-                    execute_insert(_merge_sql, (_json.dumps(_patch), session_id))
-                    logger.info(f"[Session Params] Persisted {list(_patch.keys())} for session {session_id}")
-                except Exception as e:
-                    logger.warning(f"[Session Params] Failed to persist derived params: {e}")
-    
+        if _patch:
+            try:
+                import json as _json
+                _merge_sql = f"""
+                    UPDATE {schema}.sessions
+                    SET session_parameters = COALESCE(session_parameters, '{{}}'::jsonb) || %s::jsonb,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE session_id = %s
+                """
+                execute_insert(_merge_sql, (_json.dumps(_patch), session_id))
+                logger.info(f"[Session Params] Persisted {list(_patch.keys())} for session {session_id}")
+            except Exception as e:
+                logger.warning(f"[Session Params] Failed to persist derived params: {e}")
+
     return params
 
 
@@ -1870,10 +1872,15 @@ def _sse_event(obj: Dict[str, Any]) -> str:
 # Kept as a single constant so the ceiling can be tuned in one place.
 LLM_MAX_OUTPUT_TOKENS = 8000
 
+# Per-section output budgets that differ from LLM_MAX_OUTPUT_TOKENS, keyed by
+# section_tag. Empty on purpose: the seed rows' output length contracts keep
+# every section within the default; add an entry only with evidence a tag needs more.
+SECTION_MAX_OUTPUT_TOKENS: Dict[str, int] = {}
+
 
 def _max_tokens_for_section(section_tag: Optional[str]) -> int:
-    """Output token budget for a workflow section. Consistent across all sections."""
-    return LLM_MAX_OUTPUT_TOKENS
+    """Output token budget for a workflow section (the default unless overridden)."""
+    return SECTION_MAX_OUTPUT_TOKENS.get(section_tag or "", LLM_MAX_OUTPUT_TOKENS)
 
 
 def _length_warning_event() -> str:
@@ -4391,9 +4398,9 @@ async def get_workshop_parameters(response: Response) -> List[WorkshopParameter]
             ),
             WorkshopParameter(
                 param_key="lakebase_instance_name",
-                param_label="Lakebase Instance Name",
+                param_label="Lakebase Project Name",
                 param_value=os.getenv('LAKEBASE_INSTANCE_NAME', ''),
-                param_description="The name of the Lakebase PostgreSQL instance",
+                param_description="The name of the Lakebase Autoscaling project",
                 param_type="text",
                 display_order=3,
                 is_required=True,
@@ -4404,7 +4411,7 @@ async def get_workshop_parameters(response: Response) -> List[WorkshopParameter]
                 param_key="lakebase_host_name",
                 param_label="Lakebase Host Name",
                 param_value=os.getenv('LAKEBASE_HOST', ''),
-                param_description="The DNS hostname of the Lakebase PostgreSQL instance",
+                param_description="The DNS hostname of the Lakebase endpoint",
                 param_type="text",
                 display_order=4,
                 is_required=True,
@@ -4547,7 +4554,7 @@ async def get_workshop_parameters(response: Response) -> List[WorkshopParameter]
                 param_key="lakebase_mode",
                 param_label="Lakebase Mode",
                 param_value=os.getenv('LAKEBASE_MODE', 'autoscaling'),
-                param_description="The Lakebase operating mode: autoscaling (default) or provisioned.",
+                param_description="The Lakebase operating mode: autoscaling (Provisioned Lakebase is retired).",
                 param_type="text",
                 display_order=12,
                 is_required=True,
@@ -5050,18 +5057,17 @@ async def get_session_parameters(session_id: str, response: Response) -> List[Se
         effective_params = get_effective_workshop_parameters(session_id)
         user_schema_prefix = effective_params.get('user_schema_prefix', '')
         
-        session_meta_sql = f"SELECT created_by FROM {schema}.sessions WHERE session_id = %s"
+        session_meta_sql = f"SELECT created_by, use_case, use_case_label FROM {schema}.sessions WHERE session_id = %s"
         session_meta = execute_query(session_meta_sql, (session_id,))
         created_by = (session_meta[0].get('created_by', '') if session_meta else '') or ''
         
         user_app_name = effective_params.get('user_app_name', '')
         if not user_app_name and created_by and '@' in created_by:
-            _local = created_by.split('@')[0]
-            _parts = _local.split('.')
-            _first = _parts[0].lower()
-            _last_init = _parts[1][0].lower() if len(_parts) > 1 and _parts[1] else ''
-            _user_part = f"{_first}-{_last_init}" if _last_init else _first
-            user_app_name = f"{_user_part}-vibe-coding"
+            use_case = (
+                (effective_params.get('custom_use_case_label') or '').strip()
+                or (session_meta[0].get('use_case') or session_meta[0].get('use_case_label') or '')
+            )
+            user_app_name = derive_user_app_name(created_by, use_case)
         
         for vkey, vlabel, vval in [
             ('created_by', 'Session Owner Email', created_by),
@@ -5484,6 +5490,7 @@ except ImportError:
         return False
 
 
+from src.backend.workshop.naming import APP_NAME_STORED_MAX, derive_user_app_name, user_part  # noqa: E402
 from src.backend.workshop.gate_merge import _merge_app_gates  # noqa: E402,F401 — one implementation (moved)
 
 
@@ -5497,13 +5504,7 @@ def derive_user_schema_prefix(current_user: Optional[str], uc_name: Optional[str
     on an accelerator level, else the use-case name as a slug; None without either.
     Shared by /session/update-metadata and the MCP track switch."""
     import re as _re
-    _user_part = "user"
-    if current_user and '@' in current_user:
-        _local = current_user.split('@')[0]
-        _parts = _local.split('.')
-        _first = _parts[0].lower()
-        _last_init = _parts[1][0].lower() if len(_parts) > 1 and _parts[1] else ''
-        _user_part = f"{_first}_{_last_init}" if _last_init else _first
+    _user_part = user_part(current_user, '_')
     if is_accelerator:
         _wp = get_workshop_parameters_sync()
         _suffix = _wp.get('chapter_3_lakehouse_schema', 'vibe_coding')
@@ -5636,6 +5637,7 @@ class SessionLoadResponse(BaseModel):
     updated_at: Optional[str] = Field(None)
     is_saved: bool = Field(False)
     missing: bool = Field(False, description="The store answered and has no such session (not set when it could not be reached)")
+    persisted: bool = Field(True, description="False when this session was not written to the store (e.g. Lakebase unavailable), so progress would not be saved")
     message: str = Field(..., description="Status message")
 
     @field_validator("prerequisites_completed", "is_saved", mode="before")
@@ -5714,6 +5716,12 @@ class UpdateStepPromptRequest(BaseModel):
     step_number: int = Field(..., ge=1, le=30, description="Step number (1-30)")
     prompt_text: str = Field(..., description="Generated prompt text")
     workshop_level: Optional[str] = Field(None, description="Workshop level to save with this update")
+    truncated: Optional[bool] = Field(None, description="Whether this output was cut off at the token limit (recorded for the steps in TRUNCATION_FLAG_STEPS; absent leaves the stored flag untouched)")
+
+
+# Steps whose "output was cut off at the token limit" flag is persisted with the
+# prompt, as session_parameters[<key>]. Step 20 (Iterate & Enhance) feeds step 21.
+TRUNCATION_FLAG_STEPS: Dict[int, str] = {20: "truncated_step_20"}
 
 
 class SessionListItem(BaseModel):
@@ -5870,12 +5878,14 @@ async def get_or_create_default_session(request: Request) -> SessionLoadResponse
     session_id = str(uuid.uuid4())
     logger.info(f"[Session API] No existing session found. Creating new default session: {session_id}")
     
+    persisted = False
     try:
         success = save_session(
             session_id=session_id,
             session_name="New Session",
             created_by=created_by,
         )
+        persisted = bool(success)
         if success:
             logger.info(f"[Session API] New default session {session_id} created for user: {created_by}")
         else:
@@ -5893,6 +5903,7 @@ async def get_or_create_default_session(request: Request) -> SessionLoadResponse
         step_prompts={},
         created_by=created_by,
         is_saved=False,
+        persisted=persisted,
         message="New session created",
     )
 
@@ -6089,6 +6100,7 @@ class TrackOutlineItem(BaseModel):
     title: str
     status: Literal["done", "current", "locked", "skipped"]
     execution: str
+    required: bool
 
 
 class TrackOutlineResponse(BaseModel):
@@ -6252,6 +6264,20 @@ async def update_step_prompt_endpoint(request_body: UpdateStepPromptRequest) -> 
             workshop_level=request_body.workshop_level,
         )
         
+        flag_key = TRUNCATION_FLAG_STEPS.get(request_body.step_number)
+        # An emptied prompt (e.g. cleared by an idea update) is no longer truncated.
+        truncated = False if not request_body.prompt_text else request_body.truncated
+        if success and flag_key and truncated is not None:
+            if not execute_insert(
+                _session_param_update_sql(get_schema(), False),
+                (json.dumps({flag_key: truncated}), request_body.session_id),
+            ):
+                logger.warning(
+                    f"[Session API] Saved step {request_body.step_number} for session {request_body.session_id} "
+                    f"but not its truncation flag"
+                )
+                return {"success": False, "message": f"Step {request_body.step_number} prompt saved, but its truncation flag could not be saved"}
+
         if success:
             logger.info(f"[Session API] Updated step {request_body.step_number} for session {request_body.session_id}")
             return {"success": True, "message": f"Step {request_body.step_number} prompt saved"}
@@ -6549,6 +6575,35 @@ async def get_user_sessions_endpoint(request: Request) -> List[SessionListItem]:
         return []
 
 
+_LAKEBASE_PROBE_TIMEOUT_SECONDS = 3.0
+
+
+async def _probe_lakebase_reachable() -> Optional[bool]:
+    """Run a cheap ``SELECT 1`` against Lakebase. Never raises: True on success,
+    False on any exception, None (unknown) when it outlasts the probe timeout."""
+    def _select_one() -> None:
+        from src.backend.services import lakebase
+        with lakebase.get_connection() as conn:
+            cur = conn.cursor()
+            try:
+                cur.execute("SELECT 1")
+            finally:
+                cur.close()
+
+    try:
+        await asyncio.wait_for(asyncio.to_thread(_select_one), timeout=_LAKEBASE_PROBE_TIMEOUT_SECONDS)
+        return True
+    except asyncio.TimeoutError:
+        # Unknown, not down: a scaled-to-zero Lakebase can take longer than the
+        # timeout to wake (get_connection retries cold starts). The worker thread
+        # may outlive the timeout; that is bounded to one call per page load.
+        logger.info(f"[Session API] Lakebase probe still pending after {_LAKEBASE_PROBE_TIMEOUT_SECONDS}s; reachability unknown")
+        return None
+    except Exception as e:
+        logger.warning(f"[Session API] Lakebase probe failed: {type(e).__name__}: {e}")
+    return False
+
+
 @router.get("/session/status/lakebase")
 async def session_lakebase_status():
     """Check if Lakebase is configured for session storage with detailed debug info"""
@@ -6584,6 +6639,7 @@ async def session_lakebase_status():
     
     return {
         "configured": configured,
+        "reachable": await _probe_lakebase_reachable() if configured else None,
         "mode": "lakebase" if configured else "disabled",
         "session_functions_available": SESSION_FUNCTIONS_AVAILABLE,
         "environment": env_info,

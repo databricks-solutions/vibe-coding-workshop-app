@@ -97,6 +97,9 @@ export function getPreviousOutputsForStep(
     case 19:
       return stepPrompts[18] ? { agent_framework: stepPrompts[18] } : undefined;
 
+    case 20:
+      return stepPrompts[3] ? { prd_document: stepPrompts[3] } : undefined;
+
     case 21:
       return stepPrompts[20] ? { iteration_plan: stepPrompts[20] } : undefined;
 

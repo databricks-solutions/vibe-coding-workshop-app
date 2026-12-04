@@ -29,6 +29,8 @@ class Step:
     execution: Execution = "agent-doable"
     surfaces: list[Surface] = field(default_factory=lambda: ["ui", "mcp"])
     flag: str | None = None
+    # Display-only (an ``optional`` TS section): never read by gating or order.
+    required: bool = True
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Step:
@@ -44,6 +46,7 @@ class Step:
             execution=data.get("execution", "agent-doable"),
             surfaces=[str(value) for value in data.get("surfaces", ["ui", "mcp"])],
             flag=data.get("flag"),
+            required=bool(data.get("required", True)),
         )
 
 

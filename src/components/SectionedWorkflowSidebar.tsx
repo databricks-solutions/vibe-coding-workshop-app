@@ -3,8 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronDown, Check, SkipForward } from 'lucide-react';
 import { StepStatusLegend } from './StepStatusLegend';
 import type { WorkflowSection } from '../constants/workflowSections';
-import { STEP_PRESENTATION } from '../constants/workflowSections';
+import { STEP_PRESENTATION, isStepRequired } from '../constants/workflowSections';
 import { SessionParametersPopover } from './session';
+import { computeProgress, firstIncompleteStep } from '../constants/progress';
+import type { ProgressCounts } from '../constants/progress';
 
 interface SectionedWorkflowSidebarProps {
   completedSteps: Set<number>;
@@ -18,6 +20,8 @@ interface SectionedWorkflowSidebarProps {
   visibleSections: WorkflowSection[];
   sessionId: string | null;
   onParametersChanged?: () => void;
+  /** Reports {completed,total} (only when they change) so the header menu shows the same numbers. */
+  onProgressChange?: (counts: { completed: number; total: number }) => void;
 }
 
 export function SectionedWorkflowSidebar({
@@ -32,6 +36,7 @@ export function SectionedWorkflowSidebar({
   visibleSections,
   sessionId,
   onParametersChanged,
+  onProgressChange,
 }: SectionedWorkflowSidebarProps) {
   // Check if step 4 (UI Design) is complete
   const isStep4Complete = completedSteps.has(4);
@@ -52,11 +57,23 @@ export function SectionedWorkflowSidebar({
   };
 
   // Overall progress - based on visible sections only
-  const totalSteps = visibleSections.reduce((acc, s) => acc + s.steps.length, 0);
-  const totalCompleted = visibleSections.reduce((acc, section) => {
-    return acc + section.steps.filter(s => isStepDoneOrSkipped(s.number)).length;
-  }, 0);
-  const progressPercent = Math.round((totalCompleted / totalSteps) * 100);
+  const progress: ProgressCounts = computeProgress(visibleSections, isStepDoneOrSkipped);
+  const { completed: totalCompleted, total: totalSteps, percent: progressPercent } = progress;
+  const nextStep = firstIncompleteStep(visibleSections, isStepDoneOrSkipped);
+  const nextStepTitle = nextStep
+    ? (nextStep.sectionTag && STEP_PRESENTATION[nextStep.sectionTag]?.title) || nextStep.title
+    : '';
+
+  // Primitive deps: the callback only fires when the numbers actually change.
+  useEffect(() => {
+    onProgressChange?.({ completed: totalCompleted, total: totalSteps });
+  }, [onProgressChange, totalCompleted, totalSteps]);
+
+  // When the sidebar goes away (skeleton, Insights view, session switch) the header
+  // must not keep showing its last numbers.
+  const onProgressChangeRef = useRef(onProgressChange);
+  onProgressChangeRef.current = onProgressChange;
+  useEffect(() => () => onProgressChangeRef.current?.({ completed: 0, total: 0 }), []);
 
   const sidebarScrollRef = useRef<HTMLDivElement>(null);
 
@@ -98,6 +115,16 @@ export function SectionedWorkflowSidebar({
             {totalCompleted}/{totalSteps}
           </span>
         </div>
+        {nextStep && (
+          <button
+            type="button"
+            onClick={() => onStepClick(nextStep.number)}
+            className="mt-2 w-full text-left text-ui-xs text-primary hover:underline focus-visible:underline focus-visible:outline-none truncate"
+            title={`Next incomplete: Step ${nextStep.number} · ${nextStepTitle}`}
+          >
+            Next incomplete: Step {nextStep.number} · {nextStepTitle} →
+          </button>
+        )}
       </div>
 
       {/* Top Legend */}
@@ -164,6 +191,11 @@ export function SectionedWorkflowSidebar({
                       <span className={`text-ui-2xs font-semibold uppercase tracking-wider ${section.color}`}>
                         {section.chapter}
                       </span>
+                      {section.optional && (
+                        <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded">
+                          Optional
+                        </span>
+                      )}
                     </div>
                     <h4 className={`text-ui-base font-semibold truncate ${
                       isSectionComplete ? 'text-muted-foreground' : 'text-foreground'
@@ -262,6 +294,13 @@ export function SectionedWorkflowSidebar({
                           }`}>
                             {(step.sectionTag && STEP_PRESENTATION[step.sectionTag]?.title) || step.title}
                           </span>
+
+                          {/* Display-only: label only the exceptions (optional steps) */}
+                          {!isStepRequired(step.number) && (
+                            <span className="text-ui-2xs px-1.5 py-0.5 bg-secondary text-muted-foreground rounded flex-shrink-0">
+                              Optional
+                            </span>
+                          )}
 
                           {/* Active indicator */}
                           {isActive && (

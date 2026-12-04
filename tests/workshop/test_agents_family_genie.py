@@ -61,7 +61,7 @@ FORK_ID = {
     "workspace_setup_deploy": 1001,
     "agent_spec_design": 1007,
     "agent_tool_selection": 1008,
-    "uc_resources_foundation": 1009,
+    "uc_resources_foundation": 1348,
     "mlflow_agent_tracing_uc": 1010,
     "mlflow_prompt_registry": 1011,
     "mlflow_evaluation_datasets": 1012,
@@ -72,19 +72,21 @@ FORK_ID = {
     "knowledge_assistant_create": 913,
     "track_a_agent_app_clone_framework": 914,
     "track_a_agent_ka_genie_tools": 915,
-    "track_a_agent_auth_memory": 916,
+    # Task 22: the v2 fork 1334 (`lakebase_project`, the template state key) supersedes 916.
+    "track_a_agent_auth_memory": 1334,
     "track_a_agent_eval_deploy": 917,
-    "appkit_agent_app_proxy_chat": 918,
-    "appkit_chat_feedback_mlflow": 919,
+    "appkit_agent_app_proxy_chat": 1350,
+    "appkit_chat_feedback_mlflow": 1352,
     "mlflow_gateway_and_deployment": 920,
     "mlflow_production_monitoring_and_debugging": 921,
     "redeploy_test": 1002,
-    "workspace_cleanup": 1033,
+    # Task 19: the v2 fork 1325 (Autoscaling-only cleanup) supersedes the D-58 fork 1033.
+    "workspace_cleanup": 1325,
 }
 A_FORKS = {
     "agent_spec_design": 1007,
     "agent_tool_selection": 1008,
-    "uc_resources_foundation": 1009,
+    "uc_resources_foundation": 1348,
     "mlflow_agent_tracing_uc": 1010,
 }
 # Part B (D-52): the MLflow SDLC loop, each fork from its default 209-214.
@@ -179,7 +181,9 @@ def test_a2_seed_carries_the_new_fork_rows(tag):
     assert (fork["section_tag"], fork["coding_assistant"]) == (tag, "genie-code")
     assert default["section_tag"] == tag and "coding_assistant" not in default
     # Seed header rule 4: only the prompt fields, at the default's bypass_llm.
-    assert (fork["version"], fork["is_active"], fork["bypass_llm"]) == (1, True, default["bypass_llm"])
+    # 1348 is the learner-experience v2 fork ({user_app_name}); the others are v1.
+    version = 2 if NEW_FORKS[tag] == 1348 else 1
+    assert (fork["version"], fork["is_active"], fork["bypass_llm"]) == (version, True, default["bypass_llm"])
     assert "step_enabled" not in fork and "section_title" not in fork and "how_to_apply" not in fork
 
 
@@ -187,6 +191,10 @@ def test_a2_seed_carries_the_new_fork_rows(tag):
 def test_a2_new_fork_rows_follow_their_default(tag):
     """Each fork INSERT sits right after its default row in the seed file."""
     order = list(SEED_ROWS)
+    if NEW_FORKS[tag] == 1348:
+        # Learner experience: default 200 -> its v2 1347 -> fork 1009 -> its v2 fork 1348.
+        assert order[order.index(200) :][:4] == [200, 1347, 1009, 1348]
+        return
     assert order.index(NEW_FORKS[tag]) == order.index(DEFAULT_ID[tag]) + 1
 
 

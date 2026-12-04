@@ -23,6 +23,7 @@ import {
   type WorkflowDirection,
   type WorkshopLevel,
 } from '../constants/workflowSections';
+import { isStepTruncated } from './truncationFlag';
 
 type Params = Record<string, unknown>;
 
@@ -93,6 +94,8 @@ export interface SessionView {
   includeLakehouse: boolean;
   includeGenieOntology: boolean;
   codingAssistant: string | null;
+  /** The stored step-20 output was cut off at the token limit. */
+  step20Truncated: boolean;
 }
 
 export function sessionViewFrom(resp: SessionLoadResponse): SessionView {
@@ -115,6 +118,7 @@ export function sessionViewFrom(resp: SessionLoadResponse): SessionView {
     skippedSteps: new Set(deriveSkippedStepNumbers(resp.skipped_gates)),
     ...chipsFromParams(params),
     codingAssistant: typeof params.coding_assistant === 'string' && params.coding_assistant ? params.coding_assistant : null,
+    step20Truncated: isStepTruncated(params, 20),
   };
 }
 
@@ -138,7 +142,11 @@ export function syncSnapshot(resp: SessionLoadResponse): Record<SyncGroup, strin
     track: json([resp.workshop_level, resp.use_case, p.level_explicitly_selected]),
     composition: json([p.direction, p.chainContext, sortedFlags, p.include_lakehouse, p.include_genie_ontology]),
     progress: json([sorted(resp.completed_gates), sorted(resp.skipped_gates), !!(resp.industry && resp.use_case)]),
-    prompts: json(Object.keys(resp.step_prompts ?? {}).sort().map(k => [k, (resp.step_prompts as Record<string, string>)[k]])),
+    // The step-20 truncation flag travels with the prompts it describes.
+    prompts: json([
+      Object.keys(resp.step_prompts ?? {}).sort().map(k => [k, (resp.step_prompts as Record<string, string>)[k]]),
+      isStepTruncated(p, 20),
+    ]),
     assistant: json(p.coding_assistant),
     prereq: json(!!resp.prerequisites_completed),
   };
@@ -179,6 +187,7 @@ export interface LocalSessionState {
   completedSteps: Set<number>;
   skippedSteps: Set<number>;
   stepPrompts: Record<number, string>;
+  step20Truncated: boolean;
   codingAssistant: string | null;
   prerequisitesCompleted: boolean;
 }
@@ -221,7 +230,8 @@ export function groupsDifferingFromLocal(
       || view.includeLakehouse !== local.includeLakehouse
       || view.includeGenieOntology !== local.includeGenieOntology,
     progress: () => !sameSet(view.completedSteps, local.completedSteps) || !sameSet(view.skippedSteps, local.skippedSteps),
-    prompts: () => promptEntries(resp.step_prompts) !== promptEntries(local.stepPrompts),
+    prompts: () => promptEntries(resp.step_prompts) !== promptEntries(local.stepPrompts)
+      || view.step20Truncated !== local.step20Truncated,
     assistant: () => view.codingAssistant !== local.codingAssistant,
     prereq: () => !!resp.prerequisites_completed !== local.prerequisitesCompleted,
   };

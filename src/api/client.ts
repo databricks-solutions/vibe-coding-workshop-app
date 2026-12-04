@@ -370,6 +370,8 @@ export interface SessionLoadResponse {
   is_saved: boolean;
   /** The store answered and has no such session; false when it could not be reached. */
   missing?: boolean;
+  /** False when this session was not written to the store (Lakebase unavailable), so progress would not be saved. */
+  persisted?: boolean;
   message: string;
 }
 
@@ -386,6 +388,8 @@ export interface TrackOutlineItem {
   title: string;
   status: 'done' | 'current' | 'locked' | 'skipped';
   execution: string;
+  // Display-only: false on steps in an optional section. Not used for gating.
+  required: boolean;
 }
 
 export interface TrackOutlineResponse {
@@ -413,6 +417,8 @@ export interface UpdateStepPromptRequest {
   step_number: number;
   prompt_text: string;
   workshop_level?: string;
+  /** The output was cut off at the token limit (persisted for step 20; omit to leave the stored flag) */
+  truncated?: boolean;
 }
 
 export interface UpdateSessionMetadataRequest {
@@ -1845,7 +1851,7 @@ class ApiClient {
   }
 
   /** Check Lakebase session status */
-  async getSessionLakebaseStatus(): Promise<{ configured: boolean; mode: string }> {
+  async getSessionLakebaseStatus(): Promise<{ configured: boolean; mode: string; reachable?: boolean | null }> {
     return this.fetch('/session/status/lakebase');
   }
 

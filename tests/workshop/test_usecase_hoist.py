@@ -212,6 +212,21 @@ def _undo_r7(track_data):
     return data
 
 
+def _undo_task5(tracks):
+    """Task 5 added prd_document to iterate_enhance's consumes (every track with a PRD
+    step); drop it so the base comparison stays exact. The display-only per-step
+    ``required`` key (learner-experience Task 2) postdates the base too; drop it."""
+
+    tracks = copy.deepcopy(tracks)
+    for data in tracks.values():
+        for section in _all_sections(data):
+            for step in section["steps"]:
+                step.pop("required", None)
+                if step["sectionTag"] == "iterate_enhance":
+                    step["consumes"] = [key for key in step["consumes"] if key != "prd_document"]
+    return tracks
+
+
 def test_h1_manifest_requires_gate():
     assert len(ALL_TRACKS) == 14
     with_prd = [track for track in ALL_TRACKS if _prd_steps(HEAD_MANIFEST["tracks"][track])]
@@ -224,12 +239,14 @@ def test_h1_manifest_requires_gate():
             assert step["requiresGate"] == USE_CASE_GATE, track
     # genie-accelerator's subtree is byte-identical to the base (it already had both)
     # once the later R7 section move (genie-default-ontology) is undone.
-    assert _undo_r7(HEAD_MANIFEST["tracks"]["genie-accelerator"]) == BASE_MANIFEST["tracks"]["genie-accelerator"]
+    head_tracks = _undo_task5(HEAD_MANIFEST["tracks"])
+    assert _undo_r7(head_tracks["genie-accelerator"]) == BASE_MANIFEST["tracks"]["genie-accelerator"]
     # The ONLY manifest change is those two prd_generation fields.
     assert {k: v for k, v in HEAD_MANIFEST.items() if k != "tracks"} == {
         k: v for k, v in BASE_MANIFEST.items() if k != "tracks"
     }
     rolled_back = copy.deepcopy(HEAD_MANIFEST)
+    rolled_back["tracks"] = head_tracks
     rolled_back["tracks"]["genie-accelerator"] = _undo_r7(rolled_back["tracks"]["genie-accelerator"])
     for track, data in rolled_back["tracks"].items():
         if track == "genie-accelerator":

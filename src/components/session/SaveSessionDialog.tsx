@@ -10,6 +10,7 @@ interface SaveSessionDialogProps {
   initialName?: string;
   initialDescription?: string;
   showFeedback?: boolean;
+  submitError?: string | null;
 }
 
 export function SaveSessionDialog({
@@ -20,6 +21,7 @@ export function SaveSessionDialog({
   initialName = '',
   initialDescription = '',
   showFeedback = true,
+  submitError = null,
 }: SaveSessionDialogProps) {
   const [name, setName] = useState(initialName || '');
   const [description, setDescription] = useState(initialDescription || '');
@@ -209,6 +211,14 @@ export function SaveSessionDialog({
                 />
               )}
             </div>
+          )}
+          {submitError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-ui-xs text-red-400"
+            >
+              {submitError}
+            </p>
           )}
         </div>
 

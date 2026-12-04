@@ -12,7 +12,9 @@ Commands:
 
 import argparse
 import json
+import ntpath
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -85,19 +87,59 @@ def _resolve_exe(name: str):
     return shutil.which(name)
 
 
+def _is_wsl_bash_shim(path):
+    """True for the WSL launchers that `where bash` finds before Git Bash.
+
+    C:\\Windows\\System32\\bash.exe and the WindowsApps alias both start WSL,
+    which then mangles Windows paths (`/bin/bash: C:Windows...: No such file`).
+    """
+    low = path.lower().replace("/", "\\")
+    return "\\windowsapps\\" in low or low.endswith("\\system32\\bash.exe")
+
+
+def _find_windows_bash():
+    """Locate Git Bash on Windows, never a WSL launcher. None if absent."""
+    candidates = []
+    override = os.environ.get("VIBE_BASH")
+    if override:
+        candidates.append(override)
+    for var, rel in (
+        ("ProgramFiles", "Git\\bin\\bash.exe"),
+        ("ProgramFiles", "Git\\usr\\bin\\bash.exe"),
+        ("ProgramFiles(x86)", "Git\\bin\\bash.exe"),
+        ("LocalAppData", "Programs\\Git\\bin\\bash.exe"),
+    ):
+        base = os.environ.get(var)
+        if base:
+            candidates.append(ntpath.join(base, rel))
+    git = shutil.which("git")
+    if git:
+        # ...\Git\cmd\git.exe -> ...\Git\bin\bash.exe
+        git_root = ntpath.dirname(ntpath.dirname(git))
+        candidates.append(ntpath.join(git_root, "bin", "bash.exe"))
+    for cand in candidates:
+        if os.path.exists(cand):
+            return cand
+    found = shutil.which("bash")
+    if found and not _is_wsl_bash_shim(found):
+        return found
+    return None
+
+
 def _find_bash():
     """Return the path to bash for invoking .sh scripts, or None.
 
     On POSIX we prefer /bin/bash to mirror the existing `#!/bin/bash` shebang
     behavior exactly, falling back to PATH lookup only if /bin/bash is absent
-    (e.g. NixOS-style installs). On Windows we use shutil.which("bash") which
-    finds Git Bash via PATH.
+    (e.g. NixOS-style installs). On Windows we look for Git Bash explicitly
+    (VIBE_BASH override, standard install dirs, next to git.exe) and only then
+    PATH, rejecting the WSL launchers.
     """
     if not IS_WINDOWS:
         if Path("/bin/bash").exists():
             return "/bin/bash"
         return shutil.which("bash")
-    return shutil.which("bash")
+    return _find_windows_bash()
 
 
 def _run_cmd(argv, **kwargs):
@@ -120,8 +162,8 @@ def _run_sh(script_path, script_args, **kwargs):
     bash = _find_bash()
     if not bash:
         msg = (
-            "bash not found on PATH. On Windows the deploy step needs bash.exe "
-            "(ships with Git for Windows); git.exe on PATH is not enough because "
+            "Git Bash not found. On Windows the deploy step needs bash.exe "
+            "(ships with Git for Windows; set VIBE_BASH to its full path if needed); git.exe on PATH is not enough because "
             "bash.exe is in a separate folder (usually C:\\Program Files\\Git\\bin). "
             "Install Git for Windows (winget install Git.Git) and reopen your terminal."
             if IS_WINDOWS
@@ -181,57 +223,214 @@ def step(current: int, total: int, msg: str):
 
 
 # ---------------------------------------------------------------------------
-# YAML helpers (no pyyaml dependency -- simple key: value parsing)
+# YAML helpers (PyYAML when available, simple key: value parsing otherwise)
 # ---------------------------------------------------------------------------
+
+def _strip_inline_comment(text: str) -> str:
+    """Drop a trailing ``# comment`` from a YAML scalar line.
+
+    A ``#`` only starts a comment when it is outside quotes and at the start
+    of the text or preceded by whitespace (so ``#00274D`` inside quotes and
+    ``a#b`` survive)."""
+    quote = None
+    for i, ch in enumerate(text):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "#" and (i == 0 or text[i - 1].isspace()):
+            return text[:i].rstrip()
+    return text.rstrip()
+
+
+def _coerce_config_value(value):
+    """Map a parsed YAML value onto the types the installer has always used:
+    strings for scalars (bool -> "true"/"false", None -> ""), lists stay lists."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return value
+    return str(value)
+
+
+def _parse_config_text_simple(text: str) -> dict:
+    """Hand parser for the flat two-level user-config.yaml (no PyYAML needed)."""
+    config = {}
+    current_section = None
+    for line in text.splitlines():
+        stripped = _strip_inline_comment(line.strip())
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.endswith(":") and not stripped.startswith("-"):
+            current_section = stripped[:-1].strip()
+            config[current_section] = {}
+        elif ":" in stripped and current_section is not None:
+            key, _, value = stripped.partition(":")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if value == "[]":
+                value = []
+            config[current_section][key] = value
+    return config
+
+
+def _parse_config_text(text: str) -> dict:
+    """Parse user-config.yaml text into {section: {key: str | list}}.
+
+    Uses yaml.safe_load when PyYAML is importable and the text is valid YAML;
+    otherwise the hand parser. Both return the same shape and types."""
+    try:
+        import yaml
+        data = yaml.safe_load(text)
+    except Exception:
+        return _parse_config_text_simple(text)
+    if not isinstance(data, dict):
+        return {}
+    config = {}
+    for section, values in data.items():
+        if values is None:
+            config[str(section)] = {}
+        elif isinstance(values, dict):
+            config[str(section)] = {str(k): _coerce_config_value(v) for k, v in values.items()}
+    return config
+
 
 def load_config() -> dict:
     """Load user-config.yaml into a nested dict."""
     if not CONFIG_PATH.exists():
         return {}
-    config = {}
-    current_section = None
-    with open(CONFIG_PATH) as f:
-        for line in f:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
+    return _parse_config_text(CONFIG_PATH.read_text())
+
+
+def _format_config_value(v) -> str:
+    if isinstance(v, list):
+        if not v:
+            return "[]"
+        return "[" + ", ".join(f'"{_yaml_safe(i)}"' for i in v) + "]"
+    return f'"{_yaml_safe(v)}"'
+
+
+def _split_value_comment(rest: str):
+    """Split the text after ``key:`` into (value, whitespace + comment)."""
+    value = _strip_inline_comment(rest)
+    tail = rest[len(value):]
+    return value, tail
+
+
+_CONFIG_HEADER_LINES = [
+    "# =============================================================================",
+    "# Vibe Coding Workshop - User Configuration",
+    "# =============================================================================",
+    "# Generated by vibe2value. Edit values here, then run:",
+    "#   ./vibe2value configure    (regenerate config files)",
+    "#   ./vibe2value deploy       (push code changes)",
+    "#   ./vibe2value deploy --full (full infrastructure deploy)",
+    "# =============================================================================",
+    "",
+]
+
+
+def _render_config_section(section: str, values) -> list:
+    lines = [f"{section}:"]
+    if isinstance(values, dict):
+        for k, v in values.items():
+            lines.append(f"  {k}: {_format_config_value(v)}")
+    return lines
+
+
+def _update_config_text(text: str, config: dict) -> str:
+    """Return *text* with *config*'s values applied in place.
+
+    Comments, blank lines, ordering and keys/sections not in *config* are kept;
+    a line is only rewritten when its parsed value differs. New keys go at the
+    end of their section, new sections at the end of the file."""
+    old = _parse_config_text(text)
+    lines = text.split("\n")
+    trailing_nl = text.endswith("\n")
+    if trailing_nl:
+        lines.pop()
+
+    # Locate each top-level section and the key lines inside it.
+    sections = {}  # name -> {"header": idx, "last": idx, "keys": {key: idx}}
+    current = None
+    for idx, line in enumerate(lines):
+        body = line.strip()
+        if not body or body.startswith("#"):
+            continue
+        if not line[:1].isspace() and _strip_inline_comment(body).endswith(":"):
+            name = _strip_inline_comment(body)[:-1].strip()
+            current = sections.setdefault(name, {"header": idx, "last": idx, "keys": {}})
+        elif current is not None and line[:1].isspace() and ":" in body:
+            key = body.partition(":")[0].strip()
+            current["keys"].setdefault(key, idx)
+            current["last"] = idx
+
+    inserts = {}  # line idx -> new lines to insert after it
+    new_sections = []
+    for section, values in config.items():
+        if not isinstance(values, dict):
+            if section not in sections:
+                new_sections.append(section)
+            continue
+        info_ = sections.get(section)
+        if info_ is None:
+            new_sections.append(section)
+            continue
+        for key, val in values.items():
+            idx = info_["keys"].get(key)
+            if idx is None:
+                inserts.setdefault(info_["last"], []).append(f"  {key}: {_format_config_value(val)}")
                 continue
-            if stripped.endswith(":") and not stripped.startswith("-"):
-                current_section = stripped[:-1].strip()
-                config[current_section] = {}
-            elif ":" in stripped and current_section is not None:
-                key, _, value = stripped.partition(":")
-                key = key.strip()
-                value = value.strip().strip('"').strip("'")
-                if value == "[]":
-                    value = []
-                config[current_section][key] = value
-    return config
+            if old.get(section, {}).get(key) == _coerce_config_value(val):
+                continue
+            line = lines[idx]
+            indent = line[: len(line) - len(line.lstrip())]
+            rest = line.partition(":")[2].lstrip()
+            _, tail = _split_value_comment(rest)
+            lines[idx] = f"{indent}{key}: {_format_config_value(val)}{tail}"
+
+    out = []
+    for idx, line in enumerate(lines):
+        out.append(line)
+        out.extend(inserts.get(idx, []))
+    for section in new_sections:
+        if out and out[-1].strip():
+            out.append("")
+        out.extend(_render_config_section(section, config[section]))
+    return "\n".join(out) + "\n"
 
 
 def save_config(config: dict):
-    """Write config dict back to user-config.yaml."""
-    lines = [
-        "# =============================================================================",
-        "# Vibe Coding Workshop - User Configuration",
-        "# =============================================================================",
-        "# Generated by vibe2value. Edit values here, then run:",
-        "#   ./vibe2value configure    (regenerate config files)",
-        "#   ./vibe2value deploy       (push code changes)",
-        "#   ./vibe2value deploy --full (full infrastructure deploy)",
-        "# =============================================================================",
-        "",
-    ]
-    for section, values in config.items():
-        lines.append(f"{section}:")
-        if isinstance(values, dict):
-            for k, v in values.items():
-                if isinstance(v, list):
-                    lines.append(f'  {k}: []')
-                else:
-                    lines.append(f'  {k}: "{_yaml_safe(v)}"')
-        lines.append("")
+    """Write config dict to user-config.yaml.
+
+    An existing file is updated in place (comments, ordering and unknown keys
+    survive); a missing file is written fresh in the generated format."""
+    if CONFIG_PATH.exists():
+        text = _update_config_text(CONFIG_PATH.read_text(), config)
+    else:
+        lines = list(_CONFIG_HEADER_LINES)
+        for section, values in config.items():
+            lines.extend(_render_config_section(section, values))
+            lines.append("")
+        text = "\n".join(lines) + "\n"
     with open(CONFIG_PATH, "w") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(text)
+
+
+def merge_config(existing: dict, updates: dict) -> dict:
+    """Overlay *updates* onto *existing* section by section so keys the caller
+    doesn't set (e.g. app.analysis_endpoint) are preserved."""
+    merged = {section: dict(values) if isinstance(values, dict) else values
+              for section, values in existing.items()}
+    for section, values in updates.items():
+        if isinstance(values, dict) and isinstance(merged.get(section), dict):
+            merged[section].update(values)
+        else:
+            merged[section] = values
+    return merged
 
 
 def get_placeholder_map(config: dict) -> dict:
@@ -378,8 +577,9 @@ def check_prerequisites() -> bool:
             success("bash: found (Git Bash)")
         else:
             error(
-                "bash: NOT FOUND on PATH. The deploy step runs .sh scripts via "
-                "Git Bash (bash.exe), which ships with Git for Windows. Note: having "
+                "bash: Git Bash NOT FOUND (Git Bash is required). The deploy step runs .sh scripts via "
+                "Git Bash (bash.exe), which ships with Git for Windows. Set VIBE_BASH to "
+                "its full path if it is installed somewhere unusual. Note: having "
                 "git.exe on PATH is not enough -- bash.exe lives in a separate folder "
                 "(usually C:\\Program Files\\Git\\bin) that some Git installs leave off "
                 "PATH. Install/repair Git for Windows: winget install Git.Git  "
@@ -649,7 +849,12 @@ def cmd_install(args):
         lakebase_mode = default_mode
 
     instance_label = "Lakebase project" if lakebase_mode == "autoscaling" else "Lakebase instance"
-    instance_name = input(f"  {instance_label} [{defaults['instance_name']}]: ").strip() or defaults["instance_name"]
+    while True:
+        instance_name = input(f"  {instance_label} [{defaults['instance_name']}]: ").strip() or defaults["instance_name"]
+        if lakebase_mode == "autoscaling" and not _LAKEBASE_PROJECT_ID_RE.match(instance_name):
+            print(f"  [error] Invalid Lakebase project id '{instance_name}': {_LAKEBASE_PROJECT_ID_HINT}. Please try again.")
+            continue
+        break
 
     if lakebase_mode == "autoscaling":
         min_cu = input(f"  Min CU (minimum 0.5) [{defaults['min_cu']}]: ").strip() or defaults["min_cu"]
@@ -794,7 +999,7 @@ def cmd_install(args):
     # ── Step 5: Save configuration ────────────────────────────────────
     step(5, TOTAL, "Saving configuration & generating files")
     target = existing_config.get("_metadata", {}).get("target", "user")
-    config = {
+    config = merge_config(existing_config, {
         "workspace": {
             "host": host,
             "profile": profile,
@@ -839,7 +1044,7 @@ def cmd_install(args):
             "target": target,
             "created_resources": [],
         },
-    }
+    })
 
     save_config(config)
     success(f"Saved {CONFIG_PATH.name}")
@@ -894,6 +1099,17 @@ def cmd_install(args):
     print()
 
 
+def render_flags(config: dict) -> dict:
+    """Template flags derived from user-config. A missing create_catalog means off, same as install."""
+    lb = config.get("lakebase", {})
+    lakebase_mode = lb.get("mode", "autoscaling")
+    return {
+        "CREATE_CATALOG": lb.get("create_catalog", "false").lower() == "true",
+        "LAKEBASE_PROVISIONED": lakebase_mode == "provisioned",
+        "LAKEBASE_AUTOSCALING": lakebase_mode == "autoscaling",
+    }
+
+
 def cmd_configure(args, config=None):
     """Regenerate config files from templates."""
     if config is None:
@@ -904,13 +1120,7 @@ def cmd_configure(args, config=None):
 
     info("Rendering config files from templates...")
     placeholders = get_placeholder_map(config)
-    lb = config.get("lakebase", {})
-    lakebase_mode = lb.get("mode", "autoscaling")
-    flags = {
-        "CREATE_CATALOG": lb.get("create_catalog", "true").lower() == "true",
-        "LAKEBASE_PROVISIONED": lakebase_mode == "provisioned",
-        "LAKEBASE_AUTOSCALING": lakebase_mode == "autoscaling",
-    }
+    flags = render_flags(config)
 
     rendered = []
     for name, tmpl_path in TEMPLATES.items():
@@ -975,22 +1185,75 @@ def _lakebase_project_taken(slug: str, profile: str):
     return {"deleted": bool(data.get("delete_time")), "purge_time": data.get("purge_time", "")}
 
 
-def preflight_lakebase_name(config: dict) -> dict:
+_LAKEBASE_PROJECT_ID_RE = re.compile(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?\Z")
+_LAKEBASE_PROJECT_ID_HINT = (
+    "lowercase letters, numbers and hyphens only; must start with a letter; no underscores"
+)
+
+
+def _project_id_matches(candidate, slug: str) -> bool:
+    return isinstance(candidate, str) and candidate in (slug, f"projects/{slug}")
+
+
+def _lakebase_project_owned(slug: str, target: str, profile: str) -> bool:
+    """True when this bundle's deployed state already owns Lakebase project *slug*.
+
+    Looks at .databricks/bundle/<target>/resources.json first, then falls back to
+    ``databricks bundle summary``. Any failure of both checks means "not owned"."""
+    if not slug:
+        return False
+    state_file = PROJECT_ROOT / ".databricks" / "bundle" / target / "resources.json"
+    try:
+        state = json.loads(state_file.read_text()).get("state", {})
+        for key, entry in state.items():
+            if not key.startswith("resources.postgres_projects."):
+                continue
+            if _project_id_matches(entry.get("__id__"), slug):
+                return True
+            if _project_id_matches((entry.get("state") or {}).get("project_id"), slug):
+                return True
+        return False
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass  # state file missing/unreadable -> ask the CLI
+
+    cmd = ["databricks", "bundle", "summary", "--output", "json", "--target", target]
+    if profile:
+        cmd += ["--profile", profile]
+    try:
+        r = _run_cmd(cmd, capture_output=True, text=True, cwd=PROJECT_ROOT)
+        if r.returncode != 0:
+            return False
+        projects = (json.loads(r.stdout or "{}").get("resources") or {}).get("postgres_projects") or {}
+        return any(_project_id_matches(p.get("id"), slug) for p in projects.values())
+    except Exception:
+        return False
+
+
+def preflight_lakebase_name(config: dict, target: str = "") -> dict:
     """Ensure the autoscaling Lakebase project name is free before a full deploy.
 
     Autoscaling project names can't be reused until Databricks purges a deleted
     project (a multi-day retention window), so an uninstall+reinstall or a retry
     after a partial deploy can fail with an opaque Terraform error. This resolves
     a free name up front: interactive users confirm/override a suggestion,
-    non-interactive runs auto-select it. No-op for provisioned mode or when the
+    non-interactive runs auto-select it. A name this bundle already owns (and that
+    is not in a retention window) is kept. No-op for provisioned mode or when the
     name is already free; fully fault-isolated."""
     lb = config.get("lakebase", {})
     if lb.get("mode", "autoscaling") != "autoscaling":
         return config
     profile = config.get("workspace", {}).get("profile", "")
     slug = lb.get("instance_name", "")
+    if not _LAKEBASE_PROJECT_ID_RE.match(slug):
+        error(f"Invalid Lakebase project id '{slug}' (lakebase.instance_name in {CONFIG_PATH.name}): "
+              f"{_LAKEBASE_PROJECT_ID_HINT}.")
+        sys.exit(1)
     state = _lakebase_project_taken(slug, profile)
     if state is None:
+        return config
+    target = target or config.get("_metadata", {}).get("target", "") or "production"
+    if not state["deleted"] and _lakebase_project_owned(slug, target, profile):
+        info(f"Lakebase project '{slug}' already belongs to this bundle; keeping the name.")
         return config
 
     suggestion = f"{slug}-{int(time.time())}"
@@ -1016,9 +1279,10 @@ def preflight_lakebase_name(config: dict) -> dict:
     else:
         info(f"Non-interactive run: auto-selecting '{suggestion}'.")
 
-    config.setdefault("lakebase", {})["instance_name"] = new_name
-    save_config(config)
-    cmd_configure(None, config=config)
+    if new_name != slug:
+        config.setdefault("lakebase", {})["instance_name"] = new_name
+        save_config(config)
+        cmd_configure(None, config=config)
     success(f"Using Lakebase project name '{new_name}'.")
     return config
 
@@ -1046,7 +1310,7 @@ def cmd_deploy(args):
     # Deploy mode
     if getattr(args, "full", False):
         if config:
-            config = preflight_lakebase_name(config)  # avoid autoscaling name-retention collisions
+            config = preflight_lakebase_name(config, target)  # avoid autoscaling name-retention collisions
     elif getattr(args, "tables", False):
         deploy_args.append("--tables-only")
     elif getattr(args, "watch", False):
@@ -1055,6 +1319,9 @@ def cmd_deploy(args):
         deploy_args.append("--code-only")
         if getattr(args, "skip_build", False):
             deploy_args.append("--skip-build")
+
+    if getattr(args, "force_recreate", False):
+        deploy_args.append("--force-recreate")
 
     info(f"Running: {deploy_sh} {' '.join(deploy_args)}")
     print()
@@ -1071,6 +1338,7 @@ def cmd_doctor(args):
     info("Checking prerequisites...")
     if not check_prerequisites():
         all_ok = False
+    info(f"Using bash: {_find_bash() or 'not found'}")
     print()
 
     # Config file
@@ -1112,6 +1380,7 @@ def cmd_doctor(args):
     if CONFIG_PATH.exists():
         config = load_config()
         profile = config.get("workspace", {}).get("profile", "")
+    info(f"Using profile: {profile or '(default)'}")
     user_info = check_auth(profile)
     if user_info:
         success(f"Authenticated as: {user_info.get('userName', 'unknown')}")
@@ -1280,6 +1549,11 @@ def main():
     p_deploy.add_argument("--watch", "-w", action="store_true", help="Continuous sync mode")
     p_deploy.add_argument("--tables", action="store_true", help="Reseed database only")
     p_deploy.add_argument("--skip-build", action="store_true", help="Skip frontend build")
+    p_deploy.add_argument(
+        "--force-recreate",
+        action="store_true",
+        help="Allow deleting an existing app/Lakebase instance you own when a full deploy hits 'already exists'",
+    )
     p_deploy.add_argument("--target", "-t", default="", help="Deploy target")
 
     # doctor

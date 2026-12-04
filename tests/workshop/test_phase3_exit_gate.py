@@ -223,10 +223,11 @@ _NUMERIC_READ = re.compile(r"\b(completedSteps|skippedSteps)\??\.(has|size|forEa
 # skipped_gates), plus the step-1 intent overlay pinned by X3c, and WorkflowDiagram receives the mergeStatus projection of the
 # endpoint outline (pinned by test_x3_numeric_sets_are_gate_derived).
 NUMERIC_READ_ALLOWLIST = {
-    "src/App.tsx": (1, "header progress count (completedSteps.size), display only"),
     "src/components/WorkflowDiagram.tsx": (
-        133,
-        "renders the number-addressed step components from the mergeStatus-projected set",
+        134,
+        "renders the number-addressed step components from the mergeStatus-projected set; "
+        "includes the display-only progress badge (completedSteps.has(n) || skippedSteps.has(n)), "
+        "the same done-or-skipped predicate as the sidebar",
     ),
     "src/components/SectionedWorkflowSidebar.tsx": (
         4,

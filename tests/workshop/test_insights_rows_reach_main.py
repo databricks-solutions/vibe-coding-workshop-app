@@ -99,8 +99,13 @@ def test_r2_v2_ids_are_pinned_and_outside_the_builder_ranges():
         if key in PAIRS.values() and row.get("version", 1) == 2:
             served[key] = pk
     assert served == {PAIRS[v1]: v2 for v1, v2 in V2_OF.items()}
-    assert dict(build_rows.V2_IDS) == served
-    for pk in served.values():
+    # Task 22 adds insights_reverse_sync v2 rows 1338/1339 (302/1302 keep their shipped text).
+    assert {key: pk for key, pk in build_rows.V2_IDS.items() if key in PAIRS.values()} == served
+    assert {key: pk for key, pk in build_rows.V2_IDS.items() if key not in PAIRS.values()} == {
+        ("insights_reverse_sync", "__default__"): 1338,
+        ("insights_reverse_sync", "genie-code"): 1339,
+    }
+    for pk in build_rows.V2_IDS.values():
         assert pk not in build_rows.DEFAULT_IDS and pk not in build_rows.FORK_IDS, pk
 
 

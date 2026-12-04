@@ -55,7 +55,9 @@
   ],
   "ontology_routing": [
   ],
-  "iterate_enhance": [],
+  "iterate_enhance": [
+    "prd_document"
+  ],
   "redeploy_test": [
     "iteration_plan"
   ],

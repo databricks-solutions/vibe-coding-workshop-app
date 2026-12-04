@@ -78,6 +78,17 @@ ORIENTATION_PREAMBLE = (
 )
 
 # Rides the payload of the two ui-driven steps (R1): the agent cannot finish them.
+# The web app stores the step-20 (iterate_enhance) "cut off at the token limit"
+# flag under this session_parameters key (routes.TRUNCATION_FLAG_STEPS); step 21
+# (redeploy_test) builds on that plan, so its payload carries this warning, the
+# same text as the web notice.
+TRUNCATED_PLAN_FLAG = "truncated_step_20"
+TRUNCATED_PLAN_WARNING = (
+    "The Iterate & Enhance plan (step 20) was cut off at the token limit. Regenerate step 20 "
+    "before running this step — this step relies on its Change Manifest, Smoke Tests, "
+    "Regression-Risk Surface and Migrations sections."
+)
+
 UI_DRIVEN_HINT = (
     "This step is done in the Databricks UI: coach the learner through it, then ask its "
     "confirm via vibe_submit_answer before vibe_complete_step."
@@ -146,6 +157,7 @@ class OutlineItem(BaseModel):
     title: str
     status: Literal["done", "current", "locked", "skipped"]
     execution: str
+    required: bool
 
 
 class StepReference(BaseModel):
@@ -204,6 +216,9 @@ class ExplainabilityPayload(BaseModel):
     consumes: list[str]
     produces: str | None
     execution: Literal["agent-doable", "ui-driven", "hybrid"]
+    # Display-only: False on steps the learner may leave out (an optional
+    # section). Gating, order and skipping are unchanged.
+    required: bool = True
     next: StepReference
     interaction: dict[str, Interaction | None] | None = None
     orientation: str | None = None
@@ -217,6 +232,9 @@ class ExplainabilityPayload(BaseModel):
     # is_overridden} on the Locate Data step, mirroring the web LakehouseParams
     # editor. None on every other step.
     data_location: dict[str, Any] | None = None
+    # Advisory warnings the agent relays before running the step (e.g. the plan
+    # redeploy_test builds on was truncated). None when there is nothing to warn.
+    warnings: list[str] | None = None
 
 
 class StartTrackResult(BaseModel):
@@ -751,6 +769,19 @@ def _persist_mcp_delta(
         set_params=set_params,
         **save_kwargs,
     )
+
+
+def _persist_or_not_saved(message: str, *args: Any, **kwargs: Any) -> _ContractError | None:
+    """``_persist_mcp_delta`` that fails closed (D-49): the SESSION_NOT_SAVED error
+    result when the write fails while Lakebase is configured, else None.
+
+    ``save_session_applying_mcp_delta`` also returns False when Lakebase is not
+    configured (local/offline dev), where there is nothing to lose, so that case
+    keeps reporting success. An empty delta returns True, so a no-op never fails."""
+
+    if _persist_mcp_delta(*args, **kwargs) or not is_lakebase_configured():
+        return None
+    return _error_result("SESSION_NOT_SAVED", message)
 
 
 def _outline_items(track: str, state: engine.SessionState) -> list[OutlineItem]:
@@ -1444,6 +1475,7 @@ def _step_payload(
         consumes=list(step.consumes),
         produces=step.produces,
         execution=step.execution,
+        required=step.required,
         next=_next_reference(track, state, step),
         interaction=_interaction_payload(step.sectionTag),
         orientation=orientation,
@@ -1483,6 +1515,8 @@ def _step_payload(
             }
         except Exception:  # noqa: BLE001 — enrichment is advisory, never fatal
             pass
+    if step.sectionTag == "redeploy_test" and state.session_parameters.get(TRUNCATED_PLAN_FLAG) is True:
+        payload.warnings = [TRUNCATED_PLAN_WARNING]
     # Start the next step's generation without waiting on it (plan
     # 2026-10-15-step-prompt-prefetch); a no-op when the switch is off.
     try:
@@ -2666,7 +2700,15 @@ def vibe_complete_step(
     # Cross-surface progress rides on completed_gates alone (T5 R4a/R4b): the SPA
     # hydrates its step indicator from the gate set via deriveCompletedStepNumbers,
     # so MCP-driven progress shows up without any retired numeric progress columns.
-    _persist_mcp_delta(session_id, before, state, session_name=_refined_name)
+    not_saved = _persist_or_not_saved(
+        "Step completion could not be saved; nothing changed. Retry, or report this error.",
+        session_id,
+        before,
+        state,
+        session_name=_refined_name,
+    )
+    if not_saved is not None:
+        return not_saved  # type: ignore[return-value]
 
     return CompleteStepResult(
         completed_gates=list(result.completed_gates),
@@ -2790,7 +2832,14 @@ def vibe_submit_answer(
         )
         if confirmed:
             state.captured_outputs[decision_capture_key(section_tag, interaction.id)] = resolved_answer
-            _persist_mcp_delta(session_id, before, state)
+            not_saved = _persist_or_not_saved(
+                "Your answer could not be saved; nothing changed. Retry, or report this error.",
+                session_id,
+                before,
+                state,
+            )
+            if not_saved is not None:
+                return not_saved  # type: ignore[return-value]
             unblocks = section_tag
     elif recorded and interaction.type == "comprehension" and slot == "post":
         # Mark the POST comprehension as answered so vibe_complete_step stops
@@ -2799,7 +2848,14 @@ def vibe_submit_answer(
         # Non-gating — this only suppresses the advisory nudge; a silent accept
         # still counts as answered.
         state.captured_outputs[interaction_answered_key(section_tag, interaction.id)] = resolved_answer
-        _persist_mcp_delta(session_id, before, state)
+        not_saved = _persist_or_not_saved(
+            "Your answer could not be saved; nothing changed. Retry, or report this error.",
+            session_id,
+            before,
+            state,
+        )
+        if not_saved is not None:
+            return not_saved  # type: ignore[return-value]
 
     return SubmitAnswerResult(recorded=recorded, coaching=coaching, unblocks=unblocks)
 
@@ -2941,7 +2997,15 @@ def vibe_set_parameters(
                 "Provide a use case name (use_case_label) or use_case_hints to draft.",
             )
         # Persist the merged inputs (industry/source/label/hints) but NOT a draft.
-        _persist_mcp_delta(session_id, before, state, session_parameters=resolved_params)
+        not_saved = _persist_or_not_saved(
+            "The parameters could not be saved; nothing changed. Retry, or report this error.",
+            session_id,
+            before,
+            state,
+            session_parameters=resolved_params,
+        )
+        if not_saved is not None:
+            return not_saved  # type: ignore[return-value]
         from .api.routes import UseCaseGenerateRequest, generate_usecase_description
 
         industry = str(resolved_params.get("industry") or "").strip() or None
@@ -2958,7 +3022,15 @@ def vibe_set_parameters(
         # the learner must route through the FMAPI draft first (Workstream #3).
         resolved_params["custom_draft_ready"] = True
         resolved_params["custom_drafted_description"] = drafted
-        _persist_mcp_delta(session_id, before, state, session_parameters=resolved_params)
+        not_saved = _persist_or_not_saved(
+            "The parameters could not be saved; nothing changed. Retry, or report this error.",
+            session_id,
+            before,
+            state,
+            session_parameters=resolved_params,
+        )
+        if not_saved is not None:
+            return not_saved  # type: ignore[return-value]
         return SetParametersResult(
             resolved_params=resolved_params,
             missing_required=_selection_missing_required(resolved_params),
@@ -3031,7 +3103,8 @@ def vibe_set_parameters(
             str(resolved_params.get("industry_label") or "").strip()
             or _industry_label_for(_lock_industry or "", echo_industries)
         )
-        _persist_mcp_delta(
+        not_saved = _persist_or_not_saved(
+            "The parameters could not be saved; nothing changed. Retry, or report this error.",
             session_id,
             before,
             state,
@@ -3042,8 +3115,18 @@ def vibe_set_parameters(
             use_case_label=_lock_use_case_label,
             session_parameters=resolved_params,
         )
+        if not_saved is not None:
+            return not_saved  # type: ignore[return-value]
     else:
-        _persist_mcp_delta(session_id, before, state, session_parameters=resolved_params)
+        not_saved = _persist_or_not_saved(
+            "The parameters could not be saved; nothing changed. Retry, or report this error.",
+            session_id,
+            before,
+            state,
+            session_parameters=resolved_params,
+        )
+        if not_saved is not None:
+            return not_saved  # type: ignore[return-value]
     return SetParametersResult(
         resolved_params=resolved_params,
         missing_required=missing_required,
@@ -3317,6 +3400,7 @@ def contract_error_results_for_tests() -> dict[str, _ContractError]:
             "TRACK_SWITCH_BLOCKED",
             "INVALID_NAME",
             "IDENTITY_UNKNOWN",
+            "SESSION_NOT_SAVED",
         )
     }
 

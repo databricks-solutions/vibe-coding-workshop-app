@@ -482,6 +482,31 @@ def test_fence_detection_uses_strip():
 
 # Golden web output at base de70b96: sha256 of json.dumps(result, sort_keys=True)
 # from ``_web_digest`` for every seed section tag, default and genie-code.
+# iterate_enhance re-captured for its v3 row 1322 (Task 5: the Your app block).
+# sync_from_lakebase re-captured for its v2 row 1323 (Task 18: verified Autoscaling create-catalog;
+# Task 19b: get-catalog checks status.branch before skipping).
+# workspace_cleanup re-captured for its v2 rows 1324/1325 (Task 19: Autoscaling only, delete-catalog;
+# 19b: the poll fails closed on a not-found operation).
+# deploy_lakehouse_assets, genie_silver_metadata_generate and deploy_di_assets re-captured for their
+# v2 rows 1326/1327/1328 and the deploy_lakehouse_assets genie-code v2 fork 1329 (Task 20: column
+# comments live in the pipeline; TVF date params are STRING; fix 1: operational tables excluded).
+# wire_ui_agent re-captured for its v3 default 1330 and genie-code v2 fork 1331 (Task 21: real
+# apps get / serving-endpoints get status keys; the model-serving user scope; fix 1: SDK create_update remedy).
+# track_a_agent_ka_genie_tools and track_a_agent_auth_memory re-captured for the v2 defaults 1332/1333 and the
+# auth_memory genie-code v2 fork 1334 (Task 22: `lakebase_instance` -> `lakebase_project`; final fix A-1:
+# the `user_api_scopes` defaults use `model-serving` / `genie`).
+# activation_table_design (default), activation_reverse_sync and insights_reverse_sync re-captured for the
+# Task 22 fix-1 v2 rows 1335-1339 (Provisioned Lakebase is named as retired).
+# track_a_agent_eval_deploy and workspace_setup_deploy (default) re-captured for their v2 defaults 1340/1341
+# (final fix wave: apps get reads app_status/compute_status; workspace_setup_deploy's apps validate is optional).
+# gagent_describe re-captured for its v2 default 1342 and genie-code v3 fork 1343 (final fix wave: only the
+# version 2 column_configs fields enable_format_assistance / enable_entity_matching).
+# setup_lakebase and cursor_copilot_ui_design (default) re-captured for their v2 defaults 1344/1345 (final fix wave:
+# the gate is bundle validate + lint/typecheck/build/test; apps validate is optional after the first deploy).
+# sync_from_lakebase (genie-code) re-captured for its v2 fork 1346 (final fix wave: the `databricks database`
+# CLI group is named as retired Provisioned Lakebase).
+# uc_resources_foundation, appkit_agent_app_proxy_chat and appkit_chat_feedback_mlflow (default and genie-code)
+# re-captured for their v2 rows 1347-1352 (learner experience: the app is named with {user_app_name}).
 WEB_GOLDEN = {
     "activation_app_design|default": "2960677f2d194ebd4ace9f72b0f1e9b9c7ff07cfa0372b42c30524d28195b273",
     "activation_app_design|genie-code": "379e8df4663f1626f73f17b8665a80398d1597c723524f44c8245dafc47830fd",
@@ -489,9 +514,9 @@ WEB_GOLDEN = {
     "activation_build_wire|genie-code": "1e9c37b0bf4fdf8154f15d2a28c55cdacf69cd2d213a2a9c6ebf3f0d214b6c04",
     "activation_deploy_validate|default": "57da5e1ae1c46619e8a92dea2e27caa19c2d7d3e2490885d25f701193def049f",
     "activation_deploy_validate|genie-code": "8100f92149bbf72e3318a1ae581252d4f8a54d79f89b9fdb91dad7bfdcd15982",
-    "activation_reverse_sync|default": "ce47b58ae1dc142dddfb5b4ea355025d4e569aa44faf274ed6524a487ad32795",
-    "activation_reverse_sync|genie-code": "f8c5f5f6315701215cdaae5319b6bba8d739547c87c20b146ac509686c8632d2",
-    "activation_table_design|default": "3cc22dfc5da9a8fe4ee29ad8a0c1811606e88b5d11e1b7d4a6ead8a33be1691c",
+    "activation_reverse_sync|default": "a68c6c8bfff641beb7f67fdedf15fc92c70b444fdfa655dcbcd1548a3568d3e3",
+    "activation_reverse_sync|genie-code": "4fbccf47fe60d06b38ba5c58e987b1639f886357f918754ab3aad1f1f5b480e6",
+    "activation_table_design|default": "f9eb492a21fef640f2ec46076e5fb1125d1b9207bd30a1eabd1d316210cb06fd",
     "activation_table_design|genie-code": "0c0062078098cf13cc4950975ece0da9c5a2789fd3c2dfe2713edcd6b888d1b5",
     "activation_wire_genie|default": "a4a21bf9efa493f4dec0131feba826a2a8a7ed103d00e405f79f6e22919f3bd8",
     "activation_wire_genie|genie-code": "32fd016d9bfbcb0d51317882e18e5df2197599294dd81432e74d9ac7359c4994",
@@ -505,10 +530,10 @@ WEB_GOLDEN = {
     "agent_tool_selection|genie-code": "d1afbacac3eddff9cff780add114028427cc6ded3717c49e7a9c4efee03c9809",
     "aibi_dashboard|default": "f2245bb2f6b5a57ef87d513934bff66df6e0da5a9edd3711294547815a6b892d",
     "aibi_dashboard|genie-code": "8303111db87e7b112c70a9007c0302471ee4061497d7b3c22a0b6ca3bd4a5a79",
-    "appkit_agent_app_proxy_chat|default": "3241ca06c07b49f1a1f56e908aed6693d9f12c4962fa9854e3b28ba742b1ffa8",
-    "appkit_agent_app_proxy_chat|genie-code": "7d9029e7cbceae3beacf2c40cee4f2532e04f0902daf19740528e7c06d19b469",
-    "appkit_chat_feedback_mlflow|default": "bac749801c0c580d04ee31b1104ee6b73360ae230b7753d3b3deee5f4bb50863",
-    "appkit_chat_feedback_mlflow|genie-code": "5fc8734216bb07e7fce4ac3fff0a6e05cd21109ca2fabb44f2fc0f1b769c03ce",
+    "appkit_agent_app_proxy_chat|default": "f7733905c52f867ad8bc27d14e1146344d8f33db89efa26ca076bf41cb97ca25",
+    "appkit_agent_app_proxy_chat|genie-code": "7bc5dca5fe7a95d9df8d476f87af673a3e2847ba9fbf08f1f2ab2a91c614412c",
+    "appkit_chat_feedback_mlflow|default": "5ee1d23e077d6af5e808514ffb89611eb5dd8cad3a4e7d3462cc244b9efe0c01",
+    "appkit_chat_feedback_mlflow|genie-code": "dcc68b3b3871bb8d74bd0308c9345475b1a0697ffa96db4946e86f9798628203",
     "bronze_layer_creation_upload|default": "2f25f34dcc14c9c023a7472c435a3177ac15f864083996e2d4e09ccd55c4173c",
     "bronze_layer_creation_upload|genie-code": "2f25f34dcc14c9c023a7472c435a3177ac15f864083996e2d4e09ccd55c4173c",
     "bronze_layer_creation|default": "7d24eadae62176d987d69912ca10505a4eb6f2cfe6e005ced394b43033633ec7",
@@ -519,16 +544,16 @@ WEB_GOLDEN = {
     "bronze_table_metadata_upload|genie-code": "cc7fd683c0fb6c5a6dca1ded36100c300399cb2a35d05edb23f4a00a29c6cc30",
     "bronze_table_metadata|default": "b4c84e0286a869790a14c738a423d0eba99af03f1c6fa6fd7a4558c784d16eae",
     "bronze_table_metadata|genie-code": "b4c84e0286a869790a14c738a423d0eba99af03f1c6fa6fd7a4558c784d16eae",
-    "cursor_copilot_ui_design|default": "50ebc8312587fb939ea3cf0316b237b69285384949f065f6ed5ecedfa33f259a",
+    "cursor_copilot_ui_design|default": "20662707ad1532bf484a03335f7c5a149de0a56f433edf569efa7eed9b5cb0fb",
     "cursor_copilot_ui_design|genie-code": "cf5f9f7af807cb745a7fbc6e1d2ba14d51f8106ade607dc477f69e255381551c",
     "default|default": "d8badcd0fda81faf1b9cd3a49a5f0d7478e8c36ebed516e7d5bbadfd3f2832bd",
     "default|genie-code": "d8badcd0fda81faf1b9cd3a49a5f0d7478e8c36ebed516e7d5bbadfd3f2832bd",
     "deploy_databricks_app|default": "96a2711e497677445a1308c4ea88bcbf45b897acec4621e05f7a296967c5ef87",
     "deploy_databricks_app|genie-code": "370b649452379b385d4bd2b120c4af5df923d0ed80f72aab0ca275a79de4997c",
-    "deploy_di_assets|default": "23c25e5c91439d3f00d3f60a1723865a6414f351dbbe15458a295e41acbf6cf7",
-    "deploy_di_assets|genie-code": "7075729b8680e452d7c8e6ab55c63d322858247eb6c533c47a9bec493c27d0a6",
-    "deploy_lakehouse_assets|default": "51a4c18c4fc173b1beb8760409ca58dbb3a1e7389cb23d23d261b6121dd71b5d",
-    "deploy_lakehouse_assets|genie-code": "10bc40b16c7d5725a55559f2c2de7e3f8a77bda33ca8ce6f122a025d4d7ba1be",
+    "deploy_di_assets|default": "36358022af09a9b05bc065ba36254955df7ea5039ee3512dcd4132ee904722ef",
+    "deploy_di_assets|genie-code": "b8e5b72284b67d885e8dfa5341b07ee1b604b0adc8384e3f90d1058a2dbccdaf",
+    "deploy_lakehouse_assets|default": "f59aecad78100125d5055d6595e37f391b36ae6c460ac26a2e3ab877c27ace27",
+    "deploy_lakehouse_assets|genie-code": "b91ced5b0a3eeb978aa17f0749e7c8c5c7dd6909132a9a5866a8bad4eb2dbba0",
     "figma_ui_design|default": "924b392741bd9f60ad51e5cf8522b4921c0d97cb0c6317b6719a99b32221c25f",
     "figma_ui_design|genie-code": "924b392741bd9f60ad51e5cf8522b4921c0d97cb0c6317b6719a99b32221c25f",
     "gaccel_activation|default": "79046c625f3f9e3643cfe5432785e95fd741c553d9001f0bda1b46aeacd91561",
@@ -539,8 +564,8 @@ WEB_GOLDEN = {
     "gaccel_productionize|genie-code": "84b22bcb1861fe5461ca6fd51f9177bd6789f2b2106de78ff633b1034fd8242a",
     "gagent_benchmarks|default": "49ddff8cf9cca56d90b1f808dec131c94a8ca7da1a549122b7a4c9578799ef98",
     "gagent_benchmarks|genie-code": "d0c3a5ca8d78a093352d6a710acf806346c72fd958a9a729b92734c8347ede1e",
-    "gagent_describe|default": "0851a79e26d81bcdc1d1319d944028991f3795419a2c27676b3239375cf0d9a7",
-    "gagent_describe|genie-code": "0026cca9087fa779be46b1db58ceaf1ee57a2ff08bbbedd58f0ca95f6e8cf175",
+    "gagent_describe|default": "3c09ff3feae9201036efc57b2cf935f7b8e812fb7fe7668853b3da490af19467",
+    "gagent_describe|genie-code": "329cfc597ebb2f0fa6bf4ec07bd63cba8138307ba96bd86771271d35067ffb71",
     "gagent_instructions|default": "05e632b11de8f900cd6065bc7ee421bc593677280b52bf482a31655eca82447c",
     "gagent_instructions|genie-code": "a7be61c70fd22b24c412a90acad421c3652035d3ffff86684afa64d0617f48c6",
     "gagent_optimize|default": "9aca8e37b945384f48116abe3ba37da85293be3021ee04abc019bad6edd40383",
@@ -551,8 +576,8 @@ WEB_GOLDEN = {
     "gagent_verified|genie-code": "7ef24872c093e91be18fc76c37601f8c3daa19524fb48a382909cd5cef6eabaa",
     "genie_gold_design|default": "72c6fd0083870a884958270c556f2f3603f6c78e17d63613814e222dd2c18ae0",
     "genie_gold_design|genie-code": "72c6fd0083870a884958270c556f2f3603f6c78e17d63613814e222dd2c18ae0",
-    "genie_silver_metadata_generate|default": "f60da21d1839027860c9d1906b200ea338aaf932c415b7210ff47aed94ca7dfe",
-    "genie_silver_metadata_generate|genie-code": "f60da21d1839027860c9d1906b200ea338aaf932c415b7210ff47aed94ca7dfe",
+    "genie_silver_metadata_generate|default": "b457813c5be215ab6a2d59c71b67c7b15e69951031941fb25a1c6a57a9e86d57",
+    "genie_silver_metadata_generate|genie-code": "b457813c5be215ab6a2d59c71b67c7b15e69951031941fb25a1c6a57a9e86d57",
     "genie_silver_metadata_upload|default": "6aaad9ce16fc9e3e09b5557ef5233d24221528a49b030ff21700abdb1283062f",
     "genie_silver_metadata_upload|genie-code": "6aaad9ce16fc9e3e09b5557ef5233d24221528a49b030ff21700abdb1283062f",
     "genie_silver_metadata|default": "458b6ebe0f1de864ebc0fe04e76dd13c2f1c7e7961b69a21daf711800c88d13b",
@@ -563,8 +588,8 @@ WEB_GOLDEN = {
     "gold_layer_design|genie-code": "cb897eb741d956fa63b1a19c4b4f79b140de6d72ec5624fd3756e429ea572e2c",
     "gold_layer_pipeline|default": "32d60b687e708ce8e0999e55bf97932ccb742573daadbcb425b56dacaffbd2a4",
     "gold_layer_pipeline|genie-code": "65466f463e6a4c458970c738cce9924ac0d1e9ef1501eefac3eaf914bd835745",
-    "iterate_enhance|default": "7fbf6f9d81e6adee4835d0ff6e80233716ddef1f4d945a7a8a571cddb41794b1",
-    "iterate_enhance|genie-code": "7fbf6f9d81e6adee4835d0ff6e80233716ddef1f4d945a7a8a571cddb41794b1",
+    "iterate_enhance|default": "8d9fff149b3b96e157b09b401ed20c70f8519ac1b5cde4376f27ab7ed2b6b6c5",
+    "iterate_enhance|genie-code": "8d9fff149b3b96e157b09b401ed20c70f8519ac1b5cde4376f27ab7ed2b6b6c5",
     "knowledge_assistant_create|default": "5c29146575365f4ae86b5514b54d422b0c18cf8fefb5685ed3f305cd3ea39e11",
     "knowledge_assistant_create|genie-code": "0a5188476f89384657d3cd9ed7d49034c986f93131a5f319fcdacf56576796f0",
     "mlflow_agent_tracing_uc|default": "987a8786f1b3c4f0f19862d403f798de4bde9c200706de1bd1be3287d4b91d0c",
@@ -617,7 +642,7 @@ WEB_GOLDEN = {
     "semlayer_profile|genie-code": "f523d73ca8cbbb156ca4e0ef778201892d1e4f12dc7f3feb4d9b483b2f912b08",
     "semlayer_synonyms|default": "9f27803203dab322bbcbff2280f5b1891f08f318bc0e68308e4286c8f0c3555e",
     "semlayer_synonyms|genie-code": "100a6f722975011ca3081580bc83cf7b80d81f78b90a3f958910f17066eb19d6",
-    "setup_lakebase|default": "8a4896fcda53bdeb3bbf3176baa6e9b95fda3bba3a1ba086d10b3a5488628f22",
+    "setup_lakebase|default": "c7864aa8e92a858cfb0f4702be527e129d46238d8535fc63b93b0445ac021c96",
     "setup_lakebase|genie-code": "6587b74e655393df1f0c51b801d4078f90f8d86d24e5780519c11a3c8dd68105",
     "silver_layer_sdp|default": "d059b44d38455ce602ed68f679b24301337dea781ad40c87d6dd6df114aa7eda",
     "silver_layer_sdp|genie-code": "1fc3072b52bc3393d2d1d3221cce6ce3f92dffee098704ae4241f6e879b1abd9",
@@ -632,29 +657,29 @@ WEB_GOLDEN = {
     "skill_define_strategy|genie-code": "207d5bcd5708c51d6ed53f7b17af7815d2b24d9ca99c0993a11a54540119a9a2",
     "skill_install_explore|default": "4e0683ce682e4c957a75386255f3d381c07c8a29ce6303448caf3433ef076a6e",
     "skill_install_explore|genie-code": "5b2ef7620ee977f2e663895b4949d09654d13312cb3f424ca5379fc928e3ca96",
-    "sync_from_lakebase|default": "20e24f907c0a64cbff7f466c74e490e9bfe4d1bc29cd667ee1176c6b098d85e1",
-    "sync_from_lakebase|genie-code": "22a9c7585af0f8594a4d336e47aa0129b18d6f875932533d4aadb7f181edad32",
+    "sync_from_lakebase|default": "b3b08a06f59a8c3eedff9eefe8d4734a5c2627409eebb6e57dba150858df052c",
+    "sync_from_lakebase|genie-code": "d05738cca598205b191d700e07083d1f4ceebfc0de2b49ef4856fd496eaf0678",
     "track_a_agent_app_clone_framework|default": "e100a9c6d48b92a4b115b9d07e34ba609cb90b59e5148d6958b1b4a342027739",
     "track_a_agent_app_clone_framework|genie-code": "57e536a72e9d196d9fe4f2ce3c1448b8500eec3a3a0323626b51e3f823c2754e",
-    "track_a_agent_auth_memory|default": "c577c438bd768a9d7319befdadaacb839f93a2cd76cda8282db972c0c431f2d4",
-    "track_a_agent_auth_memory|genie-code": "7e442fb2636689c6bfa0e6f5b892e2298dc9f12d7c86da3a9ba73b48ca89fa89",
-    "track_a_agent_eval_deploy|default": "27841f771bdc8225e037af4067589eaea4b3475c847bc833335e1525bce19b02",
-    "track_a_agent_eval_deploy|genie-code": "d37d1a30ebfd5169d2444c89e63bced34c026743baf97dcc95cc683a6264edae",
-    "track_a_agent_ka_genie_tools|default": "9dda20f13dad9acdfdb9ffbdb54a1e5d3d616b030b4f31bf1cfe46d855b40e65",
-    "track_a_agent_ka_genie_tools|genie-code": "0b4d69552b43e9fa87cb748a0b63b6c9c5de6655178527a5719529cb68df5d36",
-    "uc_resources_foundation|default": "517ba9575e0032b1650d132a8a5e518cc13ffa1bb5fa51114d092b1aadda51df",
-    "uc_resources_foundation|genie-code": "c79a1a8f2c167422ebafaf1073455c902dd2bb7fae3186144680cc89ea08e00a",
+    "track_a_agent_auth_memory|default": "5beb4fec2dada34e3dbd2cd18919dd1e3ce7b449db50dd4f9332f1dcdc1fb979",
+    "track_a_agent_auth_memory|genie-code": "a03fd22dab61a2d3b928788379961ed5fc71c2c39bb3ae56b5ac155e4cb4bbb5",
+    "track_a_agent_eval_deploy|default": "b40a2c231043c101bbe86f730832b62b7710a234359a1460b3d2a315409d158e",
+    "track_a_agent_eval_deploy|genie-code": "f899e02aedecc5f61041aee5271d34a539c19ca186d011f23492da5123be1099",
+    "track_a_agent_ka_genie_tools|default": "d258744e38dd7ccb484522ac9d13a5ec9b4e50a4a4a36b2b8c4c1b3f811eb9fc",
+    "track_a_agent_ka_genie_tools|genie-code": "2802b995501489b313fc19ecbd708dfd9cee92ad048837a93f3d1f134706b229",
+    "uc_resources_foundation|default": "9d76a61b7c7b096e695b1a2dab214cee1674c214d39e2fbc3cad64f7fcf4b49c",
+    "uc_resources_foundation|genie-code": "43e30aab213e965ebdb64a9cd0e3e0ee44fa1a3b4adef43f7b213b69632da576",
     "use_case_selection|default": "1f849668d60b6c53757546c0b4e996b4a40ff361b5d6421f00393e723ec349ba",
     "use_case_selection|genie-code": "1f849668d60b6c53757546c0b4e996b4a40ff361b5d6421f00393e723ec349ba",
     "usecase_plan|default": "02771dfeaee3168661511993d5fd804b06b62fc76e81d613dbe5f4b1fbcfce28",
     "usecase_plan|genie-code": "420f013f7be1449bdbb26236b22f6dab0f1a392e0a7a73e117d5ff5c1dd9ac64",
-    "wire_ui_agent|default": "38e1a737ec335ff391f152d289cd6067e97b2103b53d2f4f7274679caa3f1197",
-    "wire_ui_agent|genie-code": "bb1a0257283355af9251d229d0d138b331b595fb223f318bf55d74cddca2632f",
+    "wire_ui_agent|default": "070749340377f02c29675ae98c1877847b9b830764e01b9e54c7bc0bd84ec960",
+    "wire_ui_agent|genie-code": "48e88c6dbc729d2e81ab4cafcea53473d0900cc61c4a31553ddc6fdf26bb997e",
     "wire_ui_lakebase|default": "ad0963ea1579c4ee287c876b005472bbfc9f29c635a5f682ca5c7c134ede19fe",
     "wire_ui_lakebase|genie-code": "643d61e5e5672d47f2c3782c381b46430e559905a54458b0fa5525529fec9268",
-    "workspace_cleanup|default": "47d8fa4e6fe56c871d6bf72e9d3c94a545a9c35f0a3a0adfaee77aa95949584a",
-    "workspace_cleanup|genie-code": "c2463c8b4d2c1223268b7cb27ee4cc15846b65e512c161b2b4e6cccec178d6a1",
-    "workspace_setup_deploy|default": "7ce6999d85648b1c5fc2d6291e69754891ec65e47826518c7c0029cb6af72d2b",
+    "workspace_cleanup|default": "4dc94b78f0d621fc04f017970e73dbfc084db50e7c768f3d8dae8070350bceea",
+    "workspace_cleanup|genie-code": "1246272bfabba25376d543a00f81bec5e902c2954ee35143386a5e5c85058add",
+    "workspace_setup_deploy|default": "18636aef22931428c4b0d26ed548066c65a526d2a35b021b17d40dfd303e135e",
     "workspace_setup_deploy|genie-code": "bf4c5216656eab9290b24999161e08a598c74f8e262d5a57e55aa0d2668a2bb8",
     # Main's Insights sections (merged into integration): web output at the merge head.
     "insights_activation|default": "bcebc745a60336c98ee262906198fa7db2c0083e72b307e6d493b3343a3ec095",
@@ -665,8 +690,8 @@ WEB_GOLDEN = {
     "insights_app_deploy|genie-code": "afe948c9d73061daedfa3119a9e10f01fa0c3953062b7acb60cfd8f631256f53",
     "insights_genie_in_app|default": "e63611de6b44cde03fe098862a711d72b5a88e7cffdf3bd7b205ebd448bddffc",
     "insights_genie_in_app|genie-code": "e7bd163c4f7cadd611ebec677676d462285cfd182844f5d3d51fc52800e6e3e3",
-    "insights_reverse_sync|default": "f1df749969508fb8bc20f5b616ee1012eab233d7a2924ebbba488569da12f281",
-    "insights_reverse_sync|genie-code": "74f81169b1d9e0677f08f955b387179b558875d9e3cbe44e8b161d397852815f",
+    "insights_reverse_sync|default": "14cdc6eb9519af058e2f81d3d709b63258fe837dca830f4a59147857bca32ea0",
+    "insights_reverse_sync|genie-code": "0083459df789c35a7cae60263dfb49bee16cdf1e0bde31f194ae9eca8006e2e0",
     "insights_table_design|default": "ed6a6591422d2ddd70655c40429ae96679612da3cf43b06b62f7168ba02feb82",
     "insights_table_design|genie-code": "3a9a21fb0713a7ffb754f18d3ab0e79ba1059ce02fa1b98050e218a0c1f7dbfc",
 }

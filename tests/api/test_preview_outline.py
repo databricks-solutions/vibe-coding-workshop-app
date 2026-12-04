@@ -65,10 +65,10 @@ def test_preview_default_matches_fresh_engine_outline(client, no_session_load):
     assert body["track"] == GENIE_TRACK
     assert body["session_id"] is None  # never echoes a session — there is none
     assert body["outline"] == _expected(GENIE_TRACK)
-    # Flat MCP parity: exactly four keys per item, same wire shape as the GET route.
+    # Flat MCP parity: exactly five keys per item, same wire shape as the GET route.
     assert body["outline"], "expected a non-empty outline"
     for item in body["outline"]:
-        assert set(item.keys()) == {"sectionTag", "title", "status", "execution"}
+        assert set(item.keys()) == {"sectionTag", "title", "status", "execution", "required"}
     # A fresh (all-locked-after-first) composition: first step current.
     assert body["outline"][0]["status"] == "current"
 
