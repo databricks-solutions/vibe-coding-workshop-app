@@ -30,7 +30,7 @@ databricks auth login --host https://adb-<id>.<N>.azuredatabricks.net --profile 
 
 Run these with `--profile <new-profile>` and report the results before you create anything:
 
-- `databricks apps list` and `databricks postgres list-projects`: make sure the app name and Lakebase project name you plan to use are free.
+- `databricks apps list` and `databricks postgres list-projects`: make sure the app name (`mcp-…`) and Lakebase project name you plan to use are free.
 - `databricks serving-endpoints list`: make sure the model in `app.serving_endpoint` is READY.
 - `databricks catalogs list`: **ASK** which catalog to use. `deploy.sh` grants the app's service principal `ALL_PRIVILEGES` on `lakebase.catalog` and tags it. If the human lacks `MANAGE` there, that step only warns and the deploy continues. The app's own data lives in Lakebase, not in that catalog. Don't pick a catalog other teams share without asking.
 
@@ -41,7 +41,7 @@ cp user-config.yaml user-config.yaml.backup.<label>-<yyyymmdd>   # if one exists
 cp user-config.yaml.example user-config.yaml                     # if not
 ```
 
-Set at least: `workspace.host` (the real URL), `workspace.profile`, `lakebase.instance_name`, `lakebase.catalog`, `app.name`, `app.serving_endpoint`, `user.email` (the human's identity **in that workspace**), and `branding.*` if wanted. Leave `_metadata.target: "user"`; it is the only target in `databricks.yml.template`.
+Set at least: `workspace.host` (the real URL), `workspace.profile`, `lakebase.instance_name`, `lakebase.catalog`, `app.name` (**must start with `mcp-`**: Genie Code's Custom MCP Server picker lists only apps named `mcp-*`, and apps can't be renamed, so don't reuse an older unprefixed name from a backup config), `app.serving_endpoint`, `user.email` (the human's identity **in that workspace**), and `branding.*` if wanted. Leave `_metadata.target: "user"`; it is the only target in `databricks.yml.template`.
 
 ```bash
 ./vibe2value configure     # renders app.yaml, databricks.yml, the seed SQL, public/brand-config.json
@@ -78,7 +78,7 @@ If it ends with `Cannot deploy app … pending deployment in progress`, the infr
 - `databricks apps get <app-name>`: `app_status.state` is `RUNNING`.
 - Export the deployed `app.yaml` from the bundle path (`/Workspace/Users/<email>/.bundle/<app-name>/user/files/app.yaml`). Check that `ALLOWED_ORIGINS`, `LAKEBASE_HOST` and `MCP_MOUNT_ENABLED` hold the values you expect.
 - `databricks apps get-permissions <app-name>`: `users` has `CAN_USE`.
-- You can't verify CORS with `curl`. The Apps login proxy answers unauthenticated requests, preflights included, with a 302. The human has to check it: open Genie Code from the real workspace URL, add `<app-url>/mcp` as an MCP server, and confirm it saves and one workshop step runs.
+- You can't verify CORS with `curl`. The Apps login proxy answers unauthenticated requests, preflights included, with a 302. The human has to check it: open Genie Code from the real workspace URL, go to **Add MCP Servers → Custom MCP Server**, pick the `mcp-…` app, and confirm it saves and one workshop step runs.
 
 Report the app URL, the resources created, every warning, and any manual edit that `configure` would undo.
 

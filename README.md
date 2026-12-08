@@ -110,6 +110,10 @@ powershell -ExecutionPolicy Bypass -File scripts\install-prerequisites.ps1
 
 The installer walks you through everything interactively — workspace URL, authentication, resource naming, build, deploy, and verification. When it finishes, you'll have a live app URL.
 
+### Keep the `mcp-` at the start of the app name
+
+Genie Code's **Add MCP Servers → Custom MCP Server** list only shows Databricks Apps whose names start with `mcp-`. Keep the default name (`mcp-vibe-coding-workshop-app`), or pick another name that starts with `mcp-`. An app can't be renamed later, so a name without the prefix means deploying a new app.
+
 ### Use your workspace's real URL, not a vanity URL
 
 When the installer asks for the workspace URL, give it the workspace's **own** address, not a custom or "vanity" domain. On Azure, for example:
@@ -242,6 +246,7 @@ The installer prompts for Lakebase mode (autoscaling or provisioned). Autoscalin
 | Issue | Fix |
 |-------|-----|
 | Authentication failure | `databricks auth login --host <url>` then `./vibe2value doctor` |
+| The app is missing from Genie Code's **Custom MCP Server** list | The app name must start with `mcp-`. Set `app.name` in `user-config.yaml` to an `mcp-` name, run `./vibe2value configure`, then `./vibe2value deploy --full`. This replaces the app; Lakebase data is kept. |
 | Genie Code "Add MCP server" fails (often a CORS error in the browser console) | The workspace was opened from a URL the app doesn't trust, usually a vanity URL. Open the workspace from its real URL (see [Use your workspace's real URL](#use-your-workspaces-real-url-not-a-vanity-url)), or add that URL to `ALLOWED_ORIGINS` in `app.yaml` and run `./vibe2value deploy`. |
 | `workspace_id … does not match the connected workspace` | The CLI profile has the wrong `workspace_id`. Fix or remove that line in `~/.databrickscfg` for your profile, and check that `DATABRICKS_WORKSPACE_ID` isn't set in your shell. Then re-run `./vibe2value deploy --full`. |
 | `Cannot deploy app … pending deployment in progress` | An earlier deploy is still building. Wait until `databricks apps list-deployments <app-name>` shows it finished, then re-run `./vibe2value deploy`. |
