@@ -110,6 +110,44 @@ powershell -ExecutionPolicy Bypass -File scripts\install-prerequisites.ps1
 
 The installer walks you through everything interactively — workspace URL, authentication, resource naming, build, deploy, and verification. When it finishes, you'll have a live app URL.
 
+### Keep the `mcp-` at the start of the app name
+
+Genie Code's **Add MCP Servers → Custom MCP Server** list only shows Databricks Apps whose names start with `mcp-`. Keep the default name (`mcp-vibe-coding-workshop-app`), or pick another name that starts with `mcp-`. An app can't be renamed later, so a name without the prefix means deploying a new app.
+
+### Use your workspace's real URL, not a vanity URL
+
+When the installer asks for the workspace URL, give it the workspace's **own** address, not a custom or "vanity" domain. On Azure, for example:
+
+| Real URL (use this) | Vanity URL (don't use) |
+|---------------------|------------------------|
+| `https://adb-1234567890123456.7.azuredatabricks.net` | `https://yourcompany.azuredatabricks.net` |
+
+If people in your company open Databricks from a friendly name that redirects or aliases to the workspace, that friendly name is a vanity URL.
+
+**Why it matters:** learners connect Genie Code to this app as an MCP server. That connection only works from the workspace address the app trusts, and the app trusts the URL you give the installer. With the wrong one, "Add MCP server" fails.
+
+**How to find the real URL on Azure:** in the Azure portal, open the Databricks workspace resource. The **URL** on its Overview page is the one you want. The number after `adb-` is the workspace ID, and the number after it (`.7` above) can't be guessed, so copy it from the portal.
+
+**Tell learners to open the workspace from that same real URL** when they set up Genie Code.
+
+<details>
+<summary>Learners will also use the vanity URL? Add it as a second trusted address.</summary>
+
+After the installer has written `app.yaml`, add the vanity URL to `ALLOWED_ORIGINS`, separated by a comma, then redeploy:
+
+```yaml
+  - name: ALLOWED_ORIGINS
+    value: "https://adb-1234567890123456.7.azuredatabricks.net,https://yourcompany.azuredatabricks.net"
+```
+
+```bash
+./vibe2value deploy
+```
+
+`./vibe2value deploy` keeps this edit. `./vibe2value configure` and `./vibe2value install` rebuild `app.yaml` from the template and remove it, so add it again after either one. Even with this edit, the real URL is the one to give learners: the app's login still happens on the real URL.
+
+</details>
+
 ### Commands
 
 | Command | Description |
@@ -208,6 +246,10 @@ The installer prompts for Lakebase mode (autoscaling or provisioned). Autoscalin
 | Issue | Fix |
 |-------|-----|
 | Authentication failure | `databricks auth login --host <url>` then `./vibe2value doctor` |
+| The app is missing from Genie Code's **Custom MCP Server** list | The app name must start with `mcp-`. Set `app.name` in `user-config.yaml` to an `mcp-` name, run `./vibe2value configure`, then `./vibe2value deploy --full`. This replaces the app; Lakebase data is kept. |
+| Genie Code "Add MCP server" fails (often a CORS error in the browser console) | The workspace was opened from a URL the app doesn't trust, usually a vanity URL. Open the workspace from its real URL (see [Use your workspace's real URL](#use-your-workspaces-real-url-not-a-vanity-url)), or add that URL to `ALLOWED_ORIGINS` in `app.yaml` and run `./vibe2value deploy`. |
+| `workspace_id … does not match the connected workspace` | The CLI profile has the wrong `workspace_id`. Fix or remove that line in `~/.databrickscfg` for your profile, and check that `DATABRICKS_WORKSPACE_ID` isn't set in your shell. Then re-run `./vibe2value deploy --full`. |
+| `Cannot deploy app … pending deployment in progress` | An earlier deploy is still building. Wait until `databricks apps list-deployments <app-name>` shows it finished, then re-run `./vibe2value deploy`. |
 | `FileNotFoundError` running `npm` or `deploy.sh` on Windows | Install Git for Windows (`winget install Git.Git`) and reopen the terminal so `bash.exe` is on `PATH`. Then re-run `.\vibe2value doctor`. |
 | App stuck UNAVAILABLE | `./vibe2value deploy --full` (includes forced restart) |
 | "App already exists" | Installer handles this automatically; if persistent: `databricks apps delete <name>` then retry |
