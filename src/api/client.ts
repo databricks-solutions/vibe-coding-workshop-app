@@ -2572,6 +2572,34 @@ class ApiClient {
     }
     return response.json();
   }
+
+  /** Distill a certified Build Studio prompt into plain-language Focus step guidance */
+  async getBuildStepGuide(payload: {
+    tag: string;
+    title: string;
+    description: string;
+    prompt: string;
+    expected?: string;
+    assistant?: string;
+    project?: string;
+    names?: string;
+  }): Promise<{ ok: boolean; guide: BuildStepGuide }> {
+    return this.fetch('/build/guide', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+}
+
+export interface BuildStepGuide {
+  goal: string;
+  why: string;
+  minutes: number;
+  needs: string;
+  cover: string[];
+  dont: string[];
+  checks: string[];
+  fallback?: boolean;
 }
 
 // ===========================================================================

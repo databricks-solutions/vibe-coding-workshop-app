@@ -1,4 +1,4 @@
-import { CheckCircle2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { SelectOption } from '../api/client';
 import { CertifiedBadge } from './CertifiedBadge';
 import { UseCaseBadges } from './provenance/ProvenanceBadges';
@@ -22,12 +22,16 @@ export function UseCaseCardGrid({ useCases, selectedUseCase, onSelect, disabled 
   const showNative = hasContributions(filtered);
 
   return (
-    <div className="mb-5 animate-slide-up-fade">
+    <div className="mb-6 animate-slide-up-fade">
       <div className="flex items-center gap-2 mb-3">
-        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/15 text-primary text-ui-2xs font-bold">2</span>
-        <label className="text-ui-xs font-medium text-muted-foreground uppercase tracking-wider">Use Case</label>
+        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-secondary text-foreground text-ui-2xs font-semibold tabular-nums">
+          2
+        </span>
+        <label className="text-ui-xs font-semibold text-muted-foreground tracking-wide">
+          Use Case
+        </label>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
         {filtered.map((uc, idx) => {
           const isSelected = selectedUseCase === uc.value;
           const siblingSelected = selectedUseCase !== '' && !isSelected;
@@ -35,26 +39,44 @@ export function UseCaseCardGrid({ useCases, selectedUseCase, onSelect, disabled 
           return (
             <button
               key={uc.value}
+              type="button"
               onClick={() => !disabled && onSelect(uc.value)}
               disabled={disabled}
-              className={`group relative text-left p-4 rounded-xl border-2 min-h-[4.5rem] transition-all duration-200 animate-slide-up-fade ${
+              className={`group relative text-left px-4 py-3.5 rounded-xl border transition-all duration-150 animate-slide-up-fade ${
                 disabled ? 'cursor-default' : 'cursor-pointer'
               } ${
                 isSelected
-                  ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/20 shadow-md'
+                  ? 'border-foreground bg-secondary/55 ring-1 ring-foreground/15 shadow-xs'
                   : siblingSelected
-                    ? 'border-border/30 bg-card/80 opacity-60 scale-[0.98]'
-                    : 'border-border/50 bg-card hover:border-primary/30 hover:shadow-md hover:-translate-y-0.5'
+                    ? 'border-border/70 bg-card/85 opacity-75 hover:opacity-100 hover:border-foreground/30'
+                    : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/25 hover:shadow-xs'
               }`}
-              style={{ animationDelay: `${idx * 50}ms` }}
+              style={{ animationDelay: `${idx * 35}ms` }}
             >
-              <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                {isSelected && <CheckCircle2 className="w-4 h-4 text-primary animate-scale-in" />}
-                {uc.is_certified && <CertifiedBadge size="md" className="animate-scale-in" />}
+              <div className="flex items-start justify-between gap-2.5">
+                <h4 className="text-ui-base font-semibold text-foreground leading-snug">
+                  {uc.label}
+                </h4>
+                <div className="flex items-center gap-1.5 flex-shrink-0 pt-0.5">
+                  {uc.is_certified && <CertifiedBadge size="md" className="animate-scale-in" />}
+                  {isSelected && (
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white animate-scale-in">
+                      <Check className="w-3 h-3 stroke-[2.5]" />
+                    </span>
+                  )}
+                </div>
               </div>
-              <h4 className={`text-ui-base font-semibold text-foreground ${uc.is_certified ? 'pr-12' : 'pr-6'}`}>{uc.label}</h4>
-              {uc.home_label && <p className="mt-1 text-ui-2xs font-medium uppercase tracking-wide text-muted-foreground">From {uc.home_label}</p>}
-              <UseCaseBadges provenance={uc.provenance} contribution={uc.contribution} showNative={showNative} className="mt-2" />
+              {uc.home_label && (
+                <p className="mt-1 text-ui-2xs font-medium text-muted-foreground">
+                  From {uc.home_label}
+                </p>
+              )}
+              <UseCaseBadges
+                provenance={uc.provenance}
+                contribution={uc.contribution}
+                showNative={showNative}
+                className="mt-2"
+              />
             </button>
           );
         })}

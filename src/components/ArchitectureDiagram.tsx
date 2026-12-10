@@ -205,46 +205,52 @@ function AgentsAcceleratorPanel({ mlflowFaded }: AgentsAcceleratorPanelProps) {
   return (
     <div className="flex flex-col gap-3">
       {/* Agents on Apps sub-container — 3 chips matching folder labels 02/03/05 */}
-      <div className="bg-blue-500/[0.08] dark:bg-slate-800 border-2 border-blue-500/50 rounded-lg p-3 shadow-sm">
-        <p className="text-ui-xs font-bold text-blue-700 dark:text-blue-300 mb-2 text-center">Agents on Apps</p>
+      <div className="bg-blue-500/[0.06] dark:bg-slate-800/80 border border-blue-500/35 rounded-xl p-3 shadow-2xs">
+        <p className="text-ui-xs font-semibold text-blue-700 dark:text-blue-300 mb-2.5 text-center">Agents on Apps</p>
         <div className="grid grid-cols-3 gap-1.5">
-          <ServicePopover serviceKey="agentFramework" position="left" block hideBadge>
-            <div className="bg-blue-500/15 dark:bg-blue-900/35 rounded px-1.5 py-1.5 border border-blue-500/35 hover:bg-blue-500/25 dark:hover:bg-blue-900/55 hover:border-blue-400 transition-all duration-200">
-              <p className="text-ui-3xs font-semibold text-blue-800 dark:text-blue-200 text-center leading-tight">Agent Framework</p>
+          <ServicePopover serviceKey="agentFramework" position="left" block subtle>
+            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+              <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Agent Framework</span>
+              <Info className="w-3 h-3 text-blue-600/60 dark:text-blue-300/70 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
             </div>
           </ServicePopover>
-          <ServicePopover serviceKey="toolsMcp" position="top" block hideBadge>
-            <div className="bg-blue-500/15 dark:bg-blue-900/35 rounded px-1.5 py-1.5 border border-blue-500/35 hover:bg-blue-500/25 dark:hover:bg-blue-900/55 hover:border-blue-400 transition-all duration-200">
-              <p className="text-ui-3xs font-semibold text-blue-800 dark:text-blue-200 text-center leading-tight">Tools &amp; MCP</p>
+          <ServicePopover serviceKey="toolsMcp" position="top" block subtle>
+            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+              <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Tools &amp; MCP</span>
+              <Info className="w-3 h-3 text-blue-600/60 dark:text-blue-300/70 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
             </div>
           </ServicePopover>
-          <ServicePopover serviceKey="lakebaseMemory" position="right" block hideBadge>
-            <div className="bg-blue-500/15 dark:bg-blue-900/35 rounded px-1.5 py-1.5 border border-blue-500/35 hover:bg-blue-500/25 dark:hover:bg-blue-900/55 hover:border-blue-400 transition-all duration-200">
-              <p className="text-ui-3xs font-semibold text-blue-800 dark:text-blue-200 text-center leading-tight">Lakebase Memory</p>
+          <ServicePopover serviceKey="lakebaseMemory" position="right" block subtle>
+            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+              <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Lakebase Memory</span>
+              <Info className="w-3 h-3 text-blue-600/60 dark:text-blue-300/70 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
             </div>
           </ServicePopover>
         </div>
       </div>
 
       {/* MLflow for Gen-AI sub-container — 3 chips matching folder labels 01/02-04/07 */}
-      <div className={`bg-violet-500/[0.08] dark:bg-slate-800 border-2 border-violet-500/50 rounded-lg p-3 shadow-sm ${mlflowFadedClass}`} title={mlflowFadedTitle}>
-        <p className="text-ui-xs font-bold text-violet-700 dark:text-violet-300 mb-2 text-center">
+      <div className={`bg-violet-500/[0.06] dark:bg-slate-800/80 border border-violet-500/35 rounded-xl p-3 shadow-2xs ${mlflowFadedClass}`} title={mlflowFadedTitle}>
+        <p className="text-ui-xs font-semibold text-violet-700 dark:text-violet-300 mb-2.5 text-center">
           MLflow for Gen-AI{mlflowFaded && <span className="ml-1 text-ui-3xs font-normal text-violet-600/70 dark:text-violet-400/70">(Phase 2)</span>}
         </p>
         <div className="grid grid-cols-3 gap-1.5">
-          <ServicePopover serviceKey="mlflowPromptRegistry" position="left" block hideBadge>
-            <div className="bg-violet-500/15 dark:bg-violet-900/35 rounded px-1.5 py-1.5 border border-violet-500/35 hover:bg-violet-500/25 dark:hover:bg-violet-900/55 hover:border-violet-400 transition-all duration-200">
-              <p className="text-ui-3xs font-semibold text-violet-800 dark:text-violet-200 text-center leading-tight">Prompt Registry</p>
+          <ServicePopover serviceKey="mlflowPromptRegistry" position="left" block subtle>
+            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+              <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Prompt Registry</span>
+              <Info className="w-3 h-3 text-violet-600/60 dark:text-violet-300/70 group-hover/sp:text-violet-600 flex-shrink-0" aria-hidden="true" />
             </div>
           </ServicePopover>
-          <ServicePopover serviceKey="mlflowEval" position="top" block hideBadge>
-            <div className="bg-violet-500/15 dark:bg-violet-900/35 rounded px-1.5 py-1.5 border border-violet-500/35 hover:bg-violet-500/25 dark:hover:bg-violet-900/55 hover:border-violet-400 transition-all duration-200">
-              <p className="text-ui-3xs font-semibold text-violet-800 dark:text-violet-200 text-center leading-tight">Evaluation</p>
+          <ServicePopover serviceKey="mlflowEval" position="top" block subtle>
+            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+              <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Evaluation</span>
+              <Info className="w-3 h-3 text-violet-600/60 dark:text-violet-300/70 group-hover/sp:text-violet-600 flex-shrink-0" aria-hidden="true" />
             </div>
           </ServicePopover>
-          <ServicePopover serviceKey="mlflowMonitoring" position="right" block hideBadge>
-            <div className="bg-violet-500/15 dark:bg-violet-900/35 rounded px-1.5 py-1.5 border border-violet-500/35 hover:bg-violet-500/25 dark:hover:bg-violet-900/55 hover:border-violet-400 transition-all duration-200">
-              <p className="text-ui-3xs font-semibold text-violet-800 dark:text-violet-200 text-center leading-tight">Monitoring</p>
+          <ServicePopover serviceKey="mlflowMonitoring" position="right" block subtle>
+            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+              <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Monitoring</span>
+              <Info className="w-3 h-3 text-violet-600/60 dark:text-violet-300/70 group-hover/sp:text-violet-600 flex-shrink-0" aria-hidden="true" />
             </div>
           </ServicePopover>
         </div>
@@ -267,7 +273,7 @@ function GenieAcceleratorPanel({ includeGenieOntology }: { includeGenieOntology:
   if (includeGenieOntology) blocks.push('ontology');
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex-1 flex flex-col justify-center gap-2.5">
       {blocks.map((id, blockIdx) => {
         const block = CHAPTER_BLOCKS[id];
         const BlockIcon = block.icon;
@@ -277,18 +283,19 @@ function GenieAcceleratorPanel({ includeGenieOntology }: { includeGenieOntology:
         return (
           <Fragment key={block.id}>
             {blockIdx > 0 && (
-              <div className="flex justify-center"><ArrowDown className={`w-4 h-4 ${block.colors.arrow}`} /></div>
+              <div className="flex justify-center"><ArrowDown className={`w-4 h-4 opacity-70 ${block.colors.arrow}`} /></div>
             )}
-            <div className={`bg-background/70 border ${block.colors.border} rounded-lg p-3 shadow-sm`}>
-              <p className={`text-ui-xs font-bold ${block.colors.title} mb-2 text-center flex items-center justify-center gap-1`}>
+            <div className={`bg-secondary/30 dark:bg-secondary/20 border ${block.colors.border} rounded-xl p-3`}>
+              <p className={`text-ui-xs font-semibold ${block.colors.title} mb-2.5 text-center flex items-center justify-center gap-1.5`}>
                 <BlockIcon className="w-3.5 h-3.5 flex-shrink-0" />
                 <span>{blockTitle}</span>
               </p>
-              <div className={`grid ${cols} gap-1.5`}>
+              <div className={`grid ${cols} gap-2`}>
                 {services.map((s, i) => (
-                  <ServicePopover key={s.label} serviceKey={s.serviceKey} position={i === 0 ? 'left' : 'top'} block hideBadge>
-                    <div className={`rounded px-1.5 py-1.5 border transition-all duration-200 hover:scale-105 ${block.colors.chip}`}>
-                      <p className={`text-ui-3xs font-semibold text-center leading-tight ${block.colors.chipText}`}>{s.label}</p>
+                  <ServicePopover key={s.label} serviceKey={s.serviceKey} position={i === 0 ? 'left' : 'top'} block subtle>
+                    <div className="flex items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-card px-2 py-2 transition-all duration-150 group-hover/sp:border-blue-500/45 group-hover/sp:shadow-xs group-[.is-open]/sp:border-blue-500/60 group-[.is-open]/sp:ring-1 group-[.is-open]/sp:ring-blue-500/20">
+                      <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">{s.label}</span>
+                      <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 dark:group-hover/sp:text-blue-400 flex-shrink-0 transition-colors" aria-hidden="true" />
                     </div>
                   </ServicePopover>
                 ))}
@@ -333,20 +340,23 @@ function UnifiedWhatYoullBuild({
         : 'grid-cols-1';
 
   return (
-    <div className="mt-6 rounded-2xl border border-border/80 bg-card/90 p-5 shadow-sm space-y-4">
-      {/* Header row: What You'll Build + Tagline + Tech Stack Pills */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-border/60">
+    <div className="mt-6 rounded-2xl border border-border/80 bg-card studio-sheet p-5 space-y-4">
+      {/* Header row: What you'll build + Tagline + Tech Stack Pills */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-border/60">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-primary/15 text-primary">
+            <span
+              className="inline-flex items-center justify-center w-6 h-6 rounded-lg"
+              style={{ backgroundColor: 'var(--brand-spark-soft)', color: 'var(--brand-spark)' }}
+            >
               <Blocks className="w-3.5 h-3.5" />
             </span>
-            <h4 className="text-ui-sm font-bold uppercase tracking-wider text-foreground">
-              What You&apos;ll Build
+            <h4 className="text-ui-md font-semibold tracking-tight text-foreground">
+              What you&apos;ll build
             </h4>
           </div>
           {desc?.tagline && (
-            <p className="text-ui-sm text-muted-foreground mt-1">
+            <p className="text-ui-xs text-muted-foreground mt-1 leading-relaxed">
               {desc.tagline}
             </p>
           )}
@@ -357,7 +367,7 @@ function UnifiedWhatYoullBuild({
             {desc.techStack.map(tech => (
               <span
                 key={tech}
-                className="text-ui-3xs font-semibold px-2.5 py-1 rounded-full bg-primary/12 text-primary border border-primary/25 whitespace-nowrap"
+                className="text-ui-xs font-medium px-2.5 py-1 rounded-full bg-secondary/75 text-foreground/85 border border-border/70 whitespace-nowrap"
               >
                 {tech}
               </span>
@@ -372,16 +382,16 @@ function UnifiedWhatYoullBuild({
           {activeStages.map((stage, stageIdx) => (
             <div
               key={stage.id}
-              className={`rounded-xl border ${stage.accentBorder} bg-background/60 p-4 flex flex-col`}
+              className="rounded-xl border border-border/75 bg-secondary/25 dark:bg-secondary/15 p-4 flex flex-col"
             >
-              <div className={`flex items-center gap-2 pb-2.5 mb-3 border-b ${stage.accentBorder}`}>
+              <div className="flex items-center gap-2 pb-2.5 mb-3 border-b border-border/60">
                 <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg ${stage.accentHeaderBg}`}>
                   {stage.icon}
                 </span>
-                <span className="text-ui-xs font-bold uppercase tracking-wider text-foreground">
+                <span className="text-ui-sm font-semibold tracking-tight text-foreground">
                   {stage.title}
                 </span>
-                <span className={`ml-auto text-ui-3xs font-semibold px-2 py-0.5 rounded-full ${stage.accentBadge}`}>
+                <span className={`ml-auto text-ui-2xs font-medium px-2 py-0.5 rounded-full tabular-nums ${stage.accentBadge}`}>
                   Stage {stageIdx + 1}
                 </span>
               </div>
@@ -975,16 +985,17 @@ export function ArchitectureDiagramContent({
   return (
     <div>
       {/* Interactive hint */}
-      <div className="mb-4 mx-auto flex w-fit max-w-full items-center justify-center gap-2 rounded-full border border-primary/35 bg-primary/[0.06] px-4 py-1.5 text-ui-xs text-muted-foreground text-center shadow-sm">
-        <span className="relative flex w-2 h-2">
-          <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-75 animate-ping" />
-          <span className="relative inline-flex rounded-full w-2 h-2 bg-primary" />
-        </span>
-        <Info className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+      <div className="mb-4 mx-auto flex w-fit max-w-full items-center justify-center gap-2 rounded-full border border-border/80 bg-card studio-sheet px-4 py-1.5 text-ui-xs text-muted-foreground text-center">
+        <span
+          className="h-2 w-2 rounded-full studio-glow-active flex-shrink-0"
+          style={{ backgroundColor: 'var(--brand-spark)' }}
+          aria-hidden="true"
+        />
+        <Info className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--brand-spark)' }} />
         <span>
           <span className="font-semibold text-foreground">Interactive Architecture</span>
           {' — '}
-          Click any glowing service tile to explore details &amp; ask AI
+          Click any service tile to explore details &amp; ask AI
           {effectiveDirection === 'reverse' ? ' (Reverse ETL flow)' : ''}
         </span>
       </div>
@@ -993,48 +1004,52 @@ export function ArchitectureDiagramContent({
       <div className="arch-perspective">
         <div className={`arch-card relative ${effectiveDirection === 'reverse' ? 'flipped' : ''}`}>
           {/* FRONT FACE - Forward Layout */}
-          <div className="arch-face w-full bg-muted/20 border border-border/60 p-8 rounded-xl">
+          <div className="arch-face w-full bg-secondary/25 dark:bg-secondary/15 border border-border/70 p-6 sm:p-7 rounded-2xl">
             <div className="max-w-6xl mx-auto">
           <div className="relative flex items-stretch gap-4 justify-center">
             {appLakebaseFade.shouldRender && (
-              <div className={`border border-[#FF3621]/40 rounded-xl p-4 bg-card/90 w-[13.75rem] flex-shrink-0 shadow-sm duration-300 ${fadeClass(appLakebaseFade.isVisible)}`}>
-                <div className="bg-[#FF3621]/10 border border-[#FF3621]/25 text-center py-2 px-3 rounded-lg mb-4">
+              <div className={`border border-border/80 rounded-2xl p-4 bg-card studio-sheet w-[14.25rem] flex-shrink-0 flex flex-col duration-300 ${fadeClass(appLakebaseFade.isVisible)}`}>
+                <div className="bg-blue-500/[0.08] border border-blue-500/20 text-center py-2 px-3 rounded-xl mb-4">
                   <div className="flex items-center justify-center gap-2 mb-1">
-                    {visibility.ch1 && <Globe className="w-4 h-4 text-[#FF3621]" />}
-                    {visibility.ch2 && <HardDrive className="w-4 h-4 text-[#FF3621]" />}
+                    {visibility.ch1 && <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+                    {visibility.ch2 && <HardDrive className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
                   </div>
-                  <p className="text-ui-base font-bold text-[#c72d1b] dark:text-[#ff806f]">
+                  <p className="text-ui-sm font-semibold text-blue-700 dark:text-blue-300">
                     {visibility.ch1 && visibility.ch2 ? 'App & Database' : visibility.ch1 ? 'Databricks App' : 'Lakebase'}
                   </p>
                 </div>
-                <div className="flex flex-col items-center gap-3">
-                  <div className="w-16 h-16 bg-gradient-to-br from-slate-600 to-slate-700 rounded-lg shadow-lg flex items-center justify-center">
-                    <Users className="w-8 h-8 text-white" />
+                <div className="flex-1 flex flex-col items-center justify-center gap-3">
+                  <div className="w-14 h-14 bg-secondary border border-border/80 rounded-xl shadow-2xs flex items-center justify-center">
+                    <Users className="w-7 h-7 text-foreground/75" />
                   </div>
-                  <p className="text-ui-base font-semibold text-foreground">User</p>
-                  <ArrowDown className="w-5 h-5 text-muted-foreground" />
+                  <p className="text-ui-sm font-semibold text-foreground">User</p>
+                  <ArrowDown className="w-4 h-4 text-muted-foreground/70" />
                   {visibility.ch1 && (
                     <ServicePopover serviceKey="databricksApp" position="right" block>
-                      <div className="w-full bg-gradient-to-br from-[#FF3621] to-[#E62D1B] rounded-lg shadow-lg p-3.5 hover:shadow-[#FF3621]/40 hover:shadow-xl transition-all duration-200">
+                      <div className="w-full bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border border-blue-500/30 rounded-xl p-3.5 transition-all duration-200">
                         <div className="flex flex-col items-center gap-1.5">
-                          <Globe className="w-7 h-7 text-white" />
-                          <p className="text-ui-base font-bold text-white text-center">Databricks App</p>
+                          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-300">
+                            <Globe className="w-5 h-5" />
+                          </span>
+                          <p className="text-ui-sm font-semibold text-foreground text-center">Databricks App</p>
                         </div>
                       </div>
                     </ServicePopover>
                   )}
                   {visibility.ch1 && visibility.ch2 && (
                     <div className="flex items-center gap-1">
-                      <ArrowDown className="w-4 h-4 text-violet-500 dark:text-violet-400" />
-                      <ArrowLeftRight className="w-4 h-4 text-violet-500 dark:text-violet-400" />
+                      <ArrowDown className="w-4 h-4 text-violet-500/80 dark:text-violet-400" />
+                      <ArrowLeftRight className="w-4 h-4 text-violet-500/80 dark:text-violet-400" />
                     </div>
                   )}
                   {visibility.ch2 && (
                     <ServicePopover serviceKey="lakebase" position="right" block>
-                      <div className="w-full bg-gradient-to-br from-violet-600 to-purple-700 rounded-lg shadow-lg p-3.5 hover:shadow-violet-500/40 hover:shadow-xl transition-all duration-200">
+                      <div className="w-full bg-violet-500/[0.08] dark:bg-violet-500/[0.14] border border-violet-500/30 rounded-xl p-3.5 transition-all duration-200">
                         <div className="flex flex-col items-center gap-1.5">
-                          <HardDrive className="w-7 h-7 text-white" />
-                          <p className="text-ui-base font-bold text-white">Lakebase</p>
+                          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300">
+                            <HardDrive className="w-5 h-5" />
+                          </span>
+                          <p className="text-ui-sm font-semibold text-foreground">Lakebase</p>
                         </div>
                       </div>
                     </ServicePopover>
@@ -1043,78 +1058,81 @@ export function ArchitectureDiagramContent({
               </div>
             )}
             {showAppLakebase && showLakehouse && (
-              <div className="flex flex-col items-center justify-center">
-                <ChevronRight className="w-12 h-12 text-violet-500 dark:text-violet-400" strokeWidth={3} />
+              <div className="w-10 flex-shrink-0 flex flex-col items-center justify-center">
+                <ChevronRight className="w-7 h-7 text-muted-foreground/55" strokeWidth={2.25} />
               </div>
             )}
             {showAppLakebase && !showLakehouse && showDataIntel && (
-              <div className="flex flex-col items-center justify-center">
-                <ChevronRight className="w-12 h-12 text-violet-500 dark:text-violet-400" strokeWidth={3} />
+              <div className="w-10 flex-shrink-0 flex flex-col items-center justify-center">
+                <ChevronRight className="w-7 h-7 text-muted-foreground/55" strokeWidth={2.25} />
               </div>
             )}
             {lakehouseFade.shouldRender && (
-              <div className={`border border-teal-500/40 rounded-xl p-4 bg-card/90 flex-1 shadow-sm duration-300 ${fadeClass(lakehouseFade.isVisible)}`}>
-                <div className="bg-teal-500/10 border border-teal-500/25 text-center py-2 px-3 rounded-lg mb-4">
+              <div className={`border border-border/80 rounded-2xl p-4 bg-card studio-sheet flex-1 flex flex-col duration-300 ${fadeClass(lakehouseFade.isVisible)}`}>
+                <div className="bg-teal-500/[0.08] border border-teal-500/20 text-center py-2 px-3 rounded-xl mb-4">
                   <div className="flex items-center justify-center gap-2 mb-1">
                     <Database className="w-4 h-4 text-teal-600 dark:text-teal-300" />
                   </div>
-                  <p className="text-ui-base font-bold text-teal-700 dark:text-teal-300">Lakehouse</p>
+                  <p className="text-ui-sm font-semibold text-teal-700 dark:text-teal-300">Lakehouse</p>
                 </div>
-                <div className="flex flex-col gap-2">
+                <div className="flex-1 flex flex-col justify-center gap-2">
                   {!isGenie && showBronze && (<>
-                    <ServicePopover serviceKey="dataIngestion" position="top" block>
-                      <div className="bg-teal-500/12 dark:bg-teal-900/45 rounded-lg px-3 py-2.5 border border-teal-500/40 hover:bg-teal-500/20 dark:hover:bg-teal-900/65 hover:border-teal-400 transition-all duration-200">
-                        <p className="text-ui-sm font-semibold text-teal-800 dark:text-teal-200 text-center">Data Ingestion Pipeline</p>
+                    <ServicePopover serviceKey="dataIngestion" position="top" block subtle>
+                      <div className="flex items-center justify-center gap-1.5 bg-teal-500/[0.08] rounded-lg px-3 py-2 border border-teal-500/25 group-hover/sp:border-teal-500/55 transition-all duration-150">
+                        <span className="text-ui-xs font-medium text-teal-800 dark:text-teal-200 text-center">Data Ingestion Pipeline</span>
+                        <Info className="w-3 h-3 text-teal-600/60 dark:text-teal-300/70 group-hover/sp:text-teal-600 flex-shrink-0" aria-hidden="true" />
                       </div>
                     </ServicePopover>
-                    <ArrowDown className="w-5 h-5 text-teal-600 dark:text-teal-400 mx-auto" />
+                    <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
                     <ServicePopover serviceKey="bronze" position="left" block>
-                      <div className="bg-gradient-to-br from-orange-600 to-amber-700 rounded-lg p-3.5 shadow-lg hover:shadow-orange-500/30 hover:shadow-xl transition-all duration-200">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Layers className="w-5 h-5 text-white" />
-                          <p className="text-ui-base font-bold text-white">Bronze</p>
+                      <div className="bg-amber-600/[0.08] dark:bg-amber-500/[0.14] border border-amber-600/30 rounded-xl p-3.5 transition-all duration-200">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <Layers className="w-4 h-4 text-amber-700 dark:text-amber-300" />
+                          <p className="text-ui-sm font-semibold text-foreground">Bronze</p>
                         </div>
-                        <p className="text-ui-xs text-white/90 font-medium">Raw data</p>
+                        <p className="text-ui-xs text-muted-foreground">Raw data</p>
                       </div>
                     </ServicePopover>
                   </>)}
                   {!isGenie && showBronze && showSilver && (
-                    <ArrowDown className="w-4 h-4 text-muted-foreground mx-auto" />
+                    <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
                   )}
                   {!isGenie && showSilver && (<>
-                    <ServicePopover serviceKey="sdp" position="left" block>
-                      <div className="bg-teal-500/12 dark:bg-teal-800/60 border border-teal-500/40 rounded-lg px-2.5 py-1.5 hover:bg-teal-500/20 dark:hover:bg-teal-800/80 transition-all duration-200">
-                        <p className="text-ui-xs font-semibold text-teal-800 dark:text-teal-200 text-center">SDP + Quality</p>
+                    <ServicePopover serviceKey="sdp" position="left" block subtle>
+                      <div className="flex items-center justify-center gap-1.5 bg-teal-500/[0.08] border border-teal-500/25 rounded-lg px-2.5 py-1.5 group-hover/sp:border-teal-500/55 transition-all duration-150">
+                        <span className="text-ui-xs font-medium text-teal-800 dark:text-teal-200 text-center">SDP + Quality</span>
+                        <Info className="w-3 h-3 text-teal-600/60 dark:text-teal-300/70 group-hover/sp:text-teal-600 flex-shrink-0" aria-hidden="true" />
                       </div>
                     </ServicePopover>
-                    <ArrowDown className="w-4 h-4 text-muted-foreground mx-auto" />
+                    <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
                   </>)}
                   {showSilver && (
                     <ServicePopover serviceKey="silver" position="left" block>
-                      <div className="bg-gradient-to-br from-slate-600 to-slate-700 rounded-lg p-3.5 shadow-lg hover:shadow-slate-400/30 hover:shadow-xl transition-all duration-200">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Sparkles className="w-5 h-5 text-white" />
-                          <p className="text-ui-base font-bold text-white">Silver</p>
+                      <div className="bg-slate-500/[0.08] dark:bg-slate-500/[0.14] border border-slate-500/30 rounded-xl p-3.5 transition-all duration-200">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <Sparkles className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                          <p className="text-ui-sm font-semibold text-foreground">Silver</p>
                         </div>
-                        <p className="text-ui-xs text-white/90 font-medium">Cleaned data</p>
+                        <p className="text-ui-xs text-muted-foreground">Cleaned data</p>
                       </div>
                     </ServicePopover>
                   )}
                   {showGold && (<>
-                    {showSilver && <ArrowDown className="w-4 h-4 text-muted-foreground mx-auto" />}
-                    <ServicePopover serviceKey="sdp" position="left" block>
-                      <div className="bg-teal-500/12 dark:bg-teal-800/60 border border-teal-500/40 rounded-lg px-2.5 py-1.5 hover:bg-teal-500/20 dark:hover:bg-teal-800/80 transition-all duration-200">
-                        <p className="text-ui-xs font-semibold text-teal-800 dark:text-teal-200 text-center">SDP Transform</p>
+                    {showSilver && <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />}
+                    <ServicePopover serviceKey="sdp" position="left" block subtle>
+                      <div className="flex items-center justify-center gap-1.5 bg-teal-500/[0.08] border border-teal-500/25 rounded-lg px-2.5 py-1.5 group-hover/sp:border-teal-500/55 transition-all duration-150">
+                        <span className="text-ui-xs font-medium text-teal-800 dark:text-teal-200 text-center">SDP Transform</span>
+                        <Info className="w-3 h-3 text-teal-600/60 dark:text-teal-300/70 group-hover/sp:text-teal-600 flex-shrink-0" aria-hidden="true" />
                       </div>
                     </ServicePopover>
-                    <ArrowDown className="w-4 h-4 text-muted-foreground mx-auto" />
+                    <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
                     <ServicePopover serviceKey="gold" position="left" block>
-                      <div className="bg-gradient-to-br from-amber-500 to-amber-600 rounded-lg p-3.5 shadow-lg hover:shadow-amber-400/30 hover:shadow-xl transition-all duration-200">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Zap className="w-5 h-5 text-white" />
-                          <p className="text-ui-base font-bold text-white">Gold</p>
+                      <div className="bg-amber-500/[0.09] dark:bg-amber-500/[0.14] border border-amber-500/30 rounded-xl p-3.5 transition-all duration-200">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <Zap className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+                          <p className="text-ui-sm font-semibold text-foreground">Gold</p>
                         </div>
-                        <p className="text-ui-xs text-white/90 font-medium">Business ready</p>
+                        <p className="text-ui-xs text-muted-foreground">Business ready</p>
                       </div>
                     </ServicePopover>
                   </>)}
@@ -1122,43 +1140,46 @@ export function ArchitectureDiagramContent({
               </div>
             )}
             {showLakehouse && showDataIntel && (
-              <div className="flex flex-col items-center justify-center">
-                <ChevronRight className="w-12 h-12 text-amber-500 dark:text-amber-400" strokeWidth={3} />
+              <div className="w-10 flex-shrink-0 flex flex-col items-center justify-center">
+                <ChevronRight className="w-7 h-7 text-muted-foreground/55" strokeWidth={2.25} />
               </div>
             )}
             {dataIntelFade.shouldRender && (
-              <div className={`border border-sky-500/40 rounded-xl p-4 bg-card/90 flex-1 shadow-sm duration-300 ${fadeClass(dataIntelFade.isVisible)}`}>
-                <div className="bg-sky-500/10 border border-sky-500/25 text-center py-2 px-3 rounded-lg mb-4">
+              <div className={`border border-border/80 rounded-2xl p-4 bg-card studio-sheet flex-1 flex flex-col duration-300 ${fadeClass(dataIntelFade.isVisible)}`}>
+                <div className="bg-blue-500/[0.08] border border-blue-500/20 text-center py-2 px-3 rounded-xl mb-4">
                   <div className="flex items-center justify-center gap-2 mb-1">
                     {isAgentsAccelerator ? (
-                      <Bot className="w-4 h-4 text-sky-600 dark:text-sky-300" />
+                      <Bot className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                     ) : (
-                      <Brain className="w-4 h-4 text-sky-600 dark:text-sky-300" />
+                      <Brain className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                     )}
                   </div>
-                  <p className="text-ui-base font-bold text-sky-700 dark:text-sky-300">{isAgentsAccelerator ? 'Agent' : 'AI and Agents'}</p>
+                  <p className="text-ui-sm font-semibold text-blue-700 dark:text-blue-300">{isAgentsAccelerator ? 'Agent' : 'AI and Agents'}</p>
                 </div>
                 {isAgentsAccelerator ? (
                   <AgentsAcceleratorPanel mlflowFaded={false} />
                 ) : (
-                  <div className="flex flex-col gap-3">
+                  <div className="flex-1 flex flex-col justify-center gap-3">
                     {showGenieModule && (
-                      <div className="bg-amber-500/[0.06] dark:bg-slate-800 border-2 border-amber-500/50 rounded-lg p-3.5 shadow-sm">
-                        <p className="text-ui-base font-bold text-amber-800 dark:text-amber-300 mb-2">Genie</p>
+                      <div className="bg-amber-500/[0.05] dark:bg-slate-800/70 border border-amber-500/35 rounded-xl p-3.5">
+                        <p className="text-ui-xs font-semibold text-amber-800 dark:text-amber-300 mb-2">Genie</p>
                         <div className="space-y-1.5">
-                          <ServicePopover serviceKey="tvf" position="left" block>
-                            <div className="bg-amber-500/12 dark:bg-amber-900/35 rounded-lg px-2.5 py-1.5 border border-amber-500/35 hover:bg-amber-500/20 dark:hover:bg-amber-900/55 hover:border-amber-400 transition-all duration-200">
-                              <p className="text-ui-xs font-semibold text-amber-900 dark:text-amber-200">Table Value Functions</p>
+                          <ServicePopover serviceKey="tvf" position="left" block subtle>
+                            <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
+                              <span className="text-ui-xs font-medium text-foreground">Table Value Functions</span>
+                              <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
                             </div>
                           </ServicePopover>
-                          <ServicePopover serviceKey="metricViews" position="left" block>
-                            <div className="bg-amber-500/12 dark:bg-amber-900/35 rounded-lg px-2.5 py-1.5 border border-amber-500/35 hover:bg-amber-500/20 dark:hover:bg-amber-900/55 hover:border-amber-400 transition-all duration-200">
-                              <p className="text-ui-xs font-semibold text-amber-900 dark:text-amber-200">Metric Views</p>
+                          <ServicePopover serviceKey="metricViews" position="left" block subtle>
+                            <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
+                              <span className="text-ui-xs font-medium text-foreground">Metric Views</span>
+                              <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
                             </div>
                           </ServicePopover>
-                          <ServicePopover serviceKey="genieSpaces" position="left" block>
-                            <div className="bg-amber-500/12 dark:bg-amber-900/35 rounded-lg px-2.5 py-1.5 border border-amber-500/35 hover:bg-amber-500/20 dark:hover:bg-amber-900/55 hover:border-amber-400 transition-all duration-200">
-                              <p className="text-ui-xs font-semibold text-amber-900 dark:text-amber-200">Genie Spaces</p>
+                          <ServicePopover serviceKey="genieSpaces" position="left" block subtle>
+                            <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
+                              <span className="text-ui-xs font-medium text-foreground">Genie Spaces</span>
+                              <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
                             </div>
                           </ServicePopover>
                         </div>
@@ -1167,27 +1188,27 @@ export function ArchitectureDiagramContent({
                     {!isGenie && (showDashboardModule || showAgentModule) && (<>
                       {showGenieModule && (
                         <div className="flex justify-center gap-2">
-                          {showDashboardModule && <ArrowDown className="w-4 h-4 text-emerald-500" />}
-                          {showAgentModule && <ArrowDown className="w-4 h-4 text-blue-500" />}
+                          {showDashboardModule && <ArrowDown className="w-4 h-4 text-emerald-500/80" />}
+                          {showAgentModule && <ArrowDown className="w-4 h-4 text-blue-500/80" />}
                         </div>
                       )}
                       <div className={`grid gap-2.5 ${showDashboardModule && showAgentModule ? 'grid-cols-2' : 'grid-cols-1'}`}>
                         {showDashboardModule && (
                           <ServicePopover serviceKey="aiBIDashboards" position="top" block>
-                            <div className="bg-gradient-to-br from-emerald-500 to-green-600 rounded-lg p-2.5 shadow-lg hover:shadow-emerald-500/30 hover:shadow-xl transition-all duration-200">
+                            <div className="bg-emerald-500/[0.08] dark:bg-emerald-500/[0.14] border border-emerald-500/30 rounded-xl p-2.5 transition-all duration-200">
                               <div className="flex flex-col items-center gap-1">
-                                <LayoutDashboard className="w-5 h-5 text-white" />
-                                <p className="text-ui-sm font-bold text-white text-center">AI/BI Dashboards</p>
+                                <LayoutDashboard className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
+                                <p className="text-ui-xs font-semibold text-foreground text-center">AI/BI Dashboards</p>
                               </div>
                             </div>
                           </ServicePopover>
                         )}
                         {showAgentModule && (
                           <ServicePopover serviceKey="agents" position="top" block>
-                            <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg p-2.5 shadow-lg hover:shadow-blue-500/30 hover:shadow-xl transition-all duration-200">
+                            <div className="bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border border-blue-500/30 rounded-xl p-2.5 transition-all duration-200">
                               <div className="flex flex-col items-center gap-1">
-                                <Bot className="w-5 h-5 text-white" />
-                                <p className="text-ui-sm font-bold text-white text-center">Agent</p>
+                                <Bot className="w-4 h-4 text-blue-600 dark:text-blue-300" />
+                                <p className="text-ui-xs font-semibold text-foreground text-center">Agent</p>
                               </div>
                             </div>
                           </ServicePopover>
@@ -1201,26 +1222,30 @@ export function ArchitectureDiagramContent({
           </div>
 
           {/* Legend */}
-          <div className="mt-6 flex flex-wrap justify-center gap-5 md:gap-8">
-            <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[#FF3621]" />
-              <p className="text-ui-xs text-muted-foreground">Databricks Apps</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-2 text-ui-xs font-medium text-muted-foreground">
+            <div className="flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Databricks Apps</span>
             </div>
-            <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-violet-500" />
-              <p className="text-ui-xs text-muted-foreground">Lakebase</p>
+            <div className="flex items-center gap-1.5">
+              <HardDrive className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+              <span>Lakebase</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Database className="w-4 h-4 text-teal-500" />
-              <p className="text-ui-xs text-muted-foreground">Lakehouse</p>
+            <div className="flex items-center gap-1.5">
+              <Database className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <span>Lakehouse</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Brain className="w-4 h-4 text-blue-500" />
-              <p className="text-ui-xs text-muted-foreground">AI and Agents</p>
+            <div className="flex items-center gap-1.5">
+              <Brain className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>AI and Agents</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <p className="text-ui-xs text-muted-foreground">Click any glowing tile for details</p>
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: 'var(--brand-spark)' }}
+                aria-hidden="true"
+              />
+              <span>Click any service tile for details</span>
             </div>
           </div>
 
@@ -1233,11 +1258,11 @@ export function ArchitectureDiagramContent({
                   ? [{
                       id: 'forward-app-db',
                       title: visibility.ch1 && visibility.ch2 ? 'App & Database' : visibility.ch1 ? 'Databricks App' : 'Lakebase',
-                      icon: <Globe className="w-3.5 h-3.5 text-[#FF3621]" />,
-                      accentBorder: 'border-[#FF3621]/30',
-                      accentHeaderBg: 'bg-[#FF3621]/12',
-                      accentBadge: 'bg-[#FF3621]/12 text-[#c72d1b] dark:text-[#ff806f]',
-                      accentCheck: 'text-[#FF3621]',
+                      icon: <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />,
+                      accentBorder: 'border-blue-500/25',
+                      accentHeaderBg: 'bg-blue-500/12',
+                      accentBadge: 'bg-blue-500/12 text-blue-700 dark:text-blue-300',
+                      accentCheck: 'text-blue-600 dark:text-blue-400',
                       items: leftObjectives,
                     }]
                   : []),
@@ -1272,25 +1297,40 @@ export function ArchitectureDiagramContent({
           </div>
 
           {/* BACK FACE - Reverse Layout */}
-          <div className="arch-face arch-face-back w-full bg-muted/20 border border-border/60 p-8 rounded-xl overflow-y-auto">
+          <div className="arch-face arch-face-back w-full bg-secondary/25 dark:bg-secondary/15 border border-border/70 p-6 sm:p-7 rounded-2xl overflow-y-auto">
             <div className="max-w-6xl mx-auto">
               <div className="relative flex items-stretch gap-4 justify-center">
                 {/* LEFT (Genie, Lakehouse off): start from existing / uploaded / synthetic data */}
                 {isGenie && !showLakehouse && (
-                  <div className="border border-teal-500/40 rounded-xl p-4 bg-card/90 flex-1 min-w-0 shadow-sm">
-                    <div className="bg-teal-500/10 border border-teal-500/25 text-center py-2 px-3 rounded-lg mb-4">
+                  <div className="border border-border/80 rounded-2xl p-4 bg-card studio-sheet flex-1 min-w-0 flex flex-col">
+                    <div className="bg-teal-500/[0.08] border border-teal-500/20 text-center py-2 px-3 rounded-xl mb-4">
                       <div className="flex items-center justify-center gap-2 mb-1">
                         <Database className="w-4 h-4 text-teal-600 dark:text-teal-300" />
                       </div>
-                      <p className="text-ui-base font-bold text-teal-700 dark:text-teal-300">Data Source</p>
+                      <p className="text-ui-sm font-semibold text-teal-700 dark:text-teal-300">Data Source</p>
                     </div>
-                    <div className="flex flex-col gap-2">
-                      <div className="bg-teal-500/10 border border-teal-500/25 rounded-lg p-3.5 shadow-sm">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Database className="w-5 h-5 text-teal-600 dark:text-teal-300" />
-                          <p className="text-ui-base font-bold text-foreground">Existing Tables</p>
+                    <div className="flex-1 flex flex-col justify-center gap-3">
+                      <div className="bg-teal-500/[0.06] border border-teal-500/25 rounded-xl p-4 space-y-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-700 dark:text-teal-300">
+                            <Database className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-ui-sm font-semibold text-foreground leading-snug">Existing Tables</p>
+                            <p className="text-ui-xs text-muted-foreground leading-snug mt-0.5">Unity Catalog source data</p>
+                          </div>
                         </div>
-                        <p className="text-ui-xs text-muted-foreground">Uploaded, synthetic, or governed UC data</p>
+                        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-teal-500/15">
+                          <span className="rounded-full bg-card border border-border/75 px-2.5 py-0.5 text-ui-2xs font-medium text-foreground/80">
+                            Governed UC
+                          </span>
+                          <span className="rounded-full bg-card border border-border/75 px-2.5 py-0.5 text-ui-2xs font-medium text-foreground/80">
+                            CSV Upload
+                          </span>
+                          <span className="rounded-full bg-card border border-border/75 px-2.5 py-0.5 text-ui-2xs font-medium text-foreground/80">
+                            Synthetic
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1298,46 +1338,46 @@ export function ArchitectureDiagramContent({
 
                 {/* LEFT: Lakehouse */}
                 {lakehouseFade.shouldRender && (
-                  <div className={`border border-teal-500/40 rounded-xl p-4 bg-card/90 flex-1 min-w-0 shadow-sm duration-300 ${fadeClass(lakehouseFade.isVisible)}`}>
-                    <div className="bg-teal-500/10 border border-teal-500/25 text-center py-2 px-3 rounded-lg mb-4">
+                  <div className={`border border-border/80 rounded-2xl p-4 bg-card studio-sheet flex-1 min-w-0 flex flex-col duration-300 ${fadeClass(lakehouseFade.isVisible)}`}>
+                    <div className="bg-teal-500/[0.08] border border-teal-500/20 text-center py-2 px-3 rounded-xl mb-4">
                       <div className="flex items-center justify-center gap-2 mb-1">
                         <Database className="w-4 h-4 text-teal-600 dark:text-teal-300" />
                       </div>
-                      <p className="text-ui-base font-bold text-teal-700 dark:text-teal-300">Lakehouse</p>
+                      <p className="text-ui-sm font-semibold text-teal-700 dark:text-teal-300">Lakehouse</p>
                     </div>
-                    <div className="flex flex-col gap-2">
+                    <div className="flex-1 flex flex-col justify-center gap-2.5">
                       {showBronze && (
                         <ServicePopover serviceKey="bronze" position="left" block>
-                          <div className="bg-gradient-to-br from-orange-600 to-amber-700 rounded-lg p-3.5 shadow-lg hover:shadow-orange-500/30 hover:shadow-xl transition-all duration-200">
-                            <div className="flex items-center gap-2 mb-1">
-                              <Layers className="w-5 h-5 text-white" />
-                              <p className="text-[13px] font-bold text-white">Bronze</p>
+                          <div className="bg-amber-600/[0.08] dark:bg-amber-500/[0.14] border border-amber-600/30 rounded-xl p-3.5 transition-all duration-200">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <Layers className="w-4 h-4 text-amber-700 dark:text-amber-300" />
+                              <p className="text-ui-sm font-semibold text-foreground">Bronze</p>
                             </div>
-                            <p className="text-[11px] text-white/90 font-medium">Raw data</p>
+                            <p className="text-ui-xs text-muted-foreground">Raw data</p>
                           </div>
                         </ServicePopover>
                       )}
-                      {showBronze && showSilver && <ArrowDown className="w-4 h-4 text-muted-foreground mx-auto" />}
+                      {showBronze && showSilver && <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />}
                       {showSilver && (
                         <ServicePopover serviceKey="silver" position="left" block>
-                          <div className="bg-gradient-to-br from-slate-600 to-slate-700 rounded-lg p-3.5 shadow-lg hover:shadow-slate-400/30 hover:shadow-xl transition-all duration-200">
-                            <div className="flex items-center gap-2 mb-1">
-                              <Sparkles className="w-5 h-5 text-white" />
-                              <p className="text-[13px] font-bold text-white">Silver</p>
+                          <div className="bg-slate-500/[0.08] dark:bg-slate-500/[0.14] border border-slate-500/30 rounded-xl p-3.5 transition-all duration-200">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <Sparkles className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                              <p className="text-ui-sm font-semibold text-foreground">Silver</p>
                             </div>
-                            <p className="text-[11px] text-white/90 font-medium">Cleaned data</p>
+                            <p className="text-ui-xs text-muted-foreground">Cleaned data</p>
                           </div>
                         </ServicePopover>
                       )}
-                      {showSilver && showGold && <ArrowDown className="w-4 h-4 text-muted-foreground mx-auto" />}
+                      {showSilver && showGold && <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />}
                       {showGold && (
                         <ServicePopover serviceKey="gold" position="left" block>
-                          <div className="bg-gradient-to-br from-amber-500 to-amber-600 rounded-lg p-3.5 shadow-lg hover:shadow-amber-400/30 hover:shadow-xl transition-all duration-200">
-                            <div className="flex items-center gap-2 mb-1">
-                              <Zap className="w-5 h-5 text-white" />
-                              <p className="text-[13px] font-bold text-white">Gold</p>
+                          <div className="bg-amber-500/[0.09] dark:bg-amber-500/[0.14] border border-amber-500/30 rounded-xl p-3.5 transition-all duration-200">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <Zap className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+                              <p className="text-ui-sm font-semibold text-foreground">Gold</p>
                             </div>
-                            <p className="text-[11px] text-white/90 font-medium">Business ready</p>
+                            <p className="text-ui-xs text-muted-foreground">Business ready</p>
                           </div>
                         </ServicePopover>
                       )}
@@ -1347,41 +1387,44 @@ export function ArchitectureDiagramContent({
 
                 {/* Arrow: Lakehouse (or Genie Data Source) → DI */}
                 {(showLakehouse || isGenie) && showDataIntel && (
-                  <div className="w-12 flex-shrink-0 flex flex-col items-center justify-center">
-                    <ChevronRight className="w-9 h-9 text-amber-500/80" strokeWidth={2.5} />
+                  <div className="w-10 flex-shrink-0 flex flex-col items-center justify-center">
+                    <ChevronRight className="w-7 h-7 text-muted-foreground/55" strokeWidth={2.25} />
                   </div>
                 )}
 
                 {/* MIDDLE: AI and Agents */}
                 {dataIntelFade.shouldRender && (
-                  <div className={`border border-sky-500/40 rounded-xl p-4 bg-card/90 flex-1 min-w-0 shadow-sm duration-300 ${fadeClass(dataIntelFade.isVisible)}`}>
-                    <div className="bg-sky-500/10 border border-sky-500/25 text-center py-2 px-3 rounded-lg mb-4">
+                  <div className={`border border-border/80 rounded-2xl p-4 bg-card studio-sheet flex-1 min-w-0 flex flex-col duration-300 ${fadeClass(dataIntelFade.isVisible)}`}>
+                    <div className="bg-blue-500/[0.08] border border-blue-500/20 text-center py-2 px-3 rounded-xl mb-4">
                       <div className="flex items-center justify-center gap-2 mb-1">
-                        <Brain className="w-4 h-4 text-sky-600 dark:text-sky-300" />
+                        <Brain className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                       </div>
-                      <p className="text-ui-base font-bold text-sky-700 dark:text-sky-300">AI and Agents</p>
+                      <p className="text-ui-sm font-semibold text-blue-700 dark:text-blue-300">AI and Agents</p>
                     </div>
                     {isGenie ? (
                       <GenieAcceleratorPanel includeGenieOntology={includeGenieOntology} />
                     ) : (
-                    <div className="flex flex-col gap-3">
+                    <div className="flex-1 flex flex-col justify-center gap-3">
                       {showGenieModule && (
-                        <div className="bg-amber-500/[0.06] dark:bg-slate-800 border-2 border-amber-500/50 rounded-lg p-3.5 shadow-sm">
-                          <p className="text-[13px] font-bold text-amber-800 dark:text-amber-300 mb-2">Genie</p>
+                        <div className="bg-amber-500/[0.05] dark:bg-slate-800/70 border border-amber-500/35 rounded-xl p-3.5">
+                          <p className="text-ui-xs font-semibold text-amber-800 dark:text-amber-300 mb-2">Genie</p>
                           <div className="space-y-1.5">
-                            <ServicePopover serviceKey="tvf" position="left" block>
-                              <div className="bg-amber-500/12 dark:bg-amber-900/35 rounded-lg px-2.5 py-1.5 border border-amber-500/35 hover:bg-amber-500/20 dark:hover:bg-amber-900/55 hover:border-amber-400 transition-all duration-200">
-                                <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">Table Value Functions</p>
+                            <ServicePopover serviceKey="tvf" position="left" block subtle>
+                              <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
+                                <span className="text-ui-xs font-medium text-foreground">Table Value Functions</span>
+                                <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
                               </div>
                             </ServicePopover>
-                            <ServicePopover serviceKey="metricViews" position="left" block>
-                              <div className="bg-amber-500/12 dark:bg-amber-900/35 rounded-lg px-2.5 py-1.5 border border-amber-500/35 hover:bg-amber-500/20 dark:hover:bg-amber-900/55 hover:border-amber-400 transition-all duration-200">
-                                <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">Metric Views</p>
+                            <ServicePopover serviceKey="metricViews" position="left" block subtle>
+                              <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
+                                <span className="text-ui-xs font-medium text-foreground">Metric Views</span>
+                                <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
                               </div>
                             </ServicePopover>
-                            <ServicePopover serviceKey="genieSpaces" position="left" block>
-                              <div className="bg-amber-500/12 dark:bg-amber-900/35 rounded-lg px-2.5 py-1.5 border border-amber-500/35 hover:bg-amber-500/20 dark:hover:bg-amber-900/55 hover:border-amber-400 transition-all duration-200">
-                                <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">Genie Spaces</p>
+                            <ServicePopover serviceKey="genieSpaces" position="left" block subtle>
+                              <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
+                                <span className="text-ui-xs font-medium text-foreground">Genie Spaces</span>
+                                <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
                               </div>
                             </ServicePopover>
                           </div>
@@ -1390,27 +1433,27 @@ export function ArchitectureDiagramContent({
                       {(showDashboardModule || showAgentModule) && (<>
                         {showGenieModule && (
                           <div className="flex justify-center gap-2">
-                            {showDashboardModule && <ArrowDown className="w-4 h-4 text-emerald-500" />}
-                            {showAgentModule && <ArrowDown className="w-4 h-4 text-blue-500" />}
+                            {showDashboardModule && <ArrowDown className="w-4 h-4 text-emerald-500/80" />}
+                            {showAgentModule && <ArrowDown className="w-4 h-4 text-blue-500/80" />}
                           </div>
                         )}
                         <div className={`grid gap-2.5 ${showDashboardModule && showAgentModule ? 'grid-cols-2' : 'grid-cols-1'}`}>
                           {showDashboardModule && (
                             <ServicePopover serviceKey="aiBIDashboards" position="top" block>
-                              <div className="bg-gradient-to-br from-emerald-500 to-green-600 rounded-lg p-2.5 shadow-lg hover:shadow-emerald-500/30 hover:shadow-xl transition-all duration-200">
+                              <div className="bg-emerald-500/[0.08] dark:bg-emerald-500/[0.14] border border-emerald-500/30 rounded-xl p-2.5 transition-all duration-200">
                                 <div className="flex flex-col items-center gap-1">
-                                  <LayoutDashboard className="w-5 h-5 text-white" />
-                                  <p className="text-[11px] font-bold text-white text-center">AI/BI Dashboards</p>
+                                  <LayoutDashboard className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
+                                  <p className="text-ui-xs font-semibold text-foreground text-center">AI/BI Dashboards</p>
                                 </div>
                               </div>
                             </ServicePopover>
                           )}
                           {showAgentModule && (
                             <ServicePopover serviceKey="agents" position="top" block>
-                              <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg p-2.5 shadow-lg hover:shadow-blue-500/30 hover:shadow-xl transition-all duration-200">
+                              <div className="bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border border-blue-500/30 rounded-xl p-2.5 transition-all duration-200">
                                 <div className="flex flex-col items-center gap-1">
-                                  <Bot className="w-5 h-5 text-white" />
-                                  <p className="text-[11px] font-bold text-white text-center">Agent</p>
+                                  <Bot className="w-4 h-4 text-blue-600 dark:text-blue-300" />
+                                  <p className="text-ui-xs font-semibold text-foreground text-center">Agent</p>
                                 </div>
                               </div>
                             </ServicePopover>
@@ -1424,96 +1467,102 @@ export function ArchitectureDiagramContent({
 
                 {/* Dual-path arrows: DI → App & DB */}
                 {showDataIntel && showAppLakebase && (
-                  <div className="w-12 flex-shrink-0 flex flex-col items-center justify-center gap-4">
+                  <div className="w-12 flex-shrink-0 flex flex-col items-center justify-center gap-5">
                     <div className="flex flex-col items-center">
-                      <div className="reverse-arrow">
-                        <ChevronRight className="w-9 h-9" strokeWidth={2.5} />
-                      </div>
-                      <span className="text-ui-3xs text-emerald-600 dark:text-emerald-300 font-semibold text-center mt-0.5">Synced Tables</span>
+                      <ChevronRight className="w-7 h-7 text-emerald-600/80 dark:text-emerald-400" strokeWidth={2.25} />
+                      <span className="text-ui-3xs text-emerald-700 dark:text-emerald-300 font-medium text-center leading-tight mt-0.5">Synced Tables</span>
                     </div>
                     <div className="flex flex-col items-center">
-                      <ChevronRight className="w-9 h-9 text-sky-500/80" strokeWidth={2.5} />
-                      <span className="text-ui-3xs text-sky-600 dark:text-sky-300 font-semibold text-center mt-0.5">Genie Embed</span>
+                      <ChevronRight className="w-7 h-7 text-blue-600/80 dark:text-blue-400" strokeWidth={2.25} />
+                      <span className="text-ui-3xs text-blue-700 dark:text-blue-300 font-medium text-center leading-tight mt-0.5">Genie Embed</span>
                     </div>
                   </div>
                 )}
 
                 {/* RIGHT: App & Database */}
                 {appLakebaseFade.shouldRender && (
-                  <div className={`border border-emerald-500/40 rounded-xl p-4 bg-card/90 flex-1 min-w-0 shadow-sm duration-300 ${fadeClass(appLakebaseFade.isVisible)}`}>
-                    <div className="bg-emerald-500/10 border border-emerald-500/25 text-center py-2 px-3 rounded-lg mb-4">
+                  <div className={`border border-border/80 rounded-2xl p-4 bg-card studio-sheet flex-1 min-w-0 flex flex-col duration-300 ${fadeClass(appLakebaseFade.isVisible)}`}>
+                    <div className="bg-emerald-500/[0.08] border border-emerald-500/20 text-center py-2 px-3 rounded-xl mb-4">
                       <div className="flex items-center justify-center gap-2 mb-1">
                         {visibility.ch2 && <HardDrive className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />}
                         {visibility.ch1 && <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />}
                       </div>
-                      <p className="text-ui-base font-bold text-emerald-700 dark:text-emerald-300">
+                      <p className="text-ui-sm font-semibold text-emerald-700 dark:text-emerald-300">
                         {isGenie ? 'Activation' : visibility.ch1 && visibility.ch2 ? 'App & Database' : visibility.ch1 ? 'Databricks App' : 'Lakebase'}
                       </p>
                     </div>
-                    <div className="flex flex-col items-center gap-3">
+                    <div className="flex-1 flex flex-col items-center justify-center gap-2.5">
                       {visibility.ch2 && (
-                        <ServicePopover serviceKey="lakebase" position="left" block>
-                          <div className="w-full bg-gradient-to-br from-violet-600 to-purple-700 rounded-lg shadow-lg p-3.5 hover:shadow-violet-500/40 hover:shadow-xl transition-all duration-200">
-                            <div className="flex flex-col items-center gap-1.5">
-                              <HardDrive className="w-7 h-7 text-white" />
-                              <p className="text-ui-base font-bold text-white">Lakebase</p>
-                              <p className="text-ui-3xs text-white/90 font-medium">Synced Tables</p>
+                        <div className="w-full max-w-[14rem]">
+                          <ServicePopover serviceKey="lakebase" position="left" block>
+                            <div className="w-full bg-violet-500/[0.08] dark:bg-violet-500/[0.14] border border-violet-500/30 rounded-xl p-3.5 transition-all duration-200">
+                              <div className="flex flex-col items-center gap-1">
+                                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300 mb-0.5">
+                                  <HardDrive className="w-4 h-4" />
+                                </span>
+                                <p className="text-ui-sm font-semibold text-foreground">Lakebase</p>
+                                <p className="text-ui-2xs text-muted-foreground font-medium">Synced Tables</p>
+                              </div>
                             </div>
-                          </div>
-                        </ServicePopover>
+                          </ServicePopover>
+                        </div>
                       )}
                       {visibility.ch1 && visibility.ch2 && (
-                        <ArrowDown className="w-4 h-4 text-emerald-500" />
+                        <ArrowDown className="w-4 h-4 text-muted-foreground/60" />
                       )}
                       {visibility.ch1 && (
-                        <ServicePopover serviceKey="databricksApp" position="left" block>
-                          <div className="w-full bg-gradient-to-br from-[#FF3621] to-[#E62D1B] rounded-lg shadow-lg p-3.5 hover:shadow-[#FF3621]/40 hover:shadow-xl transition-all duration-200">
-                            <div className="flex flex-col items-center gap-1.5">
-                              <Globe className="w-7 h-7 text-white" />
-                              <p className="text-ui-base font-bold text-white">Analytics App</p>
-                              <span className="inline-flex items-center gap-1 text-ui-3xs font-semibold text-white bg-black/25 border border-white/30 rounded-full px-2 py-0.5">
-                                <Sparkles className="w-2.5 h-2.5" />
-                                Genie Embedded
-                              </span>
+                        <div className="w-full max-w-[14rem]">
+                          <ServicePopover serviceKey="databricksApp" position="left" block>
+                            <div className="w-full bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border border-blue-500/30 rounded-xl p-3.5 transition-all duration-200">
+                              <div className="flex flex-col items-center gap-1.5">
+                                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-300">
+                                  <Globe className="w-4 h-4" />
+                                </span>
+                                <p className="text-ui-sm font-semibold text-foreground">Analytics App</p>
+                                <span className="inline-flex items-center gap-1 text-ui-3xs font-medium text-blue-700 dark:text-blue-300 bg-blue-500/10 border border-blue-500/25 rounded-full px-2.5 py-0.5">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  Genie Embedded
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        </ServicePopover>
+                          </ServicePopover>
+                        </div>
                       )}
-                      <ArrowDown className="w-5 h-5 text-muted-foreground" />
-                      <div className="w-16 h-16 bg-secondary border border-border rounded-lg shadow-sm flex items-center justify-center">
-                        <Users className="w-8 h-8 text-muted-foreground" />
+                      <ArrowDown className="w-4 h-4 text-muted-foreground/60" />
+                      <div className="flex items-center gap-2 rounded-xl bg-secondary/75 border border-border/75 px-3.5 py-2">
+                        <Users className="w-4 h-4 text-foreground/75" />
+                        <span className="text-ui-xs font-semibold text-foreground">End User</span>
                       </div>
-                      <p className="text-ui-base font-semibold text-foreground">User</p>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Reverse Legend */}
-              <div className="mt-6 flex flex-wrap justify-center gap-5 md:gap-8">
-                <div className="flex items-center gap-2">
-                  <Database className="w-4 h-4 text-teal-500" />
-                  <p className="text-ui-xs text-muted-foreground">{isGenie && !showLakehouse ? 'Data Source' : 'Lakehouse'}</p>
+              <div className="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-2 text-ui-xs font-medium text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>{isGenie && !showLakehouse ? 'Data Source' : 'Lakehouse'}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Brain className="w-4 h-4 text-blue-500" />
-                  <p className="text-ui-xs text-muted-foreground">AI and Agents</p>
+                <div className="flex items-center gap-1.5">
+                  <Brain className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>AI and Agents</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                  <p className="text-ui-xs text-muted-foreground">{isGenie ? 'Genie Agent' : 'Genie Spaces'}</p>
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>{isGenie ? 'Genie Agent' : 'Genie Spaces'}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <RefreshCw className="w-4 h-4 text-emerald-500" />
-                  <p className="text-ui-xs text-muted-foreground">Synced Tables (Reverse ETL)</p>
+                <div className="flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Synced Tables (Reverse ETL)</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <HardDrive className="w-4 h-4 text-violet-500" />
-                  <p className="text-ui-xs text-muted-foreground">Lakebase</p>
+                <div className="flex items-center gap-1.5">
+                  <HardDrive className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                  <span>Lakebase</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#FF3621]" />
-                  <p className="text-ui-xs text-muted-foreground">Analytics App</p>
+                <div className="flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>Analytics App</span>
                 </div>
               </div>
 

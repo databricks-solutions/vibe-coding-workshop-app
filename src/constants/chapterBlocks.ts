@@ -17,7 +17,24 @@
 // ---------------------------------------------------------------------------
 
 import type { LucideIcon } from 'lucide-react';
-import { Database, FileCode, Brain, Globe, Rocket, MessageSquareText, Bot, LayoutDashboard } from 'lucide-react';
+import {
+  Database,
+  FileCode,
+  Brain,
+  Globe,
+  Rocket,
+  MessageSquareText,
+  Bot,
+  LayoutDashboard,
+  Layers,
+  BarChart3,
+  Tags,
+  Network,
+  FileText,
+  GitBranch,
+  RefreshCw,
+  HardDrive,
+} from 'lucide-react';
 import type { ServiceKey } from '../components/ServicePopover';
 
 /** Active-chip colour tokens shared by the persona selectors and the Genie
@@ -67,6 +84,8 @@ export type ChapterBlockId =
 export interface BlockAccent {
   /** Tinted inner container classes, e.g. 'border-cyan-500/30 bg-cyan-500/[0.05]'. */
   container: string;
+  /** Quiet 6px semantic indicator dot matching PathDurationBar buckets. */
+  dot: string;
   /** Default active chip tone for this block's chips. */
   chip: ChipTone;
 }
@@ -94,13 +113,14 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
       arrow: 'text-teal-600 dark:text-teal-400',
     },
     accent: {
-      container: 'border-teal-500/35 bg-teal-500/[0.06]',
-      chip: { box: 'bg-teal-500/15 border-teal-500/50', icon: 'text-teal-600 dark:text-teal-400' },
+      container: 'border-teal-500/25 bg-teal-500/[0.04]',
+      dot: 'bg-teal-500',
+      chip: { box: 'bg-teal-500/12 border-teal-500/35', icon: 'text-teal-600 dark:text-teal-400' },
     },
     services: [
-      { label: 'Bronze', serviceKey: 'bronze', toggleId: 'bronze', chipTone: { box: 'bg-orange-500/15 border-orange-500/50', icon: 'text-orange-600 dark:text-orange-400' } },
-      { label: 'Silver', serviceKey: 'silver', toggleId: 'silver', chipTone: { box: 'bg-slate-500/15 border-slate-500/45 dark:bg-slate-300/15 dark:border-slate-300/50', icon: 'text-slate-700 dark:text-slate-200' } },
-      { label: 'Gold', serviceKey: 'gold', toggleId: 'gold', chipTone: { box: 'bg-amber-500/15 border-amber-500/50', icon: 'text-amber-600 dark:text-amber-300' } },
+      { label: 'Bronze', serviceKey: 'bronze', icon: Layers, toggleId: 'bronze', chipTone: { box: 'bg-orange-500/12 border-orange-500/40', icon: 'text-orange-600 dark:text-orange-400' } },
+      { label: 'Silver', serviceKey: 'silver', icon: Layers, toggleId: 'silver', chipTone: { box: 'bg-slate-500/12 border-slate-500/35 dark:bg-slate-300/12 dark:border-slate-300/40', icon: 'text-slate-600 dark:text-slate-300' } },
+      { label: 'Gold', serviceKey: 'gold', icon: Layers, toggleId: 'gold', chipTone: { box: 'bg-amber-500/12 border-amber-500/40', icon: 'text-amber-600 dark:text-amber-300' } },
     ],
   },
   'semantic-layer': {
@@ -115,12 +135,13 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
       arrow: 'text-cyan-600 dark:text-cyan-400',
     },
     accent: {
-      container: 'border-cyan-500/35 bg-cyan-500/[0.06]',
-      chip: { box: 'bg-cyan-500/15 border-cyan-500/50', icon: 'text-cyan-600 dark:text-cyan-400' },
+      container: 'border-cyan-500/25 bg-cyan-500/[0.04]',
+      dot: 'bg-cyan-500',
+      chip: { box: 'bg-cyan-500/12 border-cyan-500/35', icon: 'text-cyan-600 dark:text-cyan-400' },
     },
     services: [
-      { label: 'Metric View', serviceKey: 'metricViews' },
-      { label: 'Synonyms', serviceKey: 'metricViewSynonyms' },
+      { label: 'Metric View', serviceKey: 'metricViews', icon: BarChart3 },
+      { label: 'Synonyms', serviceKey: 'metricViewSynonyms', icon: Tags },
     ],
   },
   'ai-agents': {
@@ -135,8 +156,9 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
       arrow: 'text-sky-600 dark:text-sky-400',
     },
     accent: {
-      container: 'border-cyan-500/35 bg-cyan-500/[0.06]',
-      chip: { box: 'bg-cyan-500/15 border-cyan-500/50', icon: 'text-cyan-600 dark:text-cyan-400' },
+      container: 'border-sky-500/25 bg-sky-500/[0.04]',
+      dot: 'bg-sky-500',
+      chip: { box: 'bg-sky-500/12 border-sky-500/35', icon: 'text-sky-600 dark:text-sky-400' },
     },
     services: [
       { label: 'Genie', serviceKey: 'genieSpaces', icon: MessageSquareText, toggleId: 'genie' },
@@ -156,13 +178,14 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
       arrow: 'text-violet-600 dark:text-violet-400',
     },
     accent: {
-      container: 'border-cyan-500/35 bg-cyan-500/[0.06]',
-      chip: { box: 'bg-cyan-500/15 border-cyan-500/50', icon: 'text-cyan-600 dark:text-cyan-400' },
+      container: 'border-violet-500/25 bg-violet-500/[0.04]',
+      dot: 'bg-violet-500',
+      chip: { box: 'bg-violet-500/12 border-violet-500/35', icon: 'text-violet-600 dark:text-violet-400' },
     },
     services: [
-      { label: 'Domains', serviceKey: 'discoverDomains' },
-      { label: 'Pages', serviceKey: 'discoverPages' },
-      { label: 'Routing', serviceKey: 'discoverRouting' },
+      { label: 'Domains', serviceKey: 'discoverDomains', icon: Network },
+      { label: 'Pages', serviceKey: 'discoverPages', icon: FileText },
+      { label: 'Routing', serviceKey: 'discoverRouting', icon: GitBranch },
     ],
   },
   activation: {
@@ -177,13 +200,14 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
       arrow: 'text-emerald-600 dark:text-emerald-400',
     },
     accent: {
-      container: 'border-cyan-500/35 bg-cyan-500/[0.06]',
-      chip: { box: 'bg-cyan-500/15 border-cyan-500/50', icon: 'text-cyan-600 dark:text-cyan-400' },
+      container: 'border-emerald-500/25 bg-emerald-500/[0.04]',
+      dot: 'bg-emerald-500',
+      chip: { box: 'bg-emerald-500/12 border-emerald-500/35', icon: 'text-emerald-600 dark:text-emerald-400' },
     },
     services: [
-      { label: 'Synced Tables', serviceKey: 'syncedTables' },
-      { label: 'App', serviceKey: 'databricksApp' },
-      { label: 'Lakebase', serviceKey: 'lakebase' },
+      { label: 'Synced Tables', serviceKey: 'syncedTables', icon: RefreshCw },
+      { label: 'App', serviceKey: 'databricksApp', icon: Globe },
+      { label: 'Lakebase', serviceKey: 'lakebase', icon: HardDrive },
     ],
   },
 };

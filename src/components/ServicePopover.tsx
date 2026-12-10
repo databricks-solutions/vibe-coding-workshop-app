@@ -660,6 +660,8 @@ export interface ServicePopoverProps {
   block?: boolean;
   /** When true (with block), renders a compact corner indicator for tight chips instead of a full badge */
   hideBadge?: boolean;
+  /** When true (with block), omits the pulsing glow border & water-ripple badge so compact path chips stay calm and collision-free. */
+  subtle?: boolean;
 }
 
 export function ServicePopover({ 
@@ -667,7 +669,8 @@ export function ServicePopover({
   serviceKey,
   position = 'top',
   block = false,
-  hideBadge = false
+  hideBadge = false,
+  subtle = false
 }: ServicePopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [shouldRender, setShouldRender] = useState(false);
@@ -928,7 +931,13 @@ export function ServicePopover({
 
   return (
     <div 
-      className={`relative ${block ? `block h-full group/sp service-interactive-tile ${isOpen ? 'is-open' : ''}` : 'inline-block'}`}
+      className={`relative ${
+        block
+          ? subtle
+            ? `block h-full group/sp ${isOpen ? 'is-open' : ''}`
+            : `block h-full group/sp service-interactive-tile ${isOpen ? 'is-open' : ''}`
+          : 'inline-block'
+      }`}
       ref={triggerRef}
     >
       <div 
@@ -940,7 +949,7 @@ export function ServicePopover({
         {!block && <Info className="w-3 h-3 text-primary/80 shrink-0" />}
       </div>
 
-      {block && (
+      {block && !subtle && (
         <div className={`absolute ${hideBadge ? 'top-1 right-1' : 'top-1.5 right-1.5'} z-20 pointer-events-none`}>
           <div
             className={`service-info-badge relative flex items-center justify-center rounded-full transition-all duration-200 group-hover/sp:scale-110 ${

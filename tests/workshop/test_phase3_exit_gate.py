@@ -254,6 +254,11 @@ NUMERIC_READ_ALLOWLIST = {
         "Insights studio done/skip state per moment over App's sets; changes go up via "
         "onCompletedStepsChange / onSkippedStepsChange and are written as gates",
     ),
+    "src/components/build/FocusBuildView.tsx": (
+        5,
+        "Build Studio Focus canvas progress strip, step completion state, and MCP auto-advance "
+        "over WorkflowDiagram's mergeStatus-projected sets; writes go back through WorkflowDiagram's gate handlers",
+    ),
 }
 
 

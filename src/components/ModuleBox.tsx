@@ -1,35 +1,30 @@
 /**
- * Shared workshop "module" primitives.
+ * Shared workshop "module" and stage primitives.
  *
- * These are the ONE definition of the module box and the chip that both the
- * persona chapter columns and the Genie Accelerator path render from, so the
- * common modules (Lakehouse, AI and Agents) are identical by construction and
- * can never drift again. Colours/labels come from the CHAPTER_BLOCKS registry.
- *
- *   ModuleBox  = card chrome + header + (optional) tinted inner container that
- *                wraps a name-button + a chip row.
- *   ModuleChip = the icon-on-top pill. Interactive (an on/off toggle button)
- *                when given onClick; otherwise a static display pill.
+ *   ModuleBox       = interactive Persona column card (header + clickable level button + optional toggle chip row).
+ *   ModuleChip      = interactive on/off pill for Medallion layers and AI sub-modules.
+ *   StageCard       = single-layer Apple-clean blueprint stage card (numbered header + uniform horizontal service rows).
+ *   StageServiceRow = elevated clickable service row inside StageCard, paired with subtle ServicePopover.
  */
 
 import { motion, type Transition } from 'framer-motion';
+import { Info } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ChipTone } from '../constants/chapterBlocks';
 
-// Shared pill geometry + the muted (off) look, so every chip is byte-identical.
 const CHIP_BASE =
-  'group h-full flex items-center justify-center rounded-md border transition-colors duration-150';
+  'group h-full flex items-center justify-center rounded-lg border transition-all duration-150';
 const CHIP_OFF =
-  'bg-secondary/40 border-border/40 text-muted-foreground hover:bg-secondary/70 hover:border-border/70 hover:text-foreground';
+  'bg-card/60 border-border/70 text-muted-foreground hover:bg-secondary/70 hover:border-foreground/25 hover:text-foreground';
 
 type ChipLayout = 'vertical' | 'horizontal';
 
 function chipClass(on: boolean, tone: ChipTone, layout: ChipLayout, extra?: string): string {
   const layoutClass = layout === 'horizontal'
     ? 'flex-row gap-2 px-3 py-2'
-    : 'flex-col gap-0.5 px-1.5 py-2';
-  return `${CHIP_BASE} ${layoutClass} ${on ? `${tone.box} text-foreground shadow-sm` : CHIP_OFF}${extra ? ` ${extra}` : ''}`;
+    : 'flex-col gap-1 px-2 py-2';
+  return `${CHIP_BASE} ${layoutClass} ${on ? `${tone.box} text-foreground shadow-2xs` : CHIP_OFF}${extra ? ` ${extra}` : ''}`;
 }
 
 interface ModuleChipProps {
@@ -44,9 +39,9 @@ interface ModuleChipProps {
   disabled?: boolean;
   /** Drives the horizontal shake used when a toggle is blocked. */
   shaking?: boolean;
-  /** Compact horizontal rows are used by Activation; all other chips are vertical. */
+  /** Compact horizontal rows or vertical icon-on-top tiles. */
   layout?: ChipLayout;
-  /** Extra classes appended to the pill (e.g. hover:scale-105 for display chips). */
+  /** Extra classes appended to the pill. */
   className?: string;
 }
 
@@ -65,7 +60,7 @@ export function ModuleChip({
   const inner = (
     <>
       <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${on ? tone.icon : ''}`} />
-      <span className="text-ui-3xs font-medium leading-tight text-center">{label}</span>
+      <span className="text-ui-2xs font-medium leading-tight text-center">{label}</span>
     </>
   );
 
@@ -76,7 +71,7 @@ export function ModuleChip({
         layout
         onClick={onClick}
         disabled={disabled}
-        whileTap={{ scale: 0.94 }}
+        whileTap={{ scale: 0.96 }}
         animate={shaking ? { x: [0, -2, 2, -2, 2, 0] } : { x: 0 }}
         transition={{ duration: 0.32 }}
         title={title}
@@ -97,17 +92,16 @@ export function ModuleChip({
 interface ModuleBoxProps {
   /** framer layout identity, kept stable across reorders (reverse direction). */
   layoutId?: string;
-  /** Outer card chrome (persona passes getBoxClass(...); Genie passes resting). */
+  /** Outer card chrome. */
   cardClassName: string;
   transition?: Transition;
-  /** Uppercase header node (persona columnHeader, or the Genie stage title). */
+  /** Header node above the level button. */
   header: ReactNode;
-  /** Tinted inner container classes. When omitted, the button + chips render
-   *  without the tinted wrapper (persona plain-button case). */
+  /** Optional tinted inner container classes wrapping button + toggle chips. */
   accentContainer?: string;
-  /** The full-width name-button (interactive in persona, static in Genie). */
+  /** The full-width interactive level button. */
   button?: ReactNode;
-  /** The chip row (interactive selector in persona, display chips in Genie). */
+  /** Optional chip selector row beneath the button. */
   children?: ReactNode;
 }
 
@@ -121,15 +115,15 @@ export function ModuleBox({
   children,
 }: ModuleBoxProps) {
   const body = accentContainer ? (
-    <div className={`rounded-lg border ${accentContainer} p-1.5 space-y-1.5`}>
+    <div className={`rounded-xl border ${accentContainer} p-2 space-y-2`}>
       {button}
       {children}
     </div>
   ) : (
-    <>
+    <div className="space-y-2">
       {button}
       {children}
-    </>
+    </div>
   );
 
   return (
@@ -137,10 +131,84 @@ export function ModuleBox({
       layout
       layoutId={layoutId}
       className={cardClassName}
-      transition={transition ?? { type: 'spring', stiffness: 250, damping: 22, mass: 0.9 }}
+      transition={transition ?? { type: 'spring', stiffness: 280, damping: 26, mass: 0.85 }}
     >
       {header}
-      <div className="space-y-2">{body}</div>
+      {body}
     </motion.div>
+  );
+}
+
+interface StageCardProps {
+  layoutId?: string;
+  stepNumber: number;
+  title: string;
+  dotClass: string;
+  transition?: Transition;
+  children: ReactNode;
+}
+
+/**
+ * Single-layer Apple-clean blueprint stage card.
+ * Uses a soft inset surface (`bg-secondary/35`) with hairline border,
+ * numbered circular index + quiet semantic dot + sentence-case title,
+ * and uniform stacked horizontal service rows underneath.
+ */
+export function StageCard({
+  layoutId,
+  stepNumber,
+  title,
+  dotClass,
+  transition,
+  children,
+}: StageCardProps) {
+  return (
+    <motion.div
+      layout
+      layoutId={layoutId}
+      transition={transition ?? { type: 'spring', stiffness: 300, damping: 28, mass: 0.8 }}
+      className="flex-1 min-w-0 rounded-xl border border-border/75 bg-secondary/35 p-3 flex flex-col gap-2.5"
+    >
+      <div className="flex items-center gap-2 min-w-0 px-0.5">
+        <span className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-card border border-border/80 text-ui-3xs font-semibold text-foreground tabular-nums shadow-2xs">
+          {stepNumber}
+        </span>
+        <span className="text-ui-xs font-semibold tracking-tight text-foreground truncate flex-1">
+          {title}
+        </span>
+        <span className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${dotClass}`} aria-hidden="true" />
+      </div>
+      <div className="flex flex-col gap-1.5">{children}</div>
+    </motion.div>
+  );
+}
+
+interface StageServiceRowProps {
+  label: string;
+  icon: LucideIcon;
+  iconToneClass: string;
+}
+
+/**
+ * Uniform elevated service row inside StageCard.
+ * Paired with `<ServicePopover block subtle>` so clicking opens service info + AI chat
+ * without pulsing water-ripple overlays or icon collisions.
+ */
+export function StageServiceRow({
+  label,
+  icon: Icon,
+  iconToneClass,
+}: StageServiceRowProps) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-border/75 bg-card px-2.5 py-2 text-left transition-all duration-150 group-hover/sp:border-foreground/30 group-hover/sp:shadow-xs group-[.is-open]/sp:border-foreground/45 group-[.is-open]/sp:ring-1 group-[.is-open]/sp:ring-foreground/15">
+      <Icon className={`w-3.5 h-3.5 flex-shrink-0 ${iconToneClass}`} />
+      <span className="text-ui-xs font-medium text-foreground truncate flex-1 leading-tight">
+        {label}
+      </span>
+      <Info
+        className="w-3 h-3 flex-shrink-0 text-muted-foreground/35 group-hover/sp:text-foreground group-[.is-open]/sp:text-foreground transition-colors"
+        aria-hidden="true"
+      />
+    </div>
   );
 }

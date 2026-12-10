@@ -7485,3 +7485,35 @@ async def usecase_builder_delete(uc_id: int, request: Request):
     
     logger.info(f"[UseCase Builder] Deleted use case id={uc_id} by {user_email}")
     return {"success": True, "message": "Use case deleted successfully"}
+
+
+# ============== Build Studio Step Guide (Focus Canvas) ==============
+
+class BuildGuideRequest(BaseModel):
+    tag: str = ""
+    title: str = ""
+    description: str = ""
+    prompt: str = ""
+    expected: str = ""
+    assistant: str = ""
+    project: str = ""
+    names: str = ""
+
+
+@router.post("/build/guide", summary="Distill a certified Build Studio prompt into a plain-language step guide")
+async def build_step_guide_endpoint(request_body: BuildGuideRequest) -> Dict[str, Any]:
+    """Return goal, why, minutes, cover checklist, hard stops, and observable checks for Focus mode."""
+    from src.backend.services.build_guide import build_step_guide
+
+    guide = await build_step_guide(
+        tag=request_body.tag,
+        title=request_body.title,
+        description=request_body.description,
+        prompt=request_body.prompt,
+        expected=request_body.expected,
+        assistant=request_body.assistant,
+        project=request_body.project,
+        names=request_body.names,
+    )
+    return {"ok": True, "guide": guide}
+

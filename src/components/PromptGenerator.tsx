@@ -37,6 +37,8 @@ interface PromptGeneratorProps {
   prerequisitesCompleted?: boolean;
   dataRefreshKey?: number;
   workshopLevel?: WorkshopLevel;
+  /** When true (Focus mode), hides accordion collapse chrome and renders compact Apple-clean controls. */
+  embedded?: boolean;
 }
 
 function extractCompanyName(url: string): string | null {
@@ -69,6 +71,7 @@ export function PromptGenerator({
   prerequisitesCompleted = false,
   dataRefreshKey = 0,
   workshopLevel = 'end-to-end',
+  embedded = false,
 }: PromptGeneratorProps) {
   const levelOverrides = getLevelUIOverrides(workshopLevel);
   const defaultMode: DefineMode = levelOverrides.defaultUseCaseMode ?? 'library';
@@ -447,52 +450,108 @@ export function PromptGenerator({
   }
 
   return (
-    <div className="bg-card rounded-lg border border-border overflow-hidden">
-      {/* Clickable Header */}
-      <button
-        onClick={onToggleExpand}
-        className="group w-full p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors cursor-pointer"
-      >
-        <div className="p-2 rounded-md bg-primary/20">
-          <Sparkles className="w-5 h-5 text-primary" />
-        </div>
-        <div className="flex-1 text-left">
-          <div className="flex items-center gap-2">
-            <h2 className={`text-ui-lg font-semibold text-foreground ${hasStarted ? 'line-through opacity-50' : ''}`}>
-              Define Your Intent
-            </h2>
-            {hasStarted && (
-              <span className="text-emerald-400 text-ui-xs font-medium bg-emerald-900/30 px-1.5 py-0.5 rounded">Done</span>
-            )}
+    <div className={embedded ? 'rounded-2xl border border-border/80 bg-card studio-sheet overflow-hidden' : 'bg-card rounded-lg border border-border overflow-hidden'}>
+      {/* Header */}
+      {embedded ? (
+        <div className="px-6 sm:px-8 pt-6 sm:pt-7 pb-5 flex flex-wrap items-start justify-between gap-4 border-b border-border/60">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-ui-2xl font-semibold tracking-tight text-foreground">
+                Define your intent
+              </h2>
+              {hasStarted && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-ui-xs font-medium text-emerald-700 dark:text-emerald-300">
+                  <Check className="w-3 h-3" />
+                  Selected
+                </span>
+              )}
+            </div>
+            <p className="text-ui-base text-muted-foreground max-w-[62ch] leading-relaxed">
+              Choose what you want to build and set the direction for your workshop.
+            </p>
           </div>
-          <p className={`text-muted-foreground text-ui-base ${hasStarted ? 'line-through opacity-50' : ''}`}>
-            Choose your path and set the direction for your workshop
-          </p>
+          {!hasStarted && selectedPath === 'use_case' && (
+            <div
+              className="inline-flex items-center rounded-full bg-secondary/90 p-1 border border-border/60"
+              role="group"
+              aria-label="Use case source"
+            >
+              <button
+                type="button"
+                onClick={() => handleModeChange('library')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
+                  mode === 'library'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Library className="w-3.5 h-3.5" />
+                Choose from Library
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeChange('custom')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
+                  mode === 'custom'
+                    ? 'bg-card text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <PenLine className="w-3.5 h-3.5" />
+                Create Your Own
+              </button>
+            </div>
+          )}
         </div>
-        <span className="inline-flex items-center gap-1 text-ui-xs font-medium text-muted-foreground border border-border rounded-full px-2.5 py-1 bg-secondary/40 group-hover:bg-secondary group-hover:text-foreground transition-colors">
-          <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-          {isExpanded ? 'Collapse' : 'Expand'}
-        </span>
-      </button>
+      ) : (
+        <button
+          onClick={onToggleExpand}
+          className="group w-full p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors cursor-pointer"
+        >
+          <div className="p-2 rounded-md bg-primary/15">
+            <Sparkles className="w-5 h-5 text-primary" />
+          </div>
+          <div className="flex-1 text-left">
+            <div className="flex items-center gap-2">
+              <h2 className={`text-ui-lg font-semibold text-foreground ${hasStarted ? 'opacity-70' : ''}`}>
+                Define Your Intent
+              </h2>
+              {hasStarted && (
+                <span className="text-emerald-700 dark:text-emerald-300 text-ui-xs font-medium bg-emerald-500/12 px-2 py-0.5 rounded-full">
+                  Done
+                </span>
+              )}
+            </div>
+            <p className={`text-muted-foreground text-ui-base ${hasStarted ? 'opacity-70' : ''}`}>
+              Choose your path and set the direction for your workshop
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-ui-xs font-medium text-muted-foreground border border-border rounded-full px-2.5 py-1 bg-secondary/40 group-hover:bg-secondary group-hover:text-foreground transition-colors">
+            <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+            {isExpanded ? 'Collapse' : 'Expand'}
+          </span>
+        </button>
+      )}
 
       {/* Collapsible Content */}
       <div className={`transition-all duration-300 ease-in-out ${
-        isExpanded ? 'max-h-[3000px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'
+        embedded || isExpanded ? 'max-h-[3000px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'
       }`}>
-        <div className="px-5 pb-5">
+        <div className={embedded ? 'px-6 sm:px-8 py-6' : 'px-5 pb-5'}>
           {/* Path Selector */}
           {!hasStarted && (
             <IntentPathSelector
               selectedPath={selectedPath}
               onSelectPath={setSelectedPath}
               disabled={hasStarted}
+              compact={embedded}
             />
           )}
 
           {/* Done badge with path info */}
           {hasStarted && (
             <div className="flex items-center gap-1.5 mb-4">
-              <span className="text-ui-xs text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded-full flex items-center gap-1">
+              <span className="text-ui-xs text-muted-foreground bg-secondary/70 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                 {selectedPath === 'skill' ? 'Skill' : mode === 'library' ? 'From Library' : 'Custom Use Case'}
               </span>
             </div>
@@ -501,14 +560,14 @@ export function PromptGenerator({
           {/* ====== USE CASE PATH ====== */}
           {selectedPath === 'use_case' && (
             <>
-              {/* Mode Toggle */}
-              {!hasStarted && (
-                <div className="flex items-center gap-1 p-1 bg-secondary/30 rounded-lg border border-border/50 mb-5">
+              {/* Mode Toggle (Classic layout only — embedded shows it inline in header) */}
+              {!hasStarted && !embedded && (
+                <div className="inline-flex items-center gap-1 p-1 bg-secondary/60 rounded-full border border-border/60 mb-5">
                   <button
                     onClick={() => handleModeChange('library')}
-                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-ui-sm font-medium transition-all duration-200 ${
+                    className={`flex items-center justify-center gap-2 px-4 py-1.5 rounded-full text-ui-sm font-medium transition-all duration-200 ${
                       mode === 'library'
-                        ? 'bg-card text-foreground shadow-sm border border-border/50'
+                        ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -517,9 +576,9 @@ export function PromptGenerator({
                   </button>
                   <button
                     onClick={() => handleModeChange('custom')}
-                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-ui-sm font-medium transition-all duration-200 ${
+                    className={`flex items-center justify-center gap-2 px-4 py-1.5 rounded-full text-ui-sm font-medium transition-all duration-200 ${
                       mode === 'custom'
-                        ? 'bg-card text-foreground shadow-sm border border-border/50'
+                        ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >

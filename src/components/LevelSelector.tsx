@@ -1,38 +1,31 @@
 /**
  * LevelSelector Component
  *
- * Two views, one per track tab in PathAndArchitecture (Mock B). The Genie tab
- * shows the recommended Genie Accelerator card (R5 "Option A"): the default
- * path for every new session, holding the Include Genie Ontology and Include
- * Lakehouse toggles, with its stage strip. The Other tracks tab shows the
- * tiered 4-column layout: three persona-aligned chapter columns and a fourth
- * column of the other role-agnostic Accelerators. Reverse direction has no
- * accelerators, so it shows only the three columns.
+ * Apple Human Interface aligned workshop track picker:
  *
- * Path locking: Once a user explicitly selects a level AND completes all foundation
- * steps (1, 2, 3), switching between tracks is disabled. Movement within the same
- * track (e.g. "Databricks Apps" → "+ Lakebase") remains allowed. The card follows
- * the same lock rules and tooltips; a read-only session renders it disabled.
+ * Forward direction:
+ *   1. Top Row — 4 equal-height Guided Accelerator cards (Genie Accelerator,
+ *      Agents Accelerator, Data Engineering Accelerator, Agent Skills Accelerator)
+ *      using the workspace's crisp hairline-sheet selection grammar.
+ *   2. Full-Width Contextual Canvas directly below:
+ *      - When Genie Accelerator is selected: Full-width Genie Accelerator Path
+ *        Blueprint — numbered single-layer stage cards (Lakehouse → Semantic Layer
+ *        → AI and Agents → Ontology → Activation) with uniform clickable service
+ *        rows and a 2-column iOS-style toggle strip for optional modules.
+ *      - When any other track is selected: Full-width 3-column Persona Grid
+ *        (Apps and Lakebase · Lakehouse · AI and Agents) with integrated persona
+ *        captions and interactive Medallion / AI sub-module toggle chips.
  *
- * Layout — Genie tab:
- * ┌───────────────────────────────────────────────────────────────────────────────────────────┐
- * │ ★ Recommended track   [✓ Selected]                                                        │
- * │ Genie Accelerator · [Lakehouse →] Metric View → Genie Agent → Dashboard → [Ontology] →    │
- * │ Lakebase sync → App · N steps · est. H:MM          [Include Genie Ontology] [Include Lakehouse] │
- * └───────────────────────────────────────────────────────────────────────────────────────────┘
- *   (Genie selected: its stage strip  [Lakehouse] → Semantic Layer → AI and Agents → [Ontology] → Activation)
- * Layout — Other tracks tab:
- *    [For App Developers]   [For Data Engineering]   [For Data Science]   (no caption)
- * ┌──────────────────────┬───────────────────────┬────────────────────┬────────────────────────┐
- * │  Apps and Lakebase   │     Lakehouse         │   AI and Agents    │      Accelerators      │
- * │  [Databricks Apps]   │  [Lakehouse]          │  [+ AI and Agents] │  [Agents Acc.]         │
- * │  [+ Lakebase]        │  Bronze/Silver/Gold   │  Genie/Agent/Dash  │  [Data Eng. Acc.]      │
- * │                      │  chips                │  chips             │  [Skills Acc.]         │
- * └──────────────────────┴───────────────────────┴────────────────────┴────────────────────────┘
- * ([…] = only when its toggle is on) */
+ * Reverse direction:
+ *   Accelerators are forward-only and hidden; the 3 Persona columns reorder
+ *   (Lakehouse → AI and Agents → Apps and Lakebase) across the full width.
+ *
+ * Path locking: Once a user explicitly selects a level AND completes foundation
+ * steps, switching between tracks is disabled per computeLevelLockState.
+ */
 
 import { motion, LayoutGroup } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   WORKSHOP_LEVELS,
   SKILLS_ACCELERATOR_STATUS,
@@ -51,24 +44,36 @@ import {
   type MedallionLayer,
   type ChainContext,
 } from '../constants/workflowSections';
-import { Check, Info, Globe, HardDrive, Brain, Database, Lock, Layers, MessageSquareText, BookOpen, Bot, Code2, Star, ArrowLeft } from 'lucide-react';
+import {
+  Check,
+  ChevronRight,
+  Info,
+  Globe,
+  HardDrive,
+  Brain,
+  Database,
+  Lock,
+  Layers,
+  MessageSquareText,
+  BookOpen,
+  Bot,
+  Code2,
+  Star,
+  ArrowLeft,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { CHAPTER_BLOCKS, genieAcceleratorServices, type ChapterBlock, type ChapterBlockId, type ChipTone } from '../constants/chapterBlocks';
 import { NewBadge } from './NewBadge';
 import { PathDurationBar } from './PathDurationBar';
 import { ServicePopover } from './ServicePopover';
-import { ModuleBox, ModuleChip } from './ModuleBox';
+import { ModuleBox, ModuleChip, StageCard, StageServiceRow } from './ModuleBox';
 import { computeBuildTime, formatHM } from '../constants/pathDurations';
 import { useReadOnly } from '../contexts/ReadOnlyContext';
 import { computeLevelLockState, getHighlightedButtons, hasStartedWorkflow as workflowStarted, type LevelLockContext, type LevelLockState, type LockReason } from '../constants/levelLock';
 import { apiClient, FALLBACK_WORKSHOP_DEFAULTS } from '../api/client';
 
 // Reasons a path button can be locked. Drives the tooltip wording so the user
-// always knows *why* a path is unavailable. 'workflow-started' is the default
-// path-lock-after-foundation; 'use-case' fires when a specific use case pinned
-// the level; 'assistant' fires when the active coding assistant doesn't
-// support this path (per admin Visibility config).
-
+// always knows *why* a path is unavailable.
 const LOCK_REASON_TEXT: Record<LockReason, { title: string; body: string }> = {
   'workflow-started': {
     title: 'Path is locked',
@@ -97,7 +102,7 @@ export function LockedTooltip({
       <div className="w-2.5 h-2.5 rotate-45 bg-popover border-l border-t border-border/50 absolute -top-[5px] left-1/2 -translate-x-1/2 z-10" />
       <div className="relative bg-popover/95 backdrop-blur-md border border-border/50 shadow-xl rounded-lg px-3.5 py-2.5 max-w-xs">
         <div className="flex items-center gap-2">
-          <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           <span className="text-ui-sm font-semibold text-foreground whitespace-nowrap">{title ?? fallback.title}</span>
         </div>
         <p className="text-ui-xs text-muted-foreground mt-1 ml-[22px] whitespace-normal">
@@ -129,12 +134,11 @@ interface LevelSelectorProps {
    * selected level is grandfathered (always clickable) inside the picker so
    * shared sessions and mid-session assistant changes never lose state. */
   disabledWorkshopLevels?: Set<WorkshopLevel>;
-  /** Which track tab is showing (PathAndArchitecture): the recommended Genie
-   * Accelerator card, or the other tracks. Defaults from the selected level. */
+  /** Legacy prop preserved for compatibility. */
   view?: TrackView;
 }
 
-/** The track picker's two tabs (Mock B). */
+/** The track picker's two tabs (preserved for external imports). */
 export type TrackView = 'genie' | 'other';
 
 const BUTTON_LABELS: Record<WorkshopLevel, string> = {
@@ -177,11 +181,8 @@ function getTrack(level: WorkshopLevel): Track {
   if (level === 'app-only' || level === 'app-database' || level === 'reverse-lakebase' || level === 'reverse-app') return 'apps-lakebase';
   if (level === 'lakehouse' || level === 'reverse-lakehouse') return 'lakehouse';
   if (level === 'lakehouse-di' || level === 'reverse-lakehouse-di') return 'ai-agents';
-  // 'end-to-end' and all accelerator levels fall through to the Accelerators
-  // column for column-lock semantics. end-to-end no longer has its own UI button.
   return 'accelerator';
 }
-
 
 const TRACK_LABEL: Record<Track, string> = {
   'apps-lakebase': 'Apps and Lakebase',
@@ -190,14 +191,11 @@ const TRACK_LABEL: Record<Track, string> = {
   'accelerator': 'Accelerators',
 };
 
-// Persona captions rendered above the three chapter columns. The accelerators
-// column intentionally has no caption so the role-agnostic specialized tracks
-// stay visually distinct from the persona-aligned chapter columns.
-const COLUMN_PERSONAS: { icon: LucideIcon; label: string; tone: string }[] = [
-  { icon: Code2,    label: 'For Application Developers', tone: 'text-amber-300/60' },
-  { icon: Database, label: 'For Data Engineering',       tone: 'text-teal-300/60'  },
-  { icon: Brain,    label: 'For Data Science',           tone: 'text-cyan-300/60'  },
-];
+const TRACK_PERSONA: Record<Exclude<Track, 'accelerator'>, { icon: LucideIcon; label: string; dot: string }> = {
+  'apps-lakebase': { icon: Code2,    label: 'For Application Developers', dot: 'bg-amber-500' },
+  'lakehouse':     { icon: Database, label: 'For Data Engineering',       dot: 'bg-teal-500'  },
+  'ai-agents':     { icon: Brain,    label: 'For Data Science',           dot: 'bg-sky-500'   },
+};
 
 export { BUTTON_LABELS, LEVEL_DESCRIPTIONS };
 
@@ -248,16 +246,10 @@ export function LevelSelectorContent({
 }
 
 // ---------------------------------------------------------------------------
-// Recommended Genie Accelerator card (R5 "Option A")
-//
-// Sits above the persona grid in forward direction: the workshop's default
-// path, selected on every new session. It owns the Genie Accelerator's two
-// toggles (the Accelerators column no longer repeats them). Step count comes
-// from the engine outline for the card's composition, build time from the
-// same computeBuildTime the PathDurationBar uses — nothing is hard-coded.
+// Genie Accelerator metadata helpers
 // ---------------------------------------------------------------------------
 
-/** The Genie Accelerator chapters in R7 order; unticked options drop out. */
+/** The Genie Accelerator chapters in canonical order; unticked options drop out. */
 function genieChapterLine(includeLakehouse: boolean, includeGenieOntology: boolean): string[] {
   return [
     ...(includeLakehouse ? ['Lakehouse'] : []),
@@ -318,6 +310,76 @@ function useWorkshopDefaultsState(): { includeGenieOntology: boolean; recommende
   return state;
 }
 
+// ---------------------------------------------------------------------------
+// Apple-style iOS Pill Toggle Switch Row (reused in Blueprint & Standalone Card)
+// ---------------------------------------------------------------------------
+
+interface OptionSwitchRowProps {
+  title: string;
+  description: string;
+  durationBadge: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (next: boolean) => void;
+}
+
+function OptionSwitchRow({
+  title,
+  description,
+  durationBadge,
+  checked,
+  disabled,
+  onChange,
+}: OptionSwitchRowProps) {
+  return (
+    <label
+      className={`group flex items-center justify-between gap-3.5 rounded-xl border px-3.5 py-2.5 select-none transition-all duration-150 ${
+        disabled
+          ? 'border-border/60 bg-secondary/25 opacity-65 cursor-not-allowed'
+          : checked
+            ? 'border-foreground/25 bg-secondary/45 hover:bg-secondary/60 cursor-pointer'
+            : 'border-border/75 bg-card hover:border-foreground/25 hover:bg-secondary/30 cursor-pointer'
+      }`}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 flex-wrap">
+          <span className="text-ui-xs font-semibold text-foreground leading-snug">
+            {title}
+          </span>
+          <span className="inline-flex items-center rounded-md border border-border/80 bg-card px-1.5 py-0.5 text-ui-3xs font-medium text-muted-foreground tabular-nums leading-none">
+            {durationBadge}
+          </span>
+        </span>
+        <span className="block text-ui-2xs text-muted-foreground leading-snug mt-0.5">
+          {description}
+        </span>
+      </span>
+
+      <span className="relative inline-flex h-5 w-9 flex-shrink-0 items-center">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={e => onChange(e.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden="true"
+          className="h-5 w-9 rounded-full border border-border/80 bg-muted transition-colors duration-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-1"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-200 peer-checked:translate-x-4"
+        />
+      </span>
+    </label>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Standalone GenieRecommendedCard (exported for unit tests & external callers)
+// ---------------------------------------------------------------------------
+
 interface GenieRecommendedCardProps {
   selected: boolean;
   /** Why the card can't be picked (path lock, use case, assistant); null when it can. */
@@ -353,12 +415,12 @@ export function GenieRecommendedCard({
     <div
       data-testid="genie-recommended-card"
       data-selected={selected ? 'true' : 'false'}
-      className={`relative mb-4 rounded-xl border-2 transition-all duration-200 ${
+      className={`relative mb-4 rounded-2xl border transition-all duration-150 ${
         selected
-          ? 'border-teal-500/60 bg-teal-500/[0.08] shadow-md ring-2 ring-teal-500/20'
+          ? 'border-foreground bg-secondary/45 ring-1 ring-foreground/15 shadow-xs'
           : disabled
-          ? 'border-border/40 bg-card/30 opacity-70'
-          : 'border-teal-500/30 bg-card/50 hover:border-teal-500/50'
+            ? 'border-border/50 bg-secondary/25 opacity-60'
+            : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/25'
       }`}
     >
       <div className={locked ? 'relative group' : undefined}>
@@ -367,30 +429,30 @@ export function GenieRecommendedCard({
           onClick={() => { if (!selected && !disabled) onSelect(); }}
           disabled={disabled}
           aria-pressed={selected}
-          className={`w-full text-left px-4 py-3 rounded-xl ${disabled ? 'cursor-not-allowed' : selected ? 'cursor-default' : 'cursor-pointer'}`}
+          className={`w-full text-left px-4 py-3.5 rounded-2xl ${disabled ? 'cursor-not-allowed' : selected ? 'cursor-default' : 'cursor-pointer'}`}
         >
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1 text-ui-3xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-              <Star className="w-3 h-3" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 text-ui-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Star className="w-3 h-3 text-amber-500 fill-amber-500/20" aria-hidden="true" />
               Recommended track
             </span>
             {selected && (
-              <span className="inline-flex items-center gap-1 text-ui-3xs font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
-                <Check className="w-3 h-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 text-ui-3xs font-semibold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                <Check className="w-3 h-3 stroke-[2.5]" aria-hidden="true" />
                 Selected
               </span>
             )}
             {locked && <Lock className="w-3 h-3 text-muted-foreground/60" aria-hidden="true" />}
           </div>
           <div className="mt-1.5 flex items-center gap-2">
-            <MessageSquareText className="w-4 h-4 flex-shrink-0 text-teal-600 dark:text-teal-400" />
-            <span className="text-ui-md font-semibold text-foreground">{BUTTON_LABELS['genie-accelerator']}</span>
+            <MessageSquareText className="w-4 h-4 flex-shrink-0 text-foreground" />
+            <span className="text-ui-md font-semibold tracking-tight text-foreground">{BUTTON_LABELS['genie-accelerator']}</span>
             <NewBadge animated={!selected} />
           </div>
           <div className="mt-1 text-ui-xs text-muted-foreground" data-testid="genie-chapter-line">
             {chapters.join(' → ')}
           </div>
-          <div className="mt-1 text-ui-2xs text-muted-foreground/80" data-testid="genie-card-meta">
+          <div className="mt-1 text-ui-2xs text-muted-foreground tabular-nums" data-testid="genie-card-meta">
             {stepCount !== null && <span>{stepCount} steps · </span>}
             <span>est. {formatHM(buildMinutes)} build time</span>
           </div>
@@ -398,45 +460,26 @@ export function GenieRecommendedCard({
         {locked && lockState && <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />}
       </div>
       {showToggles && (
-        <div className="px-4 pb-3 grid gap-1.5 sm:grid-cols-2">
-          {/* Optional Genie Ontology (Discover domain, Pages, routing). ON by default
-              for new sessions (facilitator switch); untick when the workspace has no
-              Genie One Pages. */}
+        <div className="px-4 pb-4 grid gap-2.5 sm:grid-cols-2">
           {onIncludeGenieOntologyChange && (
-            <label className={`flex items-start gap-2 rounded-lg border border-teal-500/30 bg-teal-500/[0.05] px-2.5 py-2 select-none ${readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
-              <input
-                type="checkbox"
-                checked={includeGenieOntology}
-                disabled={readOnly}
-                onChange={(e) => onIncludeGenieOntologyChange(e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-teal-500 cursor-pointer disabled:cursor-not-allowed"
-              />
-              <span className="flex-1">
-                <span className="block text-ui-2xs font-semibold text-foreground">Include Genie Ontology (Beta: needs Genie One Pages)</span>
-                <span className="block text-ui-3xs text-muted-foreground leading-tight mt-0.5">
-                  Model the domain, author Pages, and write the routing page (+25 min). Untick if your workspace doesn't have Genie One Pages.
-                </span>
-              </span>
-            </label>
+            <OptionSwitchRow
+              title="Include Genie Ontology (Beta: needs Genie One Pages)"
+              description="Model the domain, author Pages, and write the routing page."
+              durationBadge="+25 min"
+              checked={includeGenieOntology}
+              disabled={readOnly}
+              onChange={onIncludeGenieOntologyChange}
+            />
           )}
-          {/* Optional Lakehouse (Bronze → Gold). OFF by default: the learner
-              starts from existing / uploaded / synthetic data. */}
           {onIncludeLakehouseChange && (
-            <label className={`flex items-start gap-2 rounded-lg border border-teal-500/30 bg-teal-500/[0.05] px-2.5 py-2 select-none ${readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
-              <input
-                type="checkbox"
-                checked={includeLakehouse}
-                disabled={readOnly}
-                onChange={(e) => onIncludeLakehouseChange(e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-teal-500 cursor-pointer disabled:cursor-not-allowed"
-              />
-              <span className="flex-1">
-                <span className="block text-ui-2xs font-semibold text-foreground">Include Lakehouse</span>
-                <span className="block text-ui-3xs text-muted-foreground leading-tight mt-0.5">
-                  Off by default — start from existing, uploaded, or synthetic data. Turn on to build the Bronze → Gold medallion layers first (+90 min).
-                </span>
-              </span>
-            </label>
+            <OptionSwitchRow
+              title="Include Lakehouse"
+              description="Build Bronze → Silver → Gold medallion layers first instead of starting from existing tables."
+              durationBadge="+90 min"
+              checked={includeLakehouse}
+              disabled={readOnly}
+              onChange={onIncludeLakehouseChange}
+            />
           )}
         </div>
       )}
@@ -445,26 +488,9 @@ export function GenieRecommendedCard({
 }
 
 // ---------------------------------------------------------------------------
-// Genie Accelerator path strip
-//
-// The genie-accelerator level has its OWN flow and does not climb the generic
-// Apps → Lakehouse → AI chapter chain, so when it's selected the three persona
-// chapter columns are replaced by this stage strip. It composes the SHARED
-// chapter blocks from CHAPTER_BLOCKS (title / service chips) so the strip and
-// the persona columns read from one definition.
-//
-// PRESENTATION: the stage cards deliberately mirror the persona-chapter columns
-// (muted `bg-card/50` chrome, uppercase muted headers) and the chips mirror the
-// interactive Medallion / AI-module toggle chips (icon-on-top, per-item colour)
-// so the shared tracks — Bronze/Silver/Gold and Genie/Agent/Dashboard — render
-// IDENTICALLY on both surfaces. The stages sit as separated parallel cards (no
-// connector arrows); each chip is wrapped in a ServicePopover for
-// click-for-details, with its corner info-dot badge suppressed for the clean
-// chip look.
+// Genie Accelerator stage order
 // ---------------------------------------------------------------------------
 
-// The Genie strip order. Lakehouse and Ontology are conditional (their toggles
-// gate them); the rest are always present.
 const GENIE_STRIP_ORDER: ChapterBlockId[] = [
   'lakehouse',
   'semantic-layer',
@@ -498,18 +524,12 @@ function LevelSelectorGrid({
   const chainIdx = activeChain ? activeChain.indexOf(selectedLevel) : -1;
   const isPathLocked = hasStartedWorkflow || !!useCaseLockedLevel;
 
-  // The picker's lock rule (constants/levelLock.ts): shared with the track tabs
-  // in PathAndArchitecture and checked against the MCP switch rule.
   const lockCtx: LevelLockContext = {
     selectedLevel, completedSteps, chainContext, useCaseLockedLevel, hasUseCaseSelected, direction, disabledWorkshopLevels,
   };
   const getLockState = (level: WorkshopLevel): LevelLockState | null => computeLevelLockState(level, lockCtx);
-
   const isButtonDisabled = (level: WorkshopLevel): boolean => getLockState(level) !== null;
 
-  // Dynamic button label. When the user is climbing APP_CHAIN, Lakehouse
-  // becomes additive ("+ Lakehouse") to signal it stacks on top of the
-  // already-selected Apps + Lakebase.
   const getButtonLabel = (level: WorkshopLevel): string => {
     if (level === 'lakehouse' && chainContext === 'app' && direction !== 'reverse') {
       return '+ Lakehouse';
@@ -519,35 +539,31 @@ function LevelSelectorGrid({
 
   const isHighlighted = (level: WorkshopLevel) => highlightedButtons.has(level);
 
-  const getButtonClass = (level: WorkshopLevel) => {
+  const getPersonaButtonClass = (level: WorkshopLevel) => {
     const isSelected = selectedLevel === level;
     const isIncluded = isHighlighted(level);
     const disabled = isButtonDisabled(level);
 
     if (disabled) {
-      return `px-4 py-2.5 rounded-lg text-ui-sm font-medium transition-all duration-200 w-full
-        bg-secondary/40 text-muted-foreground/50 cursor-not-allowed`;
+      return 'px-3.5 py-2.5 rounded-xl text-ui-sm font-medium transition-all duration-150 w-full bg-secondary/35 text-muted-foreground/50 border border-border/50 cursor-not-allowed';
     } else if (isSelected) {
-      return `px-4 py-2.5 rounded-lg text-ui-sm font-medium transition-all duration-200 w-full
-        bg-primary text-primary-foreground shadow-md ring-2 ring-primary/30`;
+      return 'px-3.5 py-2.5 rounded-xl text-ui-sm font-semibold transition-all duration-150 w-full bg-foreground text-background border border-foreground shadow-xs cursor-pointer';
     } else if (isIncluded) {
-      return `px-4 py-2.5 rounded-lg text-ui-sm font-medium transition-all duration-200 w-full
-        bg-primary/20 text-primary border border-primary/40 shadow-sm`;
+      return 'px-3.5 py-2.5 rounded-xl text-ui-sm font-medium transition-all duration-150 w-full bg-secondary/80 text-foreground border border-foreground/25 hover:border-foreground/40 cursor-pointer';
     } else {
-      return `px-4 py-2.5 rounded-lg text-ui-sm font-medium transition-all duration-200 w-full
-        bg-secondary/60 text-foreground hover:bg-secondary hover:shadow-sm`;
+      return 'px-3.5 py-2.5 rounded-xl text-ui-sm font-medium transition-all duration-150 w-full bg-card text-foreground border border-border/80 hover:border-foreground/30 hover:bg-secondary/35 cursor-pointer';
     }
   };
 
-  const getBoxClass = (isActive: boolean, hasHighlighted: boolean, isLocked: boolean) => `
-    flex-1 p-3 rounded-xl border-2 transition-all duration-200
+  const getPersonaCardClass = (isActive: boolean, hasHighlighted: boolean, isLocked: boolean) => `
+    p-3.5 rounded-2xl border transition-all duration-150 flex flex-col
     ${isLocked
-      ? 'border-border/30 bg-card/30 opacity-60'
+      ? 'border-border/50 bg-secondary/20 opacity-60'
       : isActive
-      ? 'border-primary/50 bg-primary/5 shadow-sm'
-      : hasHighlighted
-      ? 'border-primary/30 bg-primary/5'
-      : 'border-border/50 bg-card/50 hover:border-border'
+        ? 'border-foreground/45 bg-secondary/40 ring-1 ring-foreground/10 shadow-2xs'
+        : hasHighlighted
+          ? 'border-foreground/25 bg-secondary/25'
+          : 'border-border/80 bg-card hover:border-foreground/25'
     }
   `;
 
@@ -577,11 +593,6 @@ function LevelSelectorGrid({
     return !trackLevels.includes(selectedLevel);
   };
 
-  // Toggle-off baseline is chain-aware. Genie Code (and any future assistant
-  // that can't run the Apps + Lakebase chapters) lives on LAKEHOUSE_CHAIN, so
-  // deselecting Lakehouse-DI must fall back to Lakehouse — never jump across
-  // chains into a flow the assistant doesn't support. Reverse direction has
-  // no toggle-off (handled below).
   const getToggleOffBaseline = (): WorkshopLevel => {
     if (chainContext === 'lakehouse') return 'lakehouse';
     return 'app-database';
@@ -589,14 +600,6 @@ function LevelSelectorGrid({
 
   const handleLevelClick = (level: WorkshopLevel) => {
     if (isButtonDisabled(level)) return;
-    // Toggle-off: clicking the currently-selected level deselects it and falls
-    // back to the active chain's baseline (Apps + Lakebase for APP_CHAIN, plain
-    // Lakehouse for LAKEHOUSE_CHAIN). Mirrors the Bronze/Silver/Gold chip
-    // click-to-deselect pattern. Disabled when:
-    //   - the clicked level IS already the baseline — nothing to fall back to.
-    //   - the workflow has already started (cannot move backward across a chain).
-    //   - a use-case lock is pinning the current level.
-    //   - direction is reverse (forward-direction baselines don't apply).
     const baseline = getToggleOffBaseline();
     const isBaselineLevel = level === 'app-only' || level === baseline;
     const isReverse = direction === 'reverse';
@@ -613,8 +616,6 @@ function LevelSelectorGrid({
     onLevelChange(level);
   };
 
-  // Tooltip hint when a level is currently selected and deselect-to-baseline
-  // would be allowed on next click. Mirrors the Bronze/Silver/Gold chip UX.
   const getToggleHint = (level: WorkshopLevel): string | undefined => {
     if (level !== selectedLevel) return undefined;
     const baseline = getToggleOffBaseline();
@@ -626,21 +627,29 @@ function LevelSelectorGrid({
     return `Click again to deselect and return to ${baselineLabel}`;
   };
 
-  const renderButton = (level: WorkshopLevel, icon: React.ReactNode) => {
+  const renderPersonaButton = (level: WorkshopLevel, icon: React.ReactNode) => {
     const lockState = getLockState(level);
     const disabled = lockState !== null;
+    const isSelected = selectedLevel === level;
+    const isIncluded = isHighlighted(level);
     const btn = (
       <button
+        type="button"
         onClick={() => handleLevelClick(level)}
         disabled={disabled}
-        className={getButtonClass(level)}
+        className={getPersonaButtonClass(level)}
         title={getToggleHint(level)}
       >
         <div className="flex items-center gap-2.5">
-          {icon}
-          <span className="flex-1 text-left">{getButtonLabel(level)}</span>
-          {!disabled && (selectedLevel === level || isHighlighted(level)) && (
-            <Check className={`w-3.5 h-3.5 flex-shrink-0 ${selectedLevel === level ? '' : 'opacity-60'}`} />
+          <span className={isSelected ? 'text-background' : 'text-muted-foreground'}>{icon}</span>
+          <span className="flex-1 text-left truncate">{getButtonLabel(level)}</span>
+          {!disabled && isSelected && (
+            <span className="flex h-4.5 w-4.5 flex-shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+              <Check className="w-2.5 h-2.5 stroke-[2.75]" />
+            </span>
+          )}
+          {!disabled && !isSelected && isIncluded && (
+            <Check className="w-3.5 h-3.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
           )}
         </div>
       </button>
@@ -660,33 +669,31 @@ function LevelSelectorGrid({
     return btn;
   };
 
-  const columnHeader = (track: Track) => (
-    <div className="text-ui-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 text-center flex items-center justify-center gap-1.5">
-      {isColumnLocked(track) && <Lock className="w-3 h-3 text-muted-foreground/60" />}
-      {TRACK_LABEL[track]}
-    </div>
-  );
+  const personaColumnHeader = (track: Exclude<Track, 'accelerator'>) => {
+    const persona = TRACK_PERSONA[track];
+    const PersonaIcon = persona.icon;
+    return (
+      <div className="mb-3 space-y-1">
+        <div className="flex items-center gap-1.5 text-ui-3xs font-medium text-muted-foreground">
+          <PersonaIcon className="w-3 h-3 flex-shrink-0" />
+          <span className="truncate">{persona.label}</span>
+          {isColumnLocked(track) && <Lock className="w-3 h-3 ml-auto text-muted-foreground/60 flex-shrink-0" />}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full flex-shrink-0 ${persona.dot}`} aria-hidden="true" />
+          <span className="text-ui-sm font-semibold tracking-tight text-foreground">
+            {TRACK_LABEL[track]}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
-  // The Estimated Build Time bar is positioned here — directly below the
-  // "Choose Your Workshop Path" header and above the chapter columns — so it
-  // sits adjacent to the controls that actually drive its segments. Effective
-  // chip sets fall back to "all on" when the parent hasn't wired up the
-  // toggle props yet, mirroring PathAndArchitecture's coercion.
   const effectiveAIModules = aiAgentsModules ?? new Set(ALL_AI_MODULES);
   const effectiveMedallionLayers = medallionLayers ?? new Set(ALL_MEDALLION_LAYERS);
 
-  // Genie Accelerator has its own path — it does NOT climb the generic
-  // Apps → Lakehouse → AI chapter chain. When it's selected we replace the
-  // three persona chapter columns with a stage strip that composes the shared
-  // chapter blocks (Semantic Layer → AI and Agents → [Ontology] → Activation),
-  // with an optional Lakehouse (Bronze → Gold) lead-in when the toggle is on.
-  // This stops a lit "Lakehouse" chapter button from making the track look
-  // like a Lakehouse flow. Block metadata is sourced from CHAPTER_BLOCKS so
-  // titles, icons, colours and service chips never drift from the flip card.
   const isGeniePathView = selectedLevel === 'genie-accelerator' && direction !== 'reverse';
 
-  // Recommended accelerator metadata. While another path is selected it shows
-  // what picking it gives: Lakehouse off, ontology at the facilitator default.
   const readOnly = useReadOnly();
   const { includeGenieOntology: facilitatorOntology, recommendedTrack } = useWorkshopDefaultsState();
   const cardLakehouse = isGeniePathView ? includeLakehouse : false;
@@ -712,120 +719,133 @@ function LevelSelectorGrid({
   }
 
   const canDeselectGenie = isGeniePathView && !readOnly && !hasStartedWorkflow && !useCaseLockedLevel;
+  const genieChapters = genieChapterLine(cardLakehouse, cardOntology);
 
-  const geniePathStrip = (
-    <motion.div
-      key="col-genie-path"
-      layout
-      layoutId="col-genie-path"
-      className="flex-[3] flex flex-col min-w-0"
-      transition={{ type: 'spring', stiffness: 250, damping: 22, mass: 0.9 }}
-    >
-      <div className="flex items-center justify-between gap-2 mb-2.5 px-1">
-        <div className="text-ui-xs font-bold text-primary uppercase tracking-wider flex items-center gap-1.5">
-          <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/20" />
-          <span>Your Genie Accelerator Path</span>
-        </div>
-        {canDeselectGenie && (
-          <button
-            type="button"
-            data-testid="see-other-tracks-btn"
-            onClick={() => handleLevelClick('genie-accelerator')}
-            title="Deselect Genie Accelerator and view standard workshop tracks"
-            className="group inline-flex items-center gap-2 pl-1.5 pr-3.5 py-1 rounded-full border border-primary/40 bg-primary/10 hover:bg-primary/20 hover:border-primary/60 text-primary text-ui-xs font-semibold shadow-2xs transition-all duration-200 cursor-pointer"
+  // Reusable Apple-style Accelerator top-row card helper (for Agents / DE / Skills)
+  const renderAcceleratorCard = ({
+    level,
+    icon: Icon,
+    subtitle,
+    badge,
+    comingSoon = false,
+  }: {
+    level: WorkshopLevel;
+    icon: LucideIcon;
+    subtitle: string;
+    badge?: { label: string; tone: 'amber' | 'muted' };
+    comingSoon?: boolean;
+  }) => {
+    const lockState = comingSoon ? null : getLockState(level);
+    const locked = lockState !== null;
+    const disabled = comingSoon || readOnly || locked;
+    const isSelected = selectedLevel === level;
+
+    const cardBtn = (
+      <button
+        type="button"
+        onClick={() => !disabled && handleLevelClick(level)}
+        disabled={disabled}
+        aria-pressed={isSelected}
+        title={comingSoon ? `Coming soon — ${BUTTON_LABELS[level]}` : getToggleHint(level)}
+        className={`group relative flex h-full w-full flex-col justify-between rounded-xl border px-3.5 py-3 text-left transition-all duration-150 ${
+          comingSoon
+            ? 'border-dashed border-border/80 bg-secondary/20 opacity-65 cursor-not-allowed'
+            : disabled
+              ? 'border-border/50 bg-secondary/25 opacity-55 cursor-not-allowed'
+              : isSelected
+                ? 'border-foreground bg-secondary/55 ring-1 ring-foreground/15 shadow-xs cursor-pointer'
+                : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/25 hover:shadow-xs cursor-pointer'
+        }`}
+      >
+        <div className="flex items-start gap-2.5">
+          <span
+            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+              isSelected
+                ? 'bg-foreground text-background'
+                : 'bg-secondary text-muted-foreground group-hover:text-foreground'
+            }`}
           >
-            <span className="w-5 h-5 rounded-full bg-primary/20 group-hover:bg-primary group-hover:text-primary-foreground flex items-center justify-center transition-colors">
-              <ArrowLeft className="w-3 h-3" />
-            </span>
-            <span>See other tracks</span>
-          </button>
-        )}
-      </div>
-      {/* Each stage is a shared ModuleBox — same card chrome, header, tinted
-          container, name-button and icon-on-top chips as the persona columns,
-          so the common Lakehouse / AI-and-Agents modules are identical across
-          both surfaces. Genie chips are display-only (click = info popover);
-          the name-button is a static label (selection already happened). */}
-      <div className="flex gap-3 flex-1">
-        {geniePathStages.map(stage => {
-          const services = genieAcceleratorServices(stage);
-          const isActivation = stage.id === 'activation';
-          const cols = isActivation ? 'grid-cols-1' : services.length >= 3 ? 'grid-cols-3' : 'grid-cols-2';
-          const StageIcon = stage.icon;
-          return (
-            <ModuleBox
-              key={stage.id}
-              layoutId={`genie-stage-${stage.id}`}
-              cardClassName={`${getBoxClass(false, false, false)} min-w-0`}
-              transition={{ type: 'spring', stiffness: 280, damping: 26, mass: 0.8 }}
-              header={
-                <div className="text-ui-xs font-bold text-muted-foreground uppercase tracking-wider mb-2 text-center">
-                  {stage.title}
-                </div>
-              }
-              accentContainer={stage.accent.container}
-              button={
-                <div className="px-4 py-2.5 rounded-lg text-ui-sm font-medium w-full bg-secondary/60 text-foreground">
-                  <div className="flex items-center justify-center gap-2">
-                    <StageIcon className="w-4 h-4 flex-shrink-0" />
-                    <span className="text-center">{stage.title}</span>
-                  </div>
-                </div>
-              }
-            >
-              <div className={`grid ${cols} ${isActivation ? 'gap-1.5' : 'gap-1'}`}>
-                {services.map(ss => {
-                  // Lakehouse chips carry the per-layer palette (Bronze/Silver/
-                  // Gold); every other stage falls back to its block accent.
-                  const tone: ChipTone = ss.chipTone ?? stage.accent.chip;
-                  const ChipIcon = stage.id === 'lakehouse' ? Layers : (ss.icon ?? stage.icon);
-                  return (
-                    <ServicePopover key={ss.label} serviceKey={ss.serviceKey} position="top" block hideBadge>
-                      <ModuleChip
-                        label={ss.label}
-                        icon={ChipIcon}
-                        tone={tone}
-                        layout={isActivation ? 'horizontal' : 'vertical'}
-                        className="hover:scale-[1.02]"
-                      />
-                    </ServicePopover>
-                  );
-                })}
-              </div>
-            </ModuleBox>
-          );
-        })}
-      </div>
-    </motion.div>
-  );
+            <Icon className="w-4 h-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+                {BUTTON_LABELS[level]}
+              </span>
+              {badge && (
+                <span
+                  className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-ui-3xs font-semibold leading-none ${
+                    badge.tone === 'amber'
+                      ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                      : 'bg-secondary text-muted-foreground border border-border/70'
+                  }`}
+                >
+                  {badge.label}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-ui-2xs text-muted-foreground line-clamp-1">
+              {subtitle}
+            </p>
+          </div>
+          <span className="flex-shrink-0 pt-0.5">
+            {locked ? (
+              <Lock className="w-3.5 h-3.5 text-muted-foreground/60" aria-hidden="true" />
+            ) : !comingSoon ? (
+              <span
+                className={`flex h-5 w-5 items-center justify-center rounded-full transition-all ${
+                  isSelected
+                    ? 'bg-emerald-600 text-white'
+                    : 'border border-border bg-background/60'
+                }`}
+                aria-hidden="true"
+              >
+                {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+              </span>
+            ) : null}
+          </span>
+        </div>
+      </button>
+    );
+
+    if (locked && lockState) {
+      return (
+        <div className="relative group h-full">
+          {cardBtn}
+          <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />
+        </div>
+      );
+    }
+    return cardBtn;
+  };
 
   return (
     <>
       {/* Header */}
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-sm font-semibold text-foreground">
-          Choose Your Workshop Path
-        </span>
-        {isPathLocked ? (
-          <div className={`flex items-center gap-1 text-ui-2xs px-2 py-0.5 rounded-full ${
-            activeChain
-              ? 'text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20'
-              : 'text-amber-400/80 bg-amber-500/10 border border-amber-500/20'
-          }`}>
-            <Lock className="w-2.5 h-2.5" />
-            <span className="font-medium">{activeChain ? 'Progressive' : 'Locked'}</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1 text-ui-2xs text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded-full">
-            <Info className="w-3 h-3" />
-            <span>Options within each track build on each other</span>
-          </div>
-        )}
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="text-ui-md font-semibold tracking-tight text-foreground">
+            Choose Your Workshop Path
+          </span>
+          {isPathLocked ? (
+            <div className={`inline-flex items-center gap-1 text-ui-2xs px-2.5 py-0.5 rounded-full border ${
+              activeChain
+                ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
+                : 'text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/25'
+            }`}>
+              <Lock className="w-2.5 h-2.5" />
+              <span className="font-medium">{activeChain ? 'Progressive' : 'Locked'}</span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 text-ui-2xs text-muted-foreground bg-secondary/60 px-2.5 py-0.5 rounded-full">
+              <Info className="w-3 h-3" />
+              <span>Options within each track build on each other</span>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Estimated Build Time — sits right above the chapter columns so the
-          time impact of each click is visible inline, instead of forcing the
-          user to scroll back up to the card header. */}
+      {/* Estimated Build Time */}
       <div className="mb-4">
         <PathDurationBar
           level={selectedLevel}
@@ -840,368 +860,360 @@ function LevelSelectorGrid({
         />
       </div>
 
-      <div id="other-workshop-paths" data-testid="other-paths">
-      {/* Persona caption row — subtly aligns each chapter column with the
-          target audience. The 4th slot (over Accelerators) is intentionally
-          blank so the role-agnostic specialized tracks stay visually distinct.
-          In reverse direction, columns reorder (Lakehouse leads), so the
-          persona captions reorder to keep the alignment correct. Hidden when
-          the Genie Accelerator stage strip is active on the left. */}
-      {!isGeniePathView && (
-      <div className="flex gap-3 mb-1.5 px-1">
-        {(direction === 'reverse'
-          ? [COLUMN_PERSONAS[1], COLUMN_PERSONAS[2], COLUMN_PERSONAS[0]]
-          : COLUMN_PERSONAS
-        ).map(p => (
-          <div
-            key={p.label}
-            className="flex-1 flex items-center justify-center gap-1.5 pb-0.5 border-b border-border/30
-                       text-ui-3xs uppercase tracking-[0.12em] font-semibold text-muted-foreground/70"
-          >
-            <p.icon className={`w-3 h-3 ${p.tone}`} />
-            <span>{p.label}</span>
-          </div>
-        ))}
-        {direction !== 'reverse' && <div className="flex-1" aria-hidden="true" />}
-      </div>
-      )}
-
-      {/* 4-Column Box Layout */}
-      <LayoutGroup>
-        <div className="flex gap-3">
-          {(() => {
-            // Genie Accelerator: swap the three persona chapter columns for the
-            // Genie path stage strip (Semantic Layer → Genie Agent → …). The
-            // Accelerators column on the right stays visible as the chooser.
-            if (isGeniePathView) return geniePathStrip;
-
-            // Build the three persona-aligned chapter columns. Each column
-            // renders the same way regardless of direction; only the levels
-            // they reference and the column ordering differ.
-            const lakehouseLevel: WorkshopLevel = direction === 'reverse' ? 'reverse-lakehouse' : 'lakehouse';
-            const aiLevel: WorkshopLevel = direction === 'reverse' ? 'reverse-lakehouse-di' : 'lakehouse-di';
-
-            const appsLakebaseColumn = (
-              <motion.div key="col-app" layout layoutId="col-app"
-                className={getBoxClass(isAppSelected, appHasHighlight && !isAppSelected, isColumnLocked('apps-lakebase'))}
-                transition={{ type: 'spring', stiffness: 250, damping: 22, mass: 0.9 }}>
-                {columnHeader('apps-lakebase')}
-                <div className="space-y-2">
-                  {direction === 'reverse' ? (
-                    <>
-                      {renderButton('reverse-lakebase', <HardDrive className="w-4 h-4 flex-shrink-0" />)}
-                      {renderButton('reverse-app', <Globe className="w-4 h-4 flex-shrink-0" />)}
-                    </>
-                  ) : (
-                    <>
-                      {renderButton('app-only', <Globe className="w-4 h-4 flex-shrink-0" />)}
-                      {renderButton('app-database', <HardDrive className="w-4 h-4 flex-shrink-0" />)}
-                    </>
-                  )}
-                </div>
-              </motion.div>
-            );
-
-            // Lakehouse column: medallion chips only render when on a
-            // progression-chain level. When an accelerator is selected, this
-            // column shows the plain Lakehouse button without chips.
-            const showMedallion =
-              !isAcceleratorSelected && levelSupportsMedallionToggles(selectedLevel) && !!medallionLayers && !!onMedallionLayersChange;
-            const lakehouseColumn = (
-              <ModuleBox
-                key="col-lakehouse"
-                layoutId="col-lakehouse"
-                cardClassName={getBoxClass(isLakehouseSelected, lakehouseHasHighlight && !isLakehouseSelected, isColumnLocked('lakehouse'))}
-                header={columnHeader('lakehouse')}
-                accentContainer={showMedallion ? CHAPTER_BLOCKS.lakehouse.accent.container : undefined}
-                button={renderButton(lakehouseLevel, <Database className="w-4 h-4 flex-shrink-0" />)}
-              >
-                {showMedallion ? (
-                  <MedallionLayerSelector
-                    level={selectedLevel}
-                    layers={medallionLayers!}
-                    onChange={onMedallionLayersChange!}
-                    onLevelChange={onLevelChange}
-                    hasStartedWorkflow={hasStartedWorkflow}
-                    useCaseLockedLevel={useCaseLockedLevel ?? null}
-                  />
-                ) : null}
-              </ModuleBox>
-            );
-
-            // AI and Agents column: AI module chips only render when on a
-            // progression-chain level (same rationale as Lakehouse column).
-            const showAIModules =
-              !isAcceleratorSelected && levelSupportsAIModuleToggles(selectedLevel) && !!aiAgentsModules && !!onAIModulesChange;
-            const aiAgentsColumn = (
-              <ModuleBox
-                key="col-ai-agents"
-                layoutId="col-ai-agents"
-                cardClassName={getBoxClass(isAiAgentsSelected, aiAgentsHasHighlight && !isAiAgentsSelected, isColumnLocked('ai-agents'))}
-                header={columnHeader('ai-agents')}
-                accentContainer={showAIModules ? CHAPTER_BLOCKS['ai-agents'].accent.container : undefined}
-                button={renderButton(aiLevel, <Brain className="w-4 h-4 flex-shrink-0" />)}
-              >
-                {showAIModules ? (
-                  <AIAgentsModuleSelector
-                    level={selectedLevel}
-                    modules={aiAgentsModules!}
-                    onChange={onAIModulesChange!}
-                    onLevelChange={onLevelChange}
-                    hasStartedWorkflow={hasStartedWorkflow}
-                  />
-                ) : null}
-              </ModuleBox>
-            );
-
-            // Reverse direction reorders the persona-aligned columns:
-            // Lakehouse leads (it's the entry point for reverse ETL),
-            // followed by AI and Agents, then Apps and Lakebase
-            // (which holds the analytics-app/synced-Lakebase outputs).
-            return direction === 'reverse'
-              ? <>{lakehouseColumn}{aiAgentsColumn}{appsLakebaseColumn}</>
-              : <>{appsLakebaseColumn}{lakehouseColumn}{aiAgentsColumn}</>;
-          })()}
-
-        {/* Column 4: Accelerators — hidden in Reverse ETL direction. The
-            accelerators are forward-progression flows; they have no meaningful
-            reverse counterpart. Showing only 3 columns in reverse avoids
-            confusing users with disabled/mismatched options. */}
+      <div id="other-workshop-paths" data-testid="other-paths" className="space-y-4">
+        {/* Top Row: Guided Accelerators (Forward direction only) */}
         {direction !== 'reverse' && (
-        <div className={getBoxClass(isAcceleratorSelected, false, isColumnLocked('accelerator'))}>
-          {columnHeader('accelerator')}
-          <div className="space-y-2">
-            {/* Genie Accelerator — flagship guided path at the top of Accelerators */}
-            {(() => {
-              const lockState = getLockState('genie-accelerator');
-              const locked = lockState !== null;
-              const disabled = readOnly || locked;
-              const isSelected = selectedLevel === 'genie-accelerator';
-              const isRecommended = recommendedTrack === 'genie-accelerator';
-              const chapters = genieChapterLine(cardLakehouse, cardOntology);
-              return (
-                <div
-                  data-testid="genie-recommended-card"
-                  data-selected={isSelected ? 'true' : 'false'}
-                >
-                  <div className={locked ? 'relative group' : undefined}>
-                    <button
-                      type="button"
-                      onClick={() => handleLevelClick('genie-accelerator')}
-                      disabled={disabled}
-                      aria-pressed={isSelected}
-                      title={getToggleHint('genie-accelerator')}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-all duration-200 border ${
-                        disabled
-                          ? 'bg-secondary/40 text-muted-foreground/50 border-border/40 cursor-not-allowed'
-                          : isSelected
-                          ? 'bg-gradient-to-br from-teal-600 via-teal-600 to-emerald-600 text-white border-teal-400/60 shadow-md shadow-teal-500/20 ring-2 ring-teal-500/35'
-                          : 'bg-gradient-to-br from-teal-500/[0.12] via-emerald-500/[0.06] to-transparent hover:from-teal-500/[0.20] hover:via-emerald-500/[0.12] text-foreground border-teal-500/45 hover:border-teal-400/70 shadow-sm hover:shadow'
-                      }`}
-                    >
-                      {/* Top badge bar: New + Recommended + Check/Lock */}
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <NewBadge
-                          tone={isSelected ? 'inverted' : 'emerald'}
-                          animated={!isSelected}
-                        />
-                        {isRecommended && (
+          <div>
+            <div className="flex items-center justify-between mb-2 px-0.5">
+              <span className="text-ui-2xs font-semibold text-muted-foreground tracking-wide">
+                Guided accelerators
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-stretch">
+              {/* Card 1: Genie Accelerator */}
+              {(() => {
+                const lockState = getLockState('genie-accelerator');
+                const locked = lockState !== null;
+                const disabled = readOnly || locked;
+                const isSelected = selectedLevel === 'genie-accelerator';
+                const isRecommended = recommendedTrack === 'genie-accelerator';
+
+                return (
+                  <div
+                    data-testid="genie-recommended-card"
+                    data-selected={isSelected ? 'true' : 'false'}
+                    className="h-full"
+                  >
+                    <div className={locked ? 'relative group h-full' : 'h-full'}>
+                      <button
+                        type="button"
+                        onClick={() => handleLevelClick('genie-accelerator')}
+                        disabled={disabled}
+                        aria-pressed={isSelected}
+                        title={getToggleHint('genie-accelerator')}
+                        className={`group relative flex h-full w-full flex-col justify-between rounded-xl border px-3.5 py-3 text-left transition-all duration-150 ${
+                          disabled
+                            ? 'border-border/50 bg-secondary/25 opacity-55 cursor-not-allowed'
+                            : isSelected
+                              ? 'border-foreground bg-secondary/55 ring-1 ring-foreground/15 shadow-xs cursor-pointer'
+                              : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/25 hover:shadow-xs cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
                           <span
-                            data-testid="genie-recommended-badge"
-                            className={`inline-flex items-center gap-1 text-[10px] uppercase tracking-wide leading-none px-1.5 py-0.5 rounded-full font-semibold ${
+                            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
                               isSelected
-                                ? 'bg-amber-300/25 text-amber-100 border border-amber-200/40'
-                                : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/35'
+                                ? 'bg-foreground text-background'
+                                : 'bg-secondary text-muted-foreground group-hover:text-foreground'
                             }`}
                           >
-                            <Star className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
-                            <span>Recommended</span>
+                            <MessageSquareText className="w-4 h-4" />
                           </span>
-                        )}
-                        {locked && <Lock className="w-3 h-3 ml-auto text-muted-foreground/60" aria-hidden="true" />}
-                        {!disabled && (isSelected || isHighlighted('genie-accelerator')) && (
-                          <Check className={`w-3.5 h-3.5 ml-auto flex-shrink-0 ${isSelected ? 'text-white' : 'opacity-60'}`} />
-                        )}
-                      </div>
+                          <div className="min-w-0 flex-1">
+                            <span className="block text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+                              {BUTTON_LABELS['genie-accelerator']}
+                            </span>
+                            <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                              {isRecommended && (
+                                <span
+                                  data-testid="genie-recommended-badge"
+                                  className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-ui-3xs font-semibold leading-none text-amber-700 dark:text-amber-300"
+                                >
+                                  <Star className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
+                                  <span>Recommended</span>
+                                </span>
+                              )}
+                              <NewBadge tone="emerald" animated={!isSelected} />
+                            </div>
+                          </div>
+                          <span className="flex-shrink-0 pt-0.5">
+                            {locked ? (
+                              <Lock className="w-3.5 h-3.5 text-muted-foreground/60" aria-hidden="true" />
+                            ) : (
+                              <span
+                                className={`flex h-5 w-5 items-center justify-center rounded-full transition-all ${
+                                  isSelected
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'border border-border bg-background/60'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+                              </span>
+                            )}
+                          </span>
+                        </div>
 
-                      {/* Title row */}
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <MessageSquareText className={`w-4 h-4 flex-shrink-0 ${isSelected ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`} />
-                        <span className="flex-1 text-left text-ui-sm font-semibold leading-tight">
-                          {BUTTON_LABELS['genie-accelerator']}
-                        </span>
-                      </div>
-
-                      {/* Chapter line + meta */}
-                      <div
-                        className={`mt-1 text-ui-3xs leading-snug ${isSelected ? 'text-white/85' : 'text-muted-foreground'}`}
-                        data-testid="genie-chapter-line"
-                      >
-                        {chapters.join(' → ')}
-                      </div>
-                      <div
-                        className={`mt-0.5 text-[10px] ${isSelected ? 'text-white/75' : 'text-muted-foreground/80'}`}
-                        data-testid="genie-card-meta"
-                      >
-                        {genieStepCount !== null && <span>{genieStepCount} steps · </span>}
-                        <span>est. {formatHM(genieBuildMinutes)} build time</span>
-                      </div>
-                    </button>
-                    {locked && lockState && <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />}
+                        <div className="mt-2.5 pt-2 border-t border-border/50 space-y-0.5">
+                          {!isGeniePathView && (
+                            <div
+                              className="text-ui-3xs text-muted-foreground truncate"
+                              data-testid="genie-chapter-line"
+                              title={genieChapters.join(' → ')}
+                            >
+                              {genieChapters.join(' → ')}
+                            </div>
+                          )}
+                          <div
+                            className="text-ui-2xs text-muted-foreground tabular-nums"
+                            data-testid="genie-card-meta"
+                          >
+                            {genieStepCount !== null && <span>{genieStepCount} steps · </span>}
+                            <span>est. {formatHM(genieBuildMinutes)} build time</span>
+                          </div>
+                        </div>
+                      </button>
+                      {locked && lockState && <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />}
+                    </div>
                   </div>
+                );
+              })()}
 
-                  {/* Genie Accelerator composition toggles */}
-                  {isSelected && (onIncludeLakehouseChange || onIncludeGenieOntologyChange) && (
-                    <div className="mt-2 ml-2 pl-2.5 border-l-2 border-teal-500/40 space-y-1.5">
-                      {/* Optional Genie Ontology (Discover domain, Pages, routing). ON by default
-                          for new sessions (facilitator switch); untick when the workspace has no
-                          Genie One Pages. */}
-                      {onIncludeGenieOntologyChange && (
-                        <label className={`flex items-start gap-2 rounded-lg border border-teal-500/30 bg-teal-500/[0.05] hover:bg-teal-500/[0.08] px-2.5 py-2 select-none transition-colors ${readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
-                          <input
-                            type="checkbox"
-                            checked={includeGenieOntology}
-                            disabled={readOnly}
-                            onChange={(e) => onIncludeGenieOntologyChange(e.target.checked)}
-                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-teal-500 cursor-pointer disabled:cursor-not-allowed"
-                          />
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-ui-2xs font-semibold text-foreground leading-snug">
-                              Include Genie Ontology (Beta: needs Genie One Pages)
-                            </span>
-                            <span className="block text-ui-3xs text-muted-foreground leading-tight mt-0.5">
-                              Model the domain, author Pages, and write the routing page (+25 min).
-                            </span>
-                          </span>
-                        </label>
-                      )}
-                      {/* Optional Lakehouse (Bronze → Gold). OFF by default: the learner
-                          starts from existing / uploaded / synthetic data. */}
-                      {onIncludeLakehouseChange && (
-                        <label className={`flex items-start gap-2 rounded-lg border border-teal-500/30 bg-teal-500/[0.05] hover:bg-teal-500/[0.08] px-2.5 py-2 select-none transition-colors ${readOnly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
-                          <input
-                            type="checkbox"
-                            checked={includeLakehouse}
-                            disabled={readOnly}
-                            onChange={(e) => onIncludeLakehouseChange(e.target.checked)}
-                            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-teal-500 cursor-pointer disabled:cursor-not-allowed"
-                          />
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-ui-2xs font-semibold text-foreground leading-snug">
-                              Include Lakehouse
-                            </span>
-                            <span className="block text-ui-3xs text-muted-foreground leading-tight mt-0.5">
-                              Off by default — turn on to build Bronze → Gold medallion layers first (+90 min).
-                            </span>
-                          </span>
-                        </label>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
+              {/* Card 2: Agents Accelerator */}
+              {renderAcceleratorCard({
+                level: 'agents-accelerator',
+                icon: Bot,
+                subtitle: 'Mosaic AI agent, MCP tools & MLflow',
+                badge: { label: 'Beta', tone: 'amber' },
+              })}
 
-            {/* Agents Accelerator — beta; works with any sample use case */}
-            {(() => {
-              const lockState = getLockState('agents-accelerator');
-              const disabled = lockState !== null;
-              return (
-                <div className={disabled ? 'relative group' : undefined}>
-                  <button
-                    onClick={() => handleLevelClick('agents-accelerator')}
-                    disabled={disabled}
-                    className={getButtonClass('agents-accelerator')}
-                    title={getToggleHint('agents-accelerator')}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Bot className="w-4 h-4 flex-shrink-0" />
-                      <span className="flex-1 text-left">{BUTTON_LABELS['agents-accelerator']}</span>
-                      <span
-                        title="Beta — feature is available but still being tested"
-                        className={`text-ui-3xs px-1.5 py-0.5 rounded-full font-medium ${
-                          selectedLevel === 'agents-accelerator'
-                            ? 'bg-white/20 text-primary-foreground/80 border border-white/20'
-                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                        }`}
-                      >Beta</span>
-                      {!disabled && (selectedLevel === 'agents-accelerator' || isHighlighted('agents-accelerator')) && (
-                        <Check className={`w-3.5 h-3.5 flex-shrink-0 ${selectedLevel === 'agents-accelerator' ? '' : 'opacity-60'}`} />
-                      )}
-                    </div>
-                  </button>
-                  {disabled && lockState && <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />}
-                </div>
-              );
-            })()}
+              {/* Card 3: Data Engineering Accelerator */}
+              {renderAcceleratorCard({
+                level: 'data-engineering-accelerator',
+                icon: Database,
+                subtitle: 'Bronze → Silver → Gold pipelines',
+              })}
 
-            {/* Data Engineering Accelerator */}
-            {(() => {
-              const lockState = getLockState('data-engineering-accelerator');
-              const disabled = lockState !== null;
-              return (
-                <div className={disabled ? 'relative group' : undefined}>
-                  <button
-                    onClick={() => handleLevelClick('data-engineering-accelerator')}
-                    disabled={disabled}
-                    className={getButtonClass('data-engineering-accelerator')}
-                    title={getToggleHint('data-engineering-accelerator')}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Database className="w-4 h-4 flex-shrink-0" />
-                      <span className="flex-1 text-left">{BUTTON_LABELS['data-engineering-accelerator']}</span>
-                      {!disabled && (selectedLevel === 'data-engineering-accelerator' || isHighlighted('data-engineering-accelerator')) && (
-                        <Check className={`w-3.5 h-3.5 flex-shrink-0 ${selectedLevel === 'data-engineering-accelerator' ? '' : 'opacity-60'}`} />
-                      )}
-                    </div>
-                  </button>
-                  {disabled && lockState && <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />}
-                </div>
-              );
-            })()}
-
-            {/* Agent Skills Accelerator - gated by SKILLS_ACCELERATOR_STATUS */}
-            {SKILLS_ACCELERATOR_STATUS === 'coming-soon' ? (
-              <button
-                disabled
-                title="Coming soon — Agent Skills Accelerator"
-                className="px-4 py-2.5 rounded-lg text-ui-sm font-medium w-full bg-secondary/50 text-muted-foreground cursor-not-allowed border border-dashed border-border"
-              >
-                <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4 flex-shrink-0 opacity-70" />
-                  <span className="flex-1 text-left truncate">{BUTTON_LABELS['skills-accelerator']}</span>
-                  <span className="text-ui-3xs px-1.5 py-0.5 bg-muted rounded text-muted-foreground">soon</span>
-                </div>
-              </button>
-            ) : (() => {
-              const lockState = getLockState('skills-accelerator');
-              const disabled = lockState !== null;
-              return (
-                <div className={disabled ? 'relative group' : undefined}>
-                  <button
-                    onClick={() => handleLevelClick('skills-accelerator')}
-                    disabled={disabled}
-                    className={getButtonClass('skills-accelerator')}
-                    title={getToggleHint('skills-accelerator')}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <BookOpen className="w-4 h-4 flex-shrink-0" />
-                      <span className="flex-1 text-left">{BUTTON_LABELS['skills-accelerator']}</span>
-                      {!disabled && (selectedLevel === 'skills-accelerator' || isHighlighted('skills-accelerator')) && (
-                        <Check className={`w-3.5 h-3.5 flex-shrink-0 ${selectedLevel === 'skills-accelerator' ? '' : 'opacity-60'}`} />
-                      )}
-                    </div>
-                  </button>
-                  {disabled && lockState && <LockedTooltip reason={lockState.reason} title={lockState.title} body={lockState.body} />}
-                </div>
-              );
-            })()}
-
+              {/* Card 4: Agent Skills Accelerator */}
+              {renderAcceleratorCard({
+                level: 'skills-accelerator',
+                icon: BookOpen,
+                subtitle: 'Data contract governance SKILL.md',
+                badge: SKILLS_ACCELERATOR_STATUS === 'coming-soon' ? { label: 'Soon', tone: 'muted' } : undefined,
+                comingSoon: SKILLS_ACCELERATOR_STATUS === 'coming-soon',
+              })}
+            </div>
           </div>
-        </div>
         )}
-        </div>
-      </LayoutGroup>
+
+        {/* Full-Width Contextual Canvas: Genie Path Blueprint OR 3-Column Persona Grid */}
+        <LayoutGroup>
+          {isGeniePathView ? (
+            <motion.div
+              key="genie-path-blueprint"
+              layout
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              data-testid="genie-path-blueprint"
+              className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 space-y-4"
+            >
+              {/* Blueprint Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500/20 flex-shrink-0" aria-hidden="true" />
+                    <h3 className="text-ui-md font-semibold tracking-tight text-foreground">
+                      Your Genie Accelerator Path
+                    </h3>
+                  </div>
+                  <p
+                    className="text-ui-xs text-muted-foreground"
+                    data-testid="genie-chapter-line"
+                  >
+                    {genieChapters.join(' → ')}
+                  </p>
+                </div>
+
+                {canDeselectGenie && (
+                  <button
+                    type="button"
+                    data-testid="see-other-tracks-btn"
+                    onClick={() => handleLevelClick('genie-accelerator')}
+                    title="Deselect Genie Accelerator and view persona tracks"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 hover:bg-secondary hover:border-foreground/25 px-3 py-1.5 text-ui-xs font-medium text-foreground transition-all duration-150 cursor-pointer flex-shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span>See other tracks</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Horizontal Flow Pipeline — uniform height & clean service rows */}
+              <div className="flex flex-col lg:flex-row lg:items-stretch gap-2">
+                {geniePathStages.map((stage, idx) => {
+                  const services = genieAcceleratorServices(stage);
+                  return (
+                    <Fragment key={stage.id}>
+                      {idx > 0 && (
+                        <div
+                          className="hidden lg:flex items-center justify-center text-muted-foreground/35 flex-shrink-0"
+                          aria-hidden="true"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </div>
+                      )}
+                      <StageCard
+                        layoutId={`genie-stage-${stage.id}`}
+                        stepNumber={idx + 1}
+                        title={stage.title}
+                        dotClass={stage.accent.dot}
+                      >
+                        {services.map(ss => {
+                          const tone: ChipTone = ss.chipTone ?? stage.accent.chip;
+                          const ChipIcon = ss.icon ?? stage.icon;
+                          return (
+                            <ServicePopover
+                              key={ss.label}
+                              serviceKey={ss.serviceKey}
+                              position="top"
+                              block
+                              subtle
+                            >
+                              <StageServiceRow
+                                label={ss.label}
+                                icon={ChipIcon}
+                                iconToneClass={tone.icon}
+                              />
+                            </ServicePopover>
+                          );
+                        })}
+                      </StageCard>
+                    </Fragment>
+                  );
+                })}
+              </div>
+
+              {/* Optional Modules Footer Strip */}
+              {(onIncludeGenieOntologyChange || onIncludeLakehouseChange) && (
+                <div className="pt-3.5 border-t border-border/60 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-ui-2xs font-semibold text-muted-foreground tracking-wide">
+                      Optional modules
+                    </span>
+                    <span className="text-ui-2xs text-muted-foreground/80">
+                      Click any service above to explore details &amp; ask AI
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {onIncludeGenieOntologyChange && (
+                      <OptionSwitchRow
+                        title="Include Genie Ontology (Beta: needs Genie One Pages)"
+                        description="Model the domain, author Pages, and write the routing page."
+                        durationBadge="+25 min"
+                        checked={includeGenieOntology}
+                        disabled={readOnly}
+                        onChange={onIncludeGenieOntologyChange}
+                      />
+                    )}
+                    {onIncludeLakehouseChange && (
+                      <OptionSwitchRow
+                        title="Include Lakehouse"
+                        description="Off by default — turn on to build Bronze → Gold medallion layers first."
+                        durationBadge="+90 min"
+                        checked={includeLakehouse}
+                        disabled={readOnly}
+                        onChange={onIncludeLakehouseChange}
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          ) : (
+            <div>
+              {direction !== 'reverse' && (
+                <div className="flex items-center justify-between mb-2 px-0.5">
+                  <span className="text-ui-2xs font-semibold text-muted-foreground tracking-wide">
+                    Or build by role
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {(() => {
+                  const lakehouseLevel: WorkshopLevel = direction === 'reverse' ? 'reverse-lakehouse' : 'lakehouse';
+                  const aiLevel: WorkshopLevel = direction === 'reverse' ? 'reverse-lakehouse-di' : 'lakehouse-di';
+
+                  const appsLakebaseColumn = (
+                    <motion.div
+                      key="col-app"
+                      layout
+                      layoutId="col-app"
+                      className={getPersonaCardClass(isAppSelected, appHasHighlight && !isAppSelected, isColumnLocked('apps-lakebase'))}
+                      transition={{ type: 'spring', stiffness: 280, damping: 26, mass: 0.85 }}
+                    >
+                      {personaColumnHeader('apps-lakebase')}
+                      <div className="space-y-2">
+                        {direction === 'reverse' ? (
+                          <>
+                            {renderPersonaButton('reverse-lakebase', <HardDrive className="w-4 h-4 flex-shrink-0" />)}
+                            {renderPersonaButton('reverse-app', <Globe className="w-4 h-4 flex-shrink-0" />)}
+                          </>
+                        ) : (
+                          <>
+                            {renderPersonaButton('app-only', <Globe className="w-4 h-4 flex-shrink-0" />)}
+                            {renderPersonaButton('app-database', <HardDrive className="w-4 h-4 flex-shrink-0" />)}
+                          </>
+                        )}
+                      </div>
+                    </motion.div>
+                  );
+
+                  const showMedallion =
+                    !isAcceleratorSelected && levelSupportsMedallionToggles(selectedLevel) && !!medallionLayers && !!onMedallionLayersChange;
+                  const lakehouseColumn = (
+                    <ModuleBox
+                      key="col-lakehouse"
+                      layoutId="col-lakehouse"
+                      cardClassName={getPersonaCardClass(isLakehouseSelected, lakehouseHasHighlight && !isLakehouseSelected, isColumnLocked('lakehouse'))}
+                      header={personaColumnHeader('lakehouse')}
+                      accentContainer={showMedallion ? CHAPTER_BLOCKS.lakehouse.accent.container : undefined}
+                      button={renderPersonaButton(lakehouseLevel, <Database className="w-4 h-4 flex-shrink-0" />)}
+                    >
+                      {showMedallion ? (
+                        <MedallionLayerSelector
+                          level={selectedLevel}
+                          layers={medallionLayers!}
+                          onChange={onMedallionLayersChange!}
+                          onLevelChange={onLevelChange}
+                          hasStartedWorkflow={hasStartedWorkflow}
+                          useCaseLockedLevel={useCaseLockedLevel ?? null}
+                        />
+                      ) : null}
+                    </ModuleBox>
+                  );
+
+                  const showAIModules =
+                    !isAcceleratorSelected && levelSupportsAIModuleToggles(selectedLevel) && !!aiAgentsModules && !!onAIModulesChange;
+                  const aiAgentsColumn = (
+                    <ModuleBox
+                      key="col-ai-agents"
+                      layoutId="col-ai-agents"
+                      cardClassName={getPersonaCardClass(isAiAgentsSelected, aiAgentsHasHighlight && !isAiAgentsSelected, isColumnLocked('ai-agents'))}
+                      header={personaColumnHeader('ai-agents')}
+                      accentContainer={showAIModules ? CHAPTER_BLOCKS['ai-agents'].accent.container : undefined}
+                      button={renderPersonaButton(aiLevel, <Brain className="w-4 h-4 flex-shrink-0" />)}
+                    >
+                      {showAIModules ? (
+                        <AIAgentsModuleSelector
+                          level={selectedLevel}
+                          modules={aiAgentsModules!}
+                          onChange={onAIModulesChange!}
+                          onLevelChange={onLevelChange}
+                          hasStartedWorkflow={hasStartedWorkflow}
+                        />
+                      ) : null}
+                    </ModuleBox>
+                  );
+
+                  return direction === 'reverse'
+                    ? <>{lakehouseColumn}{aiAgentsColumn}{appsLakebaseColumn}</>
+                    : <>{appsLakebaseColumn}{lakehouseColumn}{aiAgentsColumn}</>;
+                })()}
+              </div>
+            </div>
+          )}
+        </LayoutGroup>
       </div>
     </>
   );
@@ -1219,10 +1231,6 @@ interface AIAgentsModuleSelectorProps {
   hasStartedWorkflow: boolean;
 }
 
-// Derived from the shared registry so the persona AI-module chips read the same
-// trio (Genie · Agent · Dashboard) as the flip card and the Genie path strip.
-// Only the interactive toggle behaviour lives here; the label/icon/membership
-// are the registry's.
 const AI_MODULE_ITEMS: { id: AIAgentModule; label: string; icon: LucideIcon }[] =
   CHAPTER_BLOCKS['ai-agents'].services.map(s => ({
     id: s.toggleId as AIAgentModule,
@@ -1230,7 +1238,6 @@ const AI_MODULE_ITEMS: { id: AIAgentModule; label: string; icon: LucideIcon }[] 
     icon: s.icon ?? Brain,
   }));
 
-// All AI-module chips share the block's cyan tone (single source: the registry).
 const AI_CHIP_TONE: ChipTone = CHAPTER_BLOCKS['ai-agents'].accent.chip;
 
 function AIAgentsModuleSelector({
@@ -1242,13 +1249,9 @@ function AIAgentsModuleSelector({
 }: AIAgentsModuleSelectorProps) {
   const applicable = getApplicableAIModules(level);
   const items = AI_MODULE_ITEMS.filter(i => applicable.has(i.id));
-
-  // Effective selection (intersect stored state with what applies on this level).
   const effective = new Set<AIAgentModule>([...modules].filter(m => applicable.has(m)));
 
-  // Track which chip is "blocked" right now to drive the shake animation.
   const [shakeId, setShakeId] = useState<AIAgentModule | null>(null);
-
   const triggerShake = (id: AIAgentModule) => {
     setShakeId(id);
     window.setTimeout(() => setShakeId(prev => (prev === id ? null : prev)), 450);
@@ -1260,9 +1263,6 @@ function AIAgentsModuleSelector({
 
     if (next.size === 0) {
       const fallback = NON_AI_FALLBACK[level];
-      // Auto-revert only when (a) a clean fallback exists and (b) the workflow
-      // hasn't started yet. Once started, App.handleWorkshopLevelChange would
-      // silently reject the backward move — so we block here for a clear UX.
       if (fallback && !hasStartedWorkflow) {
         onLevelChange(fallback);
         onChange(new Set(ALL_AI_MODULES));
@@ -1272,8 +1272,6 @@ function AIAgentsModuleSelector({
       return;
     }
 
-    // Preserve flags for non-applicable modules so they persist if the user
-    // switches to a level where they apply again.
     const stored = new Set(modules);
     items.forEach(i => {
       if (next.has(i.id)) stored.add(i.id); else stored.delete(i.id);
@@ -1290,7 +1288,7 @@ function AIAgentsModuleSelector({
       initial={{ opacity: 0, y: -4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 280, damping: 26, mass: 0.8 }}
-      className="grid grid-cols-3 gap-1"
+      className="grid grid-cols-3 gap-1.5"
       title="Customize the AI section. Use-Case Plan and Deploy Assets are always included."
     >
       {items.map(item => {
@@ -1311,8 +1309,8 @@ function AIAgentsModuleSelector({
               wouldBlockClick
                 ? 'At least one module required for this path'
                 : isOn
-                ? `Click to remove ${item.label}`
-                : `Click to add ${item.label}`
+                  ? `Click to remove ${item.label}`
+                  : `Click to add ${item.label}`
             }
           />
         );
@@ -1322,13 +1320,7 @@ function AIAgentsModuleSelector({
 }
 
 // ---------------------------------------------------------------------------
-// Medallion layer selector (Bronze / Silver / Gold chips).
-// Cascading semantics: Gold requires Silver, Silver requires Bronze.
-// Last-chip behavior:
-//  - If a clean fallback path exists in NON_LAKEHOUSE_FALLBACK *and* the
-//    workflow has not started *and* the level isn't pinned by a use-case lock,
-//    auto-revert to the fallback (matches the AI selector's pattern).
-//  - Otherwise block the deselect with a shake animation.
+// Medallion layer selector (Bronze / Silver / Gold chips)
 // ---------------------------------------------------------------------------
 
 interface MedallionLayerSelectorProps {
@@ -1340,9 +1332,6 @@ interface MedallionLayerSelectorProps {
   useCaseLockedLevel: WorkshopLevel | null;
 }
 
-// Per-layer active styling (Bronze/Silver/Gold palette) now lives in the
-// registry as each service's `chipTone`, so the interactive selector and the
-// Genie path read the same colours from one source.
 const MEDALLION_ITEMS: { id: MedallionLayer; label: string; tone: ChipTone }[] =
   CHAPTER_BLOCKS.lakehouse.services.map(s => ({
     id: s.toggleId as MedallionLayer,
@@ -1360,8 +1349,6 @@ function MedallionLayerSelector({
 }: MedallionLayerSelectorProps) {
   const applicable = getApplicableMedallionLayers(level);
   const items = MEDALLION_ITEMS.filter(i => applicable.has(i.id));
-
-  // Effective on-state respects per-level applicability without mutating storage.
   const effective = new Set<MedallionLayer>([...layers].filter(l => applicable.has(l)));
 
   const [shakeId, setShakeId] = useState<MedallionLayer | null>(null);
@@ -1370,18 +1357,11 @@ function MedallionLayerSelector({
     window.setTimeout(() => setShakeId(prev => (prev === id ? null : prev)), 450);
   };
 
-  // A fallback is only *viable* when:
-  //   1. NON_LAKEHOUSE_FALLBACK has an entry for this level,
-  //   2. the workflow hasn't started (handleWorkshopLevelChange would silently
-  //      reject backward moves once steps are complete), and
-  //   3. the use-case lock isn't pinning a different level.
   const fallback = NON_LAKEHOUSE_FALLBACK[level];
   const fallbackViable =
     !!fallback && !hasStartedWorkflow && (!useCaseLockedLevel || useCaseLockedLevel === fallback);
 
   const handleToggle = (id: MedallionLayer) => {
-    // Cascading: deselecting Bronze drops Silver+Gold; deselecting Silver drops Gold.
-    // Selecting Silver pulls in Bronze; selecting Gold pulls in Silver+Bronze.
     const cascaded = new Set(effective);
     if (cascaded.has(id)) {
       cascaded.delete(id);
@@ -1393,11 +1373,8 @@ function MedallionLayerSelector({
       if (id === 'gold')   { cascaded.add('silver'); cascaded.add('bronze'); }
     }
 
-    // Detect last-chip deselect *before* normalizeMedallionLayers re-fills empty.
     if (cascaded.size === 0) {
       if (fallbackViable && fallback) {
-        // App.handleWorkshopLevelChange resets medallionLayers to all-on on
-        // level change, so we don't need to reset here.
         onLevelChange(fallback);
         return;
       }
@@ -1405,7 +1382,6 @@ function MedallionLayerSelector({
       return;
     }
 
-    // Persist into the parent store; only update bits applicable on this level.
     const stored = new Set(layers);
     items.forEach(i => {
       if (cascaded.has(i.id)) stored.add(i.id); else stored.delete(i.id);
@@ -1422,7 +1398,7 @@ function MedallionLayerSelector({
       initial={{ opacity: 0, y: -4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 280, damping: 26, mass: 0.8 }}
-      className="grid grid-cols-3 gap-1"
+      className="grid grid-cols-3 gap-1.5"
       title="Customize the Lakehouse layers. Bronze→Silver→Gold cascade automatically."
     >
       {items.map(item => {
@@ -1443,8 +1419,8 @@ function MedallionLayerSelector({
               wouldBlockClick
                 ? 'At least one medallion layer required for this path'
                 : isOn
-                ? `Click to remove ${item.label}`
-                : `Click to add ${item.label}`
+                  ? `Click to remove ${item.label}`
+                  : `Click to add ${item.label}`
             }
           />
         );
@@ -1507,14 +1483,14 @@ export function LevelSelector({
   })();
 
   return (
-    <div className="bg-card rounded-lg border border-border p-4 mb-4">
+    <div className="bg-card rounded-2xl border border-border/80 p-4 sm:p-5 mb-4">
       <LevelSelectorGrid selectedLevel={selectedLevel} onLevelChange={onLevelChange} completedSteps={completedSteps} direction={direction} />
 
       {/* Description for selected level */}
       <div className="mt-4 pt-3 border-t border-border/50">
         <div className="flex items-start gap-2">
-          <div className="flex-shrink-0 mt-0.5">
-            <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+          <div className="flex-shrink-0 mt-1.5">
+            <div className="w-1.5 h-1.5 rounded-full bg-foreground" />
           </div>
           <div>
             <span className="text-ui-base font-semibold text-foreground">
@@ -1527,7 +1503,7 @@ export function LevelSelector({
         </div>
 
         {/* What's included hint */}
-        <div className="mt-2 text-ui-xs text-muted-foreground/80 pl-4">
+        <div className="mt-2 text-ui-xs text-muted-foreground/80 pl-3.5">
           <span className="font-medium">Includes: </span>
           {includesText}
         </div>

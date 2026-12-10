@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
+import { Fragment, useEffect, useRef } from 'react';
+import { Check, ChevronRight } from 'lucide-react';
 import type { ProgressStep } from './JourneyProgress';
 
 const SHORT: Record<string, string> = {
@@ -21,47 +21,86 @@ export function IdeaStepNav({ steps, onSelectStep }: { steps: ProgressStep[]; on
   }, [currentKey]);
 
   return (
-    <nav aria-label="Idea steps" className="w-full overflow-x-auto [scrollbar-width:none]">
-      <ol className="grid min-w-[760px] grid-cols-7 gap-2">
+    <nav
+      aria-label="Idea steps"
+      className="w-full overflow-x-auto [scrollbar-width:none] rounded-2xl border border-border/80 bg-card studio-sheet p-1.5"
+    >
+      <ol className="flex min-w-[780px] items-center gap-0.5">
         {steps.map((step, index) => {
           const current = step.state === 'current';
           const done = step.completed || step.state === 'done';
           const reachable = !step.disabled;
           return (
-            <li key={step.key}>
-              <button
-                ref={current ? activeRef : undefined}
-                type="button"
-                disabled={!reachable || current}
-                onClick={() => onSelectStep(step.key)}
-                aria-current={current ? 'step' : undefined}
-                aria-label={`Step ${index + 1} of ${steps.length}: ${step.label}${done ? ', complete' : current ? ', current' : step.disabled ? ', locked' : ''}`}
-                title={step.label}
-                className={`group flex h-14 w-full items-center gap-2 rounded-xl border px-2.5 text-left transition-colors ${
-                  current
-                    ? 'border-primary/50 bg-primary/[0.08] text-foreground shadow-sm'
-                    : done
-                      ? 'border-emerald-500/25 bg-emerald-500/[0.04] text-foreground hover:bg-emerald-500/[0.08]'
-                      : reachable
-                        ? 'border-border bg-card text-muted-foreground hover:border-foreground/25 hover:text-foreground'
-                        : 'border-border/60 bg-secondary/20 text-muted-foreground/45'
-                } disabled:cursor-default`}
-              >
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-xs font-semibold ${
-                  current
-                    ? 'bg-primary text-primary-foreground'
-                    : done
-                      ? 'bg-emerald-500 text-white'
-                      : 'bg-secondary text-muted-foreground'
-                }`}>
-                  {done && !current ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : index + 1}
-                </span>
-                <span className="min-w-0">
-                  <span className={`block text-ui-xs leading-tight ${current ? 'font-semibold' : 'font-medium'}`}>{SHORT[step.key] ?? step.label}</span>
-                  {current && <span className="block text-ui-3xs text-primary mt-0.5">You are here</span>}
-                </span>
-              </button>
-            </li>
+            <Fragment key={step.key}>
+              <li className="flex-1 min-w-0">
+                <button
+                  ref={current ? activeRef : undefined}
+                  type="button"
+                  disabled={!reachable || current}
+                  onClick={() => onSelectStep(step.key)}
+                  aria-current={current ? 'step' : undefined}
+                  aria-label={`Step ${index + 1} of ${steps.length}: ${step.label}${done ? ', complete' : current ? ', current' : step.disabled ? ', locked' : ''}`}
+                  title={step.label}
+                  style={current ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
+                  className={`group relative flex h-12 w-full items-center gap-2.5 rounded-xl px-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 ${
+                    current
+                      ? 'text-foreground'
+                      : done
+                        ? 'text-foreground hover:bg-secondary/50'
+                        : reachable
+                          ? 'text-muted-foreground hover:bg-secondary/45 hover:text-foreground'
+                          : 'text-muted-foreground/45'
+                  } disabled:cursor-default`}
+                >
+                  {current && (
+                    <span
+                      className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full"
+                      style={{ backgroundColor: 'var(--brand-spark)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-xs font-semibold tabular-nums transition-colors ${
+                      current
+                        ? 'text-white'
+                        : done
+                          ? 'bg-emerald-600 text-white'
+                          : reachable
+                            ? 'bg-muted text-muted-foreground group-hover:text-foreground'
+                            : 'bg-muted/70 text-muted-foreground/50'
+                    }`}
+                    style={current ? { backgroundColor: 'var(--brand-spark)' } : undefined}
+                  >
+                    {done && !current ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block truncate text-ui-xs leading-tight ${
+                        current ? 'font-semibold text-foreground' : done ? 'font-medium text-foreground' : 'font-medium'
+                      }`}
+                    >
+                      {SHORT[step.key] ?? step.label}
+                    </span>
+                    {current && (
+                      <span
+                        className="block truncate text-ui-3xs font-medium mt-0.5"
+                        style={{ color: 'var(--brand-spark)' }}
+                      >
+                        You are here
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+              {index < steps.length - 1 && (
+                <li
+                  aria-hidden="true"
+                  className="flex shrink-0 items-center justify-center px-0.5 text-muted-foreground/40"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </li>
+              )}
+            </Fragment>
           );
         })}
       </ol>

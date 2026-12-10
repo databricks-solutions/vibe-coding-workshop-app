@@ -1,0 +1,227 @@
+/**
+ * Pure helpers for the reordered Build Studio horizontal progression and Focus
+ * step canvas. Zero React imports — safe to run directly in node:test.
+ */
+import type { WorkflowSection, WorkflowStep } from '../../constants/workflowSections';
+
+export type BuildStageId = 'define' | 'plan' | 'build' | 'iterate';
+export type BuildLayoutMode = 'focus' | 'classic';
+
+export interface BuildStageDef {
+  id: BuildStageId;
+  number: number;
+  label: string;
+  tagline: string;
+}
+
+export const BUILD_STAGES: readonly BuildStageDef[] = [
+  { id: 'define', number: 1, label: 'Define', tagline: 'Pick or describe your use case' },
+  { id: 'plan', number: 2, label: 'Plan', tagline: 'Choose track & coding assistant' },
+  { id: 'build', number: 3, label: 'Build', tagline: 'One focused step at a time' },
+  { id: 'iterate', number: 4, label: 'Iterate', tagline: 'Refine, test, and tidy up' },
+];
+
+const ITERATE_SECTION_IDS = new Set(['iterate-enhance', 'cleanup']);
+
+/** Map a V2V section id to its Build Studio stage. */
+export function stageForSection(sectionId: string): 'build' | 'iterate' {
+  return ITERATE_SECTION_IDS.has(sectionId) ? 'iterate' : 'build';
+}
+
+/**
+ * Partition engine-ordered visibleSections into Build vs. Iterate while
+ * preserving exact server outline order.
+ */
+export function sectionsForBuildStage(
+  visibleSections: WorkflowSection[],
+  stage: 'build' | 'iterate',
+): WorkflowSection[] {
+  return visibleSections.filter(section => stageForSection(section.id) === stage);
+}
+
+/** Assistants that run directly inside Databricks (no local laptop tools required). */
+export const IN_WORKSPACE_ASSISTANTS = new Set(['genie-code', 'coda', 'omnigent']);
+
+export function isLaptopAssistant(assistantId: string | null | undefined): boolean {
+  return !!assistantId && !IN_WORKSPACE_ASSISTANTS.has(assistantId);
+}
+
+const ASSISTANT_DISPLAY_NAMES: Record<string, string> = {
+  cursor: 'Cursor',
+  copilot: 'GitHub Copilot',
+  vscode: 'VS Code',
+  'ai-gateway': 'Claude Code',
+  'claude-code': 'Claude Code',
+  coda: 'CoDA',
+  'genie-code': 'Genie Code',
+  omnigent: 'Omnigent',
+};
+
+export function assistantDisplayName(assistantId: string | null | undefined): string {
+  if (!assistantId) return '';
+  return ASSISTANT_DISPLAY_NAMES[assistantId] ?? assistantId;
+}
+
+/** Architecture layer breadcrumb for the active step. */
+export type ArchitecturePiece = 'data' | 'ready' | 'logic' | 'use' | 'keep';
+
+export const PIECE_LABEL: Record<ArchitecturePiece, string> = {
+  data: 'The data',
+  ready: 'Cleaning it up',
+  logic: 'The logic',
+  use: 'The screen',
+  keep: 'The record',
+};
+
+export const PIECE_ORDER: readonly ArchitecturePiece[] = ['data', 'ready', 'logic', 'use', 'keep'];
+
+export function pieceForTag(tag: string | undefined): ArchitecturePiece | null {
+  if (!tag) return null;
+  if (/^bronze|^semlayer_(locate|profile)/.test(tag)) return 'data';
+  if (/^semlayer_/.test(tag)) return 'logic';
+  if (/^silver|silver_metadata/.test(tag)) return 'ready';
+  if (/^gold|usecase_plan|deploy_lakehouse/.test(tag)) return 'logic';
+  if (/lakebase|workspace_setup_deploy|reverse_sync|activation_table/.test(tag)) return 'keep';
+  if (
+    /ui_design|deploy_databricks_app|app_design|build_wire|genie|gagent_|gaccel_dashboard|aibi|deploy_di|deploy_validate|redeploy|iterate|agent_|appkit_|mlflow_|skill_/.test(
+      tag,
+    )
+  ) {
+    return 'use';
+  }
+  return null;
+}
+
+/** Workshop parameters V2V substitutes into prompts. Any left over after generation need user attention. */
+const KNOWN_PARAMS = [
+  'workspace_url',
+  'user_schema_prefix',
+  'lakehouse_default_catalog',
+  'use_case_slug',
+  'user_app_name',
+  'use_case_title',
+  'use_case_file_prefix',
+  'default_warehouse',
+  'databricks_cli_profile',
+  'lakebase_instance_name',
+  'lakebase_host_name',
+  'lakebase_uc_catalog_name',
+  'genie_space_id',
+  'industry_name',
+  'prd_document',
+] as const;
+
+export function unresolvedParams(text: string): string[] {
+  if (!text) return [];
+  return KNOWN_PARAMS.filter(key => text.includes(`{${key}}`));
+}
+
+/**
+ * UI-driven confirm gates (matching workshop/interactions.json).
+ * Learners must explicitly tick confirmation before advancing (no quiet skip).
+ */
+export const CONFIRM_GATES: Record<string, string> = {
+  ontology_pages: 'I published the Pages in Databricks',
+  ontology_routing: 'I published the routing Page in Databricks',
+  gagent_benchmarks: 'I ran the benchmarks and saved them on the Genie space',
+};
+
+/** Tabbed data-source modes for multi-variant certified steps. */
+export interface StepModeOption {
+  id: string;
+  label: string;
+  tag: string;
+  upload?: boolean;
+  source?: boolean;
+}
+
+export function stepModesFor(
+  stepNumber: number,
+  ctx: { hasLakebaseUc: boolean; lakehouseBuilt: boolean; disabledTags: Set<string> },
+): StepModeOption[] {
+  const isAvailable = (m: StepModeOption) =>
+    !ctx.disabledTags.has(m.tag) ||
+    m.tag === 'bronze_table_metadata' ||
+    m.tag === 'genie_silver_metadata' ||
+    m.tag === 'semlayer_locate';
+
+  const byStep: Record<number, StepModeOption[]> = {
+    10: [
+      { id: 'extract', label: 'From tables you already have', tag: 'bronze_table_metadata', source: true },
+      { id: 'generate', label: 'Design it from your PRD', tag: 'bronze_table_metadata_generate' },
+      ...(ctx.hasLakebaseUc
+        ? []
+        : [{ id: 'upload', label: 'Upload a CSV data dictionary', tag: 'bronze_table_metadata_upload', upload: true }]),
+    ],
+    12: [
+      { id: 'clone', label: 'Copy your source tables', tag: 'bronze_layer_creation' },
+      { id: 'generate', label: 'Generate it from your design', tag: 'bronze_layer_creation_upload' },
+    ],
+    22: [
+      { id: 'silver', label: 'Point to your Silver tables', tag: 'genie_silver_metadata', source: true },
+      { id: 'generate', label: 'Design it from your PRD', tag: 'genie_silver_metadata_generate' },
+      { id: 'upload', label: 'Upload a CSV data dictionary', tag: 'genie_silver_metadata_upload', upload: true },
+    ],
+    57: ctx.lakehouseBuilt
+      ? [{ id: 'prebuilt', label: 'Use the Gold you built', tag: 'semlayer_locate_prebuilt' }]
+      : [
+          { id: 'existing', label: 'From tables you already have', tag: 'semlayer_locate', source: true },
+          { id: 'synthetic', label: 'Generate sample data', tag: 'semlayer_locate_synthetic' },
+          { id: 'upload', label: 'Upload a data dictionary', tag: 'semlayer_locate_upload', upload: true },
+        ],
+    60: [
+      { id: 'inventory', label: 'Write it from your tables', tag: 'semlayer_metric_view' },
+      { id: 'importbi', label: 'Import from your BI tool', tag: 'semlayer_metric_view_importbi' },
+    ],
+  };
+
+  return (byStep[stepNumber] ?? []).filter(isAvailable);
+}
+
+/** Resolve which stage should be active by default for a session. */
+export function initialBuildStage(opts: {
+  hasIntent: boolean;
+  hasBuildProgress: boolean;
+  allBuildDone: boolean;
+  hasIterateStage: boolean;
+}): BuildStageId {
+  if (!opts.hasIntent) return 'define';
+  if (!opts.hasBuildProgress) return 'plan';
+  if (opts.allBuildDone && opts.hasIterateStage) return 'iterate';
+  return 'build';
+}
+
+/** Collect every step in a list of sections in exact order. */
+export function flattenSectionSteps(sections: WorkflowSection[]): Array<{ section: WorkflowSection; step: WorkflowStep }> {
+  const out: Array<{ section: WorkflowSection; step: WorkflowStep }> = [];
+  for (const section of sections) {
+    for (const step of section.steps) {
+      out.push({ section, step });
+    }
+  }
+  return out;
+}
+
+const LAYOUT_KEY = 'v2v.buildLayout';
+
+export function readBuildLayoutMode(): BuildLayoutMode {
+  if (typeof window === 'undefined') return 'focus';
+  try {
+    const query = new URLSearchParams(window.location.search).get('layout');
+    if (query === 'classic') return 'classic';
+    if (query === 'focus' || query === 'new') return 'focus';
+    const saved = window.localStorage.getItem(LAYOUT_KEY);
+    return saved === 'classic' ? 'classic' : 'focus';
+  } catch {
+    return 'focus';
+  }
+}
+
+export function writeBuildLayoutMode(mode: BuildLayoutMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LAYOUT_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}

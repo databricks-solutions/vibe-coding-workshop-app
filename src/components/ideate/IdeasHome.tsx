@@ -12,9 +12,9 @@ import {
 } from '../journeykit';
 
 const STATUS: Record<IdeaStatus, { label: string; cls: string }> = {
-  exploring: { label: 'Exploring', cls: 'bg-sky-500/10 text-sky-400' },
-  committed: { label: 'Committed', cls: 'bg-emerald-500/10 text-emerald-400' },
-  parked: { label: 'Parked', cls: 'bg-amber-500/10 text-amber-400' },
+  exploring: { label: 'Exploring', cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
+  committed: { label: 'Committed', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
+  parked: { label: 'Parked', cls: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
 };
 
 const PROMPTS = [
@@ -227,125 +227,153 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto bg-background">
-      <div className="max-w-4xl mx-auto px-5 py-8 md:py-12">
-        {onOpenMobileNav && (
-          <button onClick={onOpenMobileNav} className="md:hidden p-2 -ml-2 mb-2 rounded-lg hover:bg-secondary" aria-label="Open navigation">
-            <Menu className="w-5 h-5" />
-          </button>
-        )}
-        <div className="grid items-center gap-6 md:grid-cols-[1fr_minmax(0,320px)] mb-6 animate-fade-in">
-          <div>
-            <p className="flex items-center gap-2 text-ui-sm font-medium text-primary">
-              <Lightbulb className="w-4 h-4" /> Ideate
-              <span className="px-1.5 py-0.5 rounded text-ui-2xs font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-400">Beta</span>
-              {ideaStudioVersion === 'v2' && (
-                <span className="px-2 py-0.5 rounded-full text-ui-2xs font-semibold bg-primary/10 text-primary border border-primary/20">
-                  Decision-Guided · v2
-                </span>
-              )}
-            </p>
-            <h1 className="text-ui-3xl font-semibold text-foreground leading-tight mt-2">Say the messy version.<br />I'll ask the questions.</h1>
-            <p className="text-ui-base text-muted-foreground mt-3 max-w-md">
-              A few short steps turn a rough idea into a one-page brief and a business case you can submit. You pick, the AI does the heavy lifting.
-            </p>
+      <div className="w-full max-w-[1440px] mx-auto px-5 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Quiet Studio Top Bar — mirrors BuildStageHeader directly on canvas */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-0.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {onOpenMobileNav && (
+              <button onClick={onOpenMobileNav} className="md:hidden p-2 -ml-2 rounded-lg hover:bg-secondary" aria-label="Open navigation">
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
+            <span
+              className="h-2 w-2 rounded-full flex-shrink-0"
+              style={{ backgroundColor: 'var(--brand-spark)' }}
+              aria-hidden="true"
+            />
+            <span className="inline-flex items-center gap-1.5 text-ui-sm font-semibold tracking-tight text-foreground">
+              <Lightbulb className="w-4 h-4" style={{ color: 'var(--brand-spark)' }} /> Ideate
+            </span>
+            <span className="px-1.5 py-0.5 rounded text-ui-2xs font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-600 dark:text-amber-400">Beta</span>
             {ideaStudioVersion === 'v2' && (
-              <p className="text-ui-xs text-muted-foreground mt-2 max-w-lg">
-                V2 connects the decision grain and lead time to action-ready Genie questions and measurable Key Results.
-              </p>
+              <span
+                className="px-2 py-0.5 rounded-full text-ui-2xs font-semibold border border-border/60"
+                style={{ backgroundColor: 'var(--brand-spark-soft)', color: 'var(--brand-spark)' }}
+              >
+                Decision-Guided · v2
+              </span>
             )}
           </div>
-          <a
-            href="https://www.youtube.com/watch?v=x9AqatyrCJw"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Watch Idea Studio overview video on YouTube"
-            title="Watch overview video on YouTube"
-            className="group relative hidden md:block w-full overflow-hidden rounded-3xl border border-border/70 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-          >
-            <img
-              src={ART.hero}
-              alt="Idea Studio overview video"
-              width={320}
-              height={213}
-              className="block w-full transition-transform duration-300 group-hover:scale-[1.02]"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-950/65 text-white ring-1 ring-white/45 shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-slate-950/80">
-                <Play className="h-4 w-4 fill-current ml-0.5" />
-              </span>
-            </span>
-            <span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/65 px-2.5 py-1 text-ui-2xs font-medium text-white ring-1 ring-white/25 backdrop-blur-sm">
-              Watch overview <ExternalLink className="h-3 w-3 opacity-80" />
-            </span>
-          </a>
         </div>
 
-        <div className="rounded-3xl border border-border bg-card p-5 md:p-6 shadow-sm animate-slide-up-fade">
-          <div className="flex justify-end -mt-1 mb-2">
-            <button
-              type="button"
-              onClick={() => setExamplesOpen(true)}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ui-xs text-muted-foreground/70 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        {/* Full-Width Elevated Studio Sheet — mirrors Build Studio's Define sheet */}
+        <div className="rounded-2xl border border-border/80 bg-card studio-sheet overflow-hidden animate-fade-in">
+          <div className="grid items-center gap-6 px-6 sm:px-8 pt-6 pb-5 border-b border-border/60 md:grid-cols-[1fr_minmax(0,300px)]">
+            <div className="min-w-0">
+              <h1 className="text-ui-2xl sm:text-ui-3xl font-semibold tracking-tight text-foreground leading-tight">
+                Say the messy version.<br />I'll ask the questions.
+              </h1>
+              <p className="text-ui-base text-muted-foreground leading-relaxed mt-2.5 max-w-2xl">
+                A few short steps turn a rough idea into a one-page brief and a business case you can submit. You pick, the AI does the heavy lifting.
+              </p>
+              {ideaStudioVersion === 'v2' && (
+                <p className="text-ui-xs text-muted-foreground mt-2 max-w-2xl">
+                  V2 connects the decision grain and lead time to action-ready Genie questions and measurable Key Results.
+                </p>
+              )}
+            </div>
+            <a
+              href="https://www.youtube.com/watch?v=x9AqatyrCJw"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Watch Idea Studio overview video on YouTube"
+              title="Watch overview video on YouTube"
+              className="group relative hidden md:block w-full overflow-hidden rounded-2xl border border-border/70 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
             >
-              <HelpCircle className="w-3.5 h-3.5" /> Show me an example
-            </button>
+              <img
+                src={ART.hero}
+                alt="Idea Studio overview video"
+                width={320}
+                height={213}
+                className="block w-full transition-transform duration-300 group-hover:scale-[1.02]"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-950/65 text-white ring-1 ring-white/45 shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-slate-950/80">
+                  <Play className="h-4 w-4 fill-current ml-0.5" />
+                </span>
+              </span>
+              <span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/65 px-2.5 py-1 text-ui-2xs font-medium text-white ring-1 ring-white/25 backdrop-blur-sm">
+                Watch overview <ExternalLink className="h-3 w-3 opacity-80" />
+              </span>
+            </a>
           </div>
-          <VoiceTextarea
-            ref={seedRef}
-            value={seed}
-            onChange={setSeed}
-            size="lg"
-            rows={3}
-            autoFocus
-            placeholder={PROMPTS[promptIdx]}
-            onSubmit={start}
-          />
-          <div className="flex flex-wrap items-center gap-3 mt-4">
-            <input
-              value={industry}
-              onChange={e => setIndustry(e.target.value)}
-              placeholder="Industry (optional)"
-              className="flex-1 min-w-[10rem] bg-secondary/50 rounded-xl px-3 py-2 text-ui-sm outline-none border border-transparent focus:border-primary/40"
-              onKeyDown={e => e.key === 'Enter' && start()}
+
+          <div className="px-6 sm:px-8 py-5 sm:py-6 animate-slide-up-fade">
+            <div className="flex justify-end -mt-1 mb-2">
+              <button
+                type="button"
+                onClick={() => setExamplesOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-ui-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+              >
+                <HelpCircle className="w-3.5 h-3.5" /> Show me an example
+              </button>
+            </div>
+            <VoiceTextarea
+              ref={seedRef}
+              value={seed}
+              onChange={setSeed}
+              size="lg"
+              rows={3}
+              autoFocus
+              placeholder={PROMPTS[promptIdx]}
+              onSubmit={start}
             />
-            <PrimaryButton onClick={() => void start()} disabled={!seed.trim() || checkingSimilar}>
-              {checkingSimilar ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking related work…</> : <>Start ideating <ArrowRight className="w-4 h-4" /></>}
-            </PrimaryButton>
+            <div className="flex flex-wrap items-center gap-3 mt-4">
+              <input
+                value={industry}
+                onChange={e => setIndustry(e.target.value)}
+                placeholder="Industry (optional)"
+                className="flex-1 min-w-[10rem] bg-secondary/60 rounded-xl px-3.5 py-2.5 text-ui-sm outline-none border border-border/60 focus:border-foreground/30 transition-colors"
+                onKeyDown={e => e.key === 'Enter' && start()}
+              />
+              <PrimaryButton onClick={() => void start()} disabled={!seed.trim() || checkingSimilar} className="!rounded-full !px-5">
+                {checkingSimilar ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking related work…</> : <>Start ideating <ArrowRight className="w-4 h-4" /></>}
+              </PrimaryButton>
+            </div>
           </div>
         </div>
 
         {ideas.length > 0 && (
-          <div className="mt-10">
-            <div className="flex items-center gap-2 mb-4">
-              <h2 className="text-ui-lg font-semibold text-foreground mr-2">My ideas</h2>
-              {(['all', 'exploring', 'parked', ...reviewFilters, ...(anyBuilding ? ['building' as const] : [])] as const).map(f => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-2.5 py-1 rounded-full text-ui-xs font-medium transition-colors ${filter === f ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-secondary'}`}
-                >
-                  {f === 'all' ? `All ${ideas.length}` : f === 'pending' ? 'Pending approval' : f === 'changes_requested' ? 'Changes requested' : f === 'rejected' ? 'Rejected' : f === 'approved' ? 'Approved' : f === 'building' ? 'Building' : STATUS[f].label}
-                </button>
-              ))}
-              <div className="ml-auto flex items-center gap-3">
+          <section className="pt-2">
+            <div className="flex flex-wrap items-center gap-3 mb-4">
+              <h2 className="text-ui-lg font-semibold tracking-tight text-foreground">My ideas</h2>
+              <div className="inline-flex flex-wrap items-center rounded-full bg-secondary/90 p-0.5 border border-border/60">
+                {(['all', 'exploring', 'parked', ...reviewFilters, ...(anyBuilding ? ['building' as const] : [])] as const).map(f => (
+                  <button
+                    key={f}
+                    onClick={() => setFilter(f)}
+                    className={`px-3 py-1 rounded-full text-ui-xs font-medium transition-all ${
+                      filter === f
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {f === 'all' ? `All ${ideas.length}` : f === 'pending' ? 'Pending approval' : f === 'changes_requested' ? 'Changes requested' : f === 'rejected' ? 'Rejected' : f === 'approved' ? 'Approved' : f === 'building' ? 'Building' : STATUS[f].label}
+                  </button>
+                ))}
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-2.5">
                 {queueCount > 0 && (
                   <button
                     onClick={() => navigate('/library/review')}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-ui-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-ui-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-colors"
                     title="Ideas from other people waiting for an approver"
                   >
                     <Inbox className="w-3.5 h-3.5" /> {queueCount} waiting for your review
                   </button>
                 )}
                 {portfolio > 0 && (
-                  <span className="hidden sm:inline text-ui-xs text-muted-foreground" title="Sum of the expected yearly value of ideas that are not parked">
+                  <span className="hidden sm:inline text-ui-xs text-muted-foreground tabular-nums" title="Sum of the expected yearly value of ideas that are not parked">
                     <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{money(portfolio)}</span> a year across {sized.length} idea{sized.length === 1 ? '' : 's'}
                   </span>
                 )}
-                <button onClick={() => setSort(x => (x === 'recent' ? 'value' : 'recent'))} className="px-2 py-1 rounded-lg text-ui-xs text-muted-foreground hover:text-foreground hover:bg-secondary">
+                <button
+                  onClick={() => setSort(x => (x === 'recent' ? 'value' : 'recent'))}
+                  className="rounded-full border border-border/70 bg-card/80 px-3 py-1 text-ui-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground"
+                >
                   {sort === 'recent' ? 'Sort by value' : 'Sort by recent'}
                 </button>
               </div>
@@ -363,7 +391,7 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
                 onDismiss={() => setCoach(null)}
               />
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
               {visible.map((idea, i) => (
                 <IdeaCard
                   key={idea.id}
@@ -381,7 +409,7 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
                 />
               ))}
               {visible.length === 0 && (
-                <div className="sm:col-span-2 flex flex-col items-center py-6 text-center">
+                <div className="md:col-span-2 xl:col-span-3 flex flex-col items-center rounded-2xl border border-border/80 bg-card studio-sheet py-8 text-center">
                   <img src={ART.empty} alt="" width={200} height={133} className="w-48 rounded-2xl opacity-90" />
                   <p className="text-ui-sm text-muted-foreground mt-3">
                     No matching ideas yet.
@@ -389,7 +417,7 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
                 </div>
               )}
             </div>
-          </div>
+          </section>
         )}
 
         <SamplesSection onOpen={id => navigate(`/ideate/${id}`)} />
@@ -503,12 +531,16 @@ function IdeaCard({ idea, delay, value, onOpen, onRename, onDuplicate, onDelete,
     <div
       id={`idea-card-${idea.id}`}
       onClick={() => !renaming && onOpen()}
-      className={`group relative text-left rounded-2xl border bg-card/60 p-4 cursor-pointer scroll-mt-24 transition-colors hover:border-primary/40 hover:bg-card animate-cascade-in ${spotlit ? 'border-primary/50 bg-card' : 'border-border'}`}
+      className={`group relative flex flex-col text-left rounded-2xl border bg-card studio-sheet p-5 cursor-pointer scroll-mt-24 transition-all hover:border-foreground/25 animate-cascade-in ${spotlit ? 'border-[var(--brand-spark)]' : 'border-border/80'}`}
       style={{ animationDelay: `${delay}ms` }}
     >
       {spotlit > 0 && <span key={spotlit} aria-hidden className="pointer-events-none absolute inset-0 rounded-2xl animate-spotlight" />}
       <div className="flex items-start gap-2.5">
-        <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0" title={`At: ${stepLabel}`}>
+        <span
+          className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
+          style={{ backgroundColor: 'var(--brand-spark-soft)', color: 'var(--brand-spark)' }}
+          title={`At: ${stepLabel}`}
+        >
           <StepIcon className="w-4 h-4" />
         </span>
         {renaming ? (
@@ -566,6 +598,7 @@ function IdeaCard({ idea, delay, value, onOpen, onRename, onDuplicate, onDelete,
         <span className="min-w-0 flex"><IndustryBadge industry={idea.spark?.industry || idea.industry} catalogKey={idea.spark?.catalogIndustry ?? idea.sourceUseCase?.industry} size="sm" /></span>
         <span className="ml-auto shrink-0 text-ui-2xs text-muted-foreground">{stepLabel} · {timeAgo(idea.updatedAt)}</span>
       </div>
+      <div className="flex-1" />
       {(tracked || action) && (
         <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-border/60">
           {tracked && <ApprovalTracker idea={idea} building={building && !later} />}
@@ -743,14 +776,14 @@ function ExampleCard({ example, onUse }: { example: IdeaExample; onUse: () => vo
 /** Finished examples, one per featured industry, to show what a complete idea looks like. */
 function SamplesSection({ onOpen }: { onOpen: (id: string) => void }) {
   return (
-    <section className="mt-12" aria-labelledby="ideate-samples">
+    <section className="pt-4" aria-labelledby="ideate-samples">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-4">
-        <h2 id="ideate-samples" className="flex items-center gap-2 text-ui-lg font-semibold text-foreground">
-          <BookOpenCheck className="w-4 h-4 text-primary" /> Samples
+        <h2 id="ideate-samples" className="flex items-center gap-2 text-ui-lg font-semibold tracking-tight text-foreground">
+          <BookOpenCheck className="w-4 h-4" style={{ color: 'var(--brand-spark)' }} /> Samples
         </h2>
         <p className="text-ui-sm text-muted-foreground">Finished ideas from the use case library. Walk through every step, or make one yours.</p>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
         {SAMPLES.map((sample, i) => <SampleCard key={sample.id} sample={sample} delay={i * 60} onOpen={() => onOpen(sample.id)} />)}
       </div>
     </section>
@@ -766,7 +799,7 @@ function SampleCard({ sample, delay, onOpen }: { sample: Idea; delay: number; on
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(); }}
-      className="group flex flex-col min-w-0 rounded-2xl border border-border bg-card/60 p-4 cursor-pointer transition-colors hover:border-primary/40 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 animate-cascade-in"
+      className="group flex flex-col min-w-0 rounded-2xl border border-border/80 bg-card studio-sheet p-5 cursor-pointer transition-all hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 animate-cascade-in"
       style={{ animationDelay: `${delay}ms` }}
     >
       <div className="flex items-center gap-2 min-w-0">
@@ -785,7 +818,10 @@ function SampleCard({ sample, delay, onOpen }: { sample: Idea; delay: number; on
       <div className="flex-1" />
       <div className="flex items-center gap-2 mt-4 pt-3 border-t border-border/60">
         {figures && <span className="text-ui-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">~{money(figures.value.expected)}/yr</span>}
-        <span className="ml-auto inline-flex items-center gap-1 text-ui-xs font-medium text-primary group-hover:underline">
+        <span
+          className="ml-auto inline-flex items-center gap-1 text-ui-xs font-medium group-hover:underline"
+          style={{ color: 'var(--brand-spark)' }}
+        >
           View <ArrowRight className="w-3.5 h-3.5" />
         </span>
         <span onClick={e => e.stopPropagation()}><MakeItMineButton idea={sample} size="sm" /></span>
