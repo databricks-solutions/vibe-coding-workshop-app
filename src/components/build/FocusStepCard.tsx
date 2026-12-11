@@ -2,13 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   Check,
+  CheckCircle2,
   ChevronDown,
+  Compass,
   Copy,
+  ExternalLink,
   Loader2,
+  PlayCircle,
   RotateCcw,
+  Workflow,
 } from 'lucide-react';
-import { apiClient, type BuildStepGuide } from '../../api/client';
+import { apiClient, type BuildStepGuide, type ImageMetadata } from '../../api/client';
 import {
   isStepRequired,
   type WorkflowSection,
@@ -18,17 +24,26 @@ import {
 import { getPreviousOutputsForStep, type GoldTableTarget } from '../../utils/stepPreviousOutputs';
 import { deriveSchemaName, deriveUserPrefix, slugify } from '../../utils/naming';
 import { STEP_21_TRUNCATED_PLAN_NOTICE } from '../../utils/truncationFlag';
+import { useSkillBlueprint } from '../../hooks/useSkillBlueprint';
 import { TruncationWarningBanner } from '../TruncationWarningBanner';
 import { LakehouseParamsEditor } from '../LakehouseParamsEditor';
 import { CsvUploadPanel } from '../CsvUploadPanel';
 import { GoldTableTargetEditor } from '../GoldTableTargetEditor';
 import { AgentToolInputsEditor } from '../AgentToolInputsEditor';
+import { MarkdownContent } from '../MarkdownContent';
+import { ImageGallery } from '../ImageGallery';
+import { ExpandableOutputModal } from '../ExpandableOutputModal';
+import { VerificationLinks } from '../VerificationLinks';
+import { SkillBlueprintTab, SkillBlueprintFullScreenModal } from '../SkillBlueprintTab';
 import {
   CONFIRM_GATES,
   assistantDisplayName,
+  buildVerificationPrompt,
   unresolvedParams,
+  videoForStep,
   type StepModeOption,
 } from './focusBridge';
+import { StepVideoCard } from './StepVideoCard';
 
 export type PromptingMode = 'help' | 'self';
 
@@ -217,12 +232,31 @@ export function FocusStepCard({
       : null,
   );
   const [expectedOutput, setExpectedOutput] = useState('');
+  const [expectedOutputImages, setExpectedOutputImages] = useState<ImageMetadata[]>([]);
+  const [howToApply, setHowToApply] = useState('');
+  const [howToApplyImages, setHowToApplyImages] = useState<ImageMetadata[]>([]);
   const [beat, setBeat] = useState<1 | 2>(done ? 2 : 1);
   const [checkedMap, setCheckedMap] = useState<Record<number, boolean>>({});
   const [showFullPrompt, setShowFullPrompt] = useState(false);
   const [showStuckPrompt, setShowStuckPrompt] = useState(false);
   const [showErrorHelper, setShowErrorHelper] = useState(false);
+  const [showBlueprint, setShowBlueprint] = useState(false);
+  const [showVideo, setShowVideo] = useState(false);
+  const [showHowToApply, setShowHowToApply] = useState(false);
+  const [showVerifyGuide, setShowVerifyGuide] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedVerify, setCopiedVerify] = useState(false);
+  const [copiedFix, setCopiedFix] = useState(false);
+
+  const skillBlueprint = useSkillBlueprint(activeTag);
+  const skillCount = useMemo(
+    () =>
+      skillBlueprint
+        ? skillBlueprint.sections.reduce((acc, s) => acc + s.skills.length, 0)
+        : 0,
+    [skillBlueprint],
+  );
+  const stepVideo = useMemo(() => videoForStep(activeTag), [activeTag]);
 
   const [goldTarget, setGoldTarget] = useState<GoldTableTarget>(() => {
     try {
@@ -258,14 +292,18 @@ export function FocusStepCard({
     }
   }
 
-  // Fetch expected_output metadata for better guide distillation
+  // Fetch section metadata once per activeTag (how_to_apply + expected_output + screenshots)
   useEffect(() => {
     if (!activeTag) return;
     let alive = true;
     apiClient
       .getSectionMetadata(activeTag, industry, useCase, sessionId)
       .then(meta => {
-        if (alive) setExpectedOutput(meta.expected_output || '');
+        if (!alive) return;
+        setExpectedOutput(meta.expected_output || '');
+        setExpectedOutputImages(meta.expected_output_images || []);
+        setHowToApply(meta.how_to_apply || '');
+        setHowToApplyImages(meta.how_to_apply_images || []);
       })
       .catch(() => {
         /* ignore */
@@ -359,6 +397,10 @@ export function FocusStepCard({
     abortRef.current?.abort();
     setBeat(1);
     setCheckedMap({});
+    setShowBlueprint(false);
+    setShowVideo(false);
+    setShowHowToApply(false);
+    setShowVerifyGuide(false);
     if (nextMode?.upload) {
       setPromptText('');
       setGenState('idle');
@@ -422,9 +464,41 @@ export function FocusStepCard({
       /* ignore */
     }
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    window.setTimeout(() => setCopied(false), 1800);
     advanceToBeat2();
   };
+
+  const verifyPromptText = useMemo(
+    () => buildVerificationPrompt(step.title, effectiveGuide.checks),
+    [step.title, effectiveGuide.checks],
+  );
+
+  const handleCopyVerifyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(verifyPromptText);
+    } catch {
+      /* ignore */
+    }
+    setCopiedVerify(true);
+    window.setTimeout(() => setCopiedVerify(false), 1800);
+    if (beat < 2) setBeat(2);
+  };
+
+  const fixPromptText =
+    'This failed with the error below. Fix it, then run the check again.\n\n[paste the error here]';
+
+  const handleCopyFixPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(fixPromptText);
+    } catch {
+      /* ignore */
+    }
+    setCopiedFix(true);
+    window.setTimeout(() => setCopiedFix(false), 1800);
+  };
+
+  const hasHowToApply = Boolean(howToApply.trim() || howToApplyImages.length > 0);
+  const hasVerifyGuide = Boolean(expectedOutput.trim() || expectedOutputImages.length > 0);
 
   const collapsedPreview = useMemo(
     () => promptText.replace(/^\s*-{3,}\s*$/gm, '').replace(/\n\s*\n+/g, '\n').trim(),
@@ -475,56 +549,115 @@ export function FocusStepCard({
   );
 
   const copyActionsRow = (primary: boolean) => (
-    <div className="flex flex-wrap items-center gap-3 pt-4">
-      <button
-        type="button"
-        disabled={!ready}
-        onClick={handleCopyPrompt}
-        className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-ui-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-          primary
-            ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90'
-            : 'border border-border bg-card text-foreground hover:bg-secondary/70'
-        }`}
-      >
-        {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-        <span>{copied ? 'Copied to clipboard' : 'Copy prompt'}</span>
-      </button>
-
-      {promptText && (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 pt-4">
         <button
           type="button"
-          onClick={() => setShowFullPrompt(v => !v)}
-          className="text-ui-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          disabled={!ready}
+          onClick={handleCopyPrompt}
+          className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-ui-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+            primary
+              ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90'
+              : 'border border-border bg-card text-foreground hover:bg-secondary/70'
+          }`}
         >
-          {showFullPrompt ? 'Show less' : `View full prompt (${promptText.length.toLocaleString()} chars)`}
+          {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+          <span>{copied ? `Copied — paste into ${who}` : `Copy prompt for ${who}`}</span>
         </button>
+
+        {promptText && (
+          <button
+            type="button"
+            onClick={() => setShowFullPrompt(v => !v)}
+            className="text-ui-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {showFullPrompt ? 'Show less' : `View full prompt (${promptText.length.toLocaleString()} chars)`}
+          </button>
+        )}
+
+        {promptText && (
+          <ExpandableOutputModal
+            content={promptText}
+            title={`${step.title} — Prompt`}
+            isStreaming={genState === 'streaming'}
+            isLoading={genState === 'loading'}
+            buttonColor="primary"
+          />
+        )}
+
+        {hasHowToApply && (
+          <button
+            type="button"
+            aria-expanded={showHowToApply}
+            onClick={() => setShowHowToApply(v => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-ui-xs font-medium transition-colors ${
+              showHowToApply
+                ? 'border-foreground/25 bg-secondary text-foreground'
+                : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>How to apply</span>
+            <ChevronDown
+              className={`w-3 h-3 transition-transform ${showHowToApply ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
+
+        {ready && !isUploadMode && !readOnly && (
+          <button
+            type="button"
+            onClick={() => runGenerate()}
+            className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Regenerate</span>
+          </button>
+        )}
+
+        <span className="flex-1" />
+
+        {ready &&
+          (missingParams.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1 text-ui-xs font-medium text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Replace before sending: {missingParams.map(m => `{${m}}`).join(', ')}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <Check className="w-3.5 h-3.5" />
+              Workspace values filled
+            </span>
+          ))}
+      </div>
+
+      {showHowToApply && hasHowToApply && (
+        <div className="rounded-xl border border-border/70 bg-secondary/40 dark:bg-secondary/25 overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border/60 bg-card/60">
+            <span className="inline-flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
+              <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              How to apply this step
+            </span>
+            {howToApply && (
+              <ExpandableOutputModal
+                content={howToApply}
+                title={`${step.title} — How to Apply`}
+                buttonColor="emerald"
+              />
+            )}
+          </div>
+          <div className="p-4 space-y-4">
+            {howToApply && (
+              <div className="prose-sm max-w-none">
+                <MarkdownContent content={howToApply} />
+              </div>
+            )}
+            {howToApplyImages.length > 0 && (
+              <ImageGallery images={howToApplyImages} color="emerald" />
+            )}
+          </div>
+        </div>
       )}
-
-      {ready && !isUploadMode && !readOnly && (
-        <button
-          type="button"
-          onClick={() => runGenerate()}
-          className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Regenerate</span>
-        </button>
-      )}
-
-      <span className="flex-1" />
-
-      {ready &&
-        (missingParams.length > 0 ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1 text-ui-xs font-medium text-amber-700 dark:text-amber-300">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            Replace before sending: {missingParams.map(m => `{${m}}`).join(', ')}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <Check className="w-3.5 h-3.5" />
-            Workspace values filled
-          </span>
-        ))}
     </div>
   );
 
@@ -556,27 +689,118 @@ export function FocusStepCard({
           {effectiveGuide.goal}
         </p>
 
-        {(effectiveGuide.needs || effectiveGuide.why) && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-ui-xs text-muted-foreground">
-            {effectiveGuide.needs && (
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  <strong className="font-medium text-foreground">Needs:</strong> {effectiveGuide.needs}
-                </span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-ui-xs text-muted-foreground">
+          {effectiveGuide.needs && (
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                <strong className="font-medium text-foreground">Needs:</strong> {effectiveGuide.needs}
               </span>
-            )}
-            {effectiveGuide.why && (
-              <details className="group inline-block">
-                <summary className="inline-flex cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground select-none list-none">
-                  <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
-                  <span>Why this step</span>
-                </summary>
-                <p className="mt-2 text-ui-sm text-muted-foreground max-w-[64ch] leading-relaxed">
-                  {effectiveGuide.why}
-                </p>
-              </details>
-            )}
+            </span>
+          )}
+          {effectiveGuide.why && (
+            <details className="group inline-block">
+              <summary className="inline-flex cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground select-none list-none">
+                <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+                <span>Why this step</span>
+              </summary>
+              <p className="mt-2 text-ui-sm text-muted-foreground max-w-[64ch] leading-relaxed">
+                {effectiveGuide.why}
+              </p>
+            </details>
+          )}
+
+          {skillBlueprint ? (
+            <button
+              type="button"
+              aria-expanded={showBlueprint}
+              onClick={() => setShowBlueprint(v => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-medium transition-colors ${
+                showBlueprint
+                  ? 'border-foreground/25 bg-secondary text-foreground'
+                  : 'border-border/70 bg-secondary/45 text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+              }`}
+            >
+              <Workflow className="w-3.5 h-3.5" />
+              <span>
+                Skill Blueprint{skillCount > 0 ? ` · ${skillCount} skills` : ''}
+              </span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform ${showBlueprint ? 'rotate-180' : ''}`}
+              />
+            </button>
+          ) : (
+            <a
+              href="/skills"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-secondary/45 px-2.5 py-1 text-ui-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>Skills Navigator</span>
+              <ExternalLink className="w-3 h-3 opacity-70" />
+            </a>
+          )}
+
+          {stepVideo && (
+            <button
+              type="button"
+              aria-expanded={showVideo}
+              onClick={() => setShowVideo(v => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-medium transition-colors ${
+                showVideo
+                  ? 'border-foreground/25 bg-secondary text-foreground'
+                  : 'border-border/70 bg-secondary/45 text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+              }`}
+            >
+              <PlayCircle className="w-3.5 h-3.5" />
+              <span>Watch: {stepVideo.topic}</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform ${showVideo ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+        </div>
+
+        {/* Inline Skill Blueprint panel (clickable skill cards + Skills Navigator link) */}
+        {showBlueprint && skillBlueprint && (
+          <div className="mt-3 rounded-xl border border-border/70 bg-secondary/35 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border/60 bg-card/70">
+              <span className="inline-flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
+                <Workflow className="w-3.5 h-3.5 text-primary" />
+                Agent skills used in this step
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href="/skills"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-0.5 text-ui-2xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/70 transition-colors"
+                >
+                  <Compass className="w-3 h-3" />
+                  <span>Open Skills Navigator</span>
+                  <ExternalLink className="w-2.5 h-2.5 opacity-75" />
+                </a>
+                <SkillBlueprintFullScreenModal
+                  config={skillBlueprint}
+                  title={`${step.title} — Skill Blueprint`}
+                />
+              </div>
+            </div>
+            <div className="p-4">
+              <SkillBlueprintTab config={skillBlueprint} shouldAnimate={false} />
+            </div>
+          </div>
+        )}
+
+        {/* Inline Topic Walkthrough Video panel */}
+        {showVideo && stepVideo && (
+          <div className="mt-3">
+            <StepVideoCard
+              video={stepVideo}
+              variant="inline"
+              onClose={() => setShowVideo(false)}
+            />
           </div>
         )}
       </header>
@@ -803,6 +1027,11 @@ export function FocusStepCard({
           />
         ) : (
           <>
+            <p className="text-ui-sm text-muted-foreground max-w-[66ch] leading-relaxed mb-3.5">
+              Copy this prompt and paste it into a new{' '}
+              <strong className="font-medium text-foreground">{who}</strong> chat — {who} uses your
+              project&apos;s agent skills to build this step.
+            </p>
             {promptBlock}
             {copyActionsRow(beat === 1)}
           </>
@@ -813,10 +1042,10 @@ export function FocusStepCard({
       <section
         ref={beat2Ref}
         className={`border-t border-border/60 pt-6 transition-opacity ${
-          beat === 2 || done ? 'opacity-100' : 'opacity-50'
+          beat === 2 || done ? 'opacity-100' : 'opacity-80 hover:opacity-100'
         }`}
       >
-        <div className="flex items-center gap-3 mb-4">
+        <div className="flex flex-wrap items-center gap-3 mb-2">
           <span
             className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-ui-xs font-semibold ${
               done
@@ -830,17 +1059,32 @@ export function FocusStepCard({
             {done ? <Check className="w-3.5 h-3.5 stroke-[2.5]" /> : '2'}
           </span>
           <h3 className="flex-1 text-ui-md font-semibold text-foreground">Check it worked</h3>
-          {beat === 2 && !done && (
-            <span className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-muted-foreground">
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: 'var(--brand-spark)' }}
-                aria-hidden="true"
-              />
-              Verify
+
+          <button
+            type="button"
+            onClick={handleCopyVerifyPrompt}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-ui-xs font-medium text-foreground shadow-2xs hover:bg-secondary/75 transition-colors"
+            title={`Copy a verification prompt to paste into ${who}`}
+          >
+            {copiedVerify ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+            )}
+            <span>
+              {copiedVerify ? `Copied — paste into ${who}` : `Copy verify prompt for ${who}`}
             </span>
-          )}
+          </button>
         </div>
+
+        <p className="text-ui-sm text-muted-foreground max-w-[66ch] leading-relaxed mb-4">
+          Confirm each item below, or paste the verify prompt into{' '}
+          <strong className="font-medium text-foreground">{who}</strong> to check your workspace and
+          fix any issues automatically.
+        </p>
+
+        {/* Direct workspace verification links for deployed Databricks assets */}
+        {activeTag && <VerificationLinks sectionTag={activeTag} sessionId={sessionId} />}
 
         <div className="space-y-2.5">
           {effectiveGuide.checks.map((checkLabel, idx) => {
@@ -852,18 +1096,19 @@ export function FocusStepCard({
                   isChecked
                     ? 'border-emerald-600/35 bg-emerald-500/[0.06] text-foreground'
                     : 'border-border/70 bg-secondary/35 text-foreground'
-                } ${beat < 2 || done ? 'cursor-default' : 'cursor-pointer hover:border-foreground/30 hover:bg-secondary/55'}`}
+                } ${done || readOnly ? 'cursor-default' : 'cursor-pointer hover:border-foreground/30 hover:bg-secondary/55'}`}
               >
                 <input
                   type="checkbox"
                   checked={isChecked}
-                  disabled={beat < 2 || done || readOnly}
-                  onChange={e =>
+                  disabled={done || readOnly}
+                  onChange={e => {
+                    if (beat < 2) setBeat(2);
                     setCheckedMap(prev => ({
                       ...prev,
                       [idx]: e.target.checked,
-                    }))
-                  }
+                    }));
+                  }}
                   className="mt-1 h-4 w-4 rounded accent-emerald-600"
                 />
                 <span className="leading-snug">{checkLabel}</span>
@@ -883,6 +1128,24 @@ export function FocusStepCard({
                 <span>Next step</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
+              {hasVerifyGuide && (
+                <button
+                  type="button"
+                  aria-expanded={showVerifyGuide}
+                  onClick={() => setShowVerifyGuide(v => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-ui-xs font-medium transition-colors ${
+                    showVerifyGuide
+                      ? 'border-foreground/25 bg-secondary text-foreground'
+                      : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Verify results guide</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${showVerifyGuide ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
               {!readOnly && (
                 <button
                   type="button"
@@ -901,7 +1164,7 @@ export function FocusStepCard({
             <>
               <button
                 type="button"
-                disabled={beat < 2 || !allChecksTicked || readOnly}
+                disabled={!allChecksTicked || readOnly}
                 onClick={onWorked}
                 className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm transition-all hover:opacity-90 disabled:opacity-35 disabled:cursor-not-allowed"
               >
@@ -909,18 +1172,36 @@ export function FocusStepCard({
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
 
+              {hasVerifyGuide && (
+                <button
+                  type="button"
+                  aria-expanded={showVerifyGuide}
+                  onClick={() => setShowVerifyGuide(v => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-ui-xs font-medium transition-colors ${
+                    showVerifyGuide
+                      ? 'border-foreground/25 bg-secondary text-foreground'
+                      : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Verify results guide</span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${showVerifyGuide ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              )}
+
               <button
                 type="button"
-                disabled={beat < 2}
                 onClick={() => setShowErrorHelper(v => !v)}
-                className="text-ui-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="text-ui-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
                 Something went wrong?
               </button>
 
               <span className="flex-1" />
 
-              {beat === 2 && !allChecksTicked && !confirmGate && !readOnly && (
+              {!allChecksTicked && !confirmGate && !readOnly && (
                 <button
                   type="button"
                   onClick={onWorked}
@@ -933,13 +1214,56 @@ export function FocusStepCard({
           )}
         </div>
 
+        {/* Full Verify Results Guide (expected_output markdown + screenshots) */}
+        {showVerifyGuide && hasVerifyGuide && (
+          <div className="mt-4 rounded-xl border border-border/70 bg-secondary/40 dark:bg-secondary/25 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border/60 bg-card/60">
+              <span className="inline-flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
+                <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                Expected results &amp; verification guide
+              </span>
+              {expectedOutput && (
+                <ExpandableOutputModal
+                  content={expectedOutput}
+                  title={`${step.title} — Verify Results`}
+                  buttonColor="amber"
+                />
+              )}
+            </div>
+            <div className="p-4 space-y-4">
+              {expectedOutput && (
+                <div className="prose-sm max-w-none">
+                  <MarkdownContent content={expectedOutput} />
+                </div>
+              )}
+              {expectedOutputImages.length > 0 && (
+                <ImageGallery images={expectedOutputImages} color="amber" />
+              )}
+            </div>
+          </div>
+        )}
+
         {showErrorHelper && (
           <div className="mt-4 rounded-xl bg-secondary/60 border border-border/70 p-4 text-ui-xs text-muted-foreground space-y-2.5">
-            <p className="text-foreground font-medium">
-              Paste the error back into {who} with this line — it usually resolves in one or two tries:
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-foreground font-medium">
+                Paste the error back into {who} with this line — it usually resolves in one or two tries:
+              </p>
+              <button
+                type="button"
+                onClick={handleCopyFixPrompt}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-ui-2xs font-medium text-foreground hover:bg-secondary/75 transition-colors"
+              >
+                {copiedFix ? (
+                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3 text-muted-foreground" />
+                )}
+                <span>{copiedFix ? 'Copied' : 'Copy fix prompt'}</span>
+              </button>
+            </div>
             <pre className="m-0 whitespace-pre-wrap rounded-lg border border-border/70 bg-card px-3.5 py-2.5 font-mono text-ui-xs text-foreground">
-              {'This failed with the error below. Fix it, then run the check again.\n\n[paste the error here]'}
+              {fixPromptText}
             </pre>
             <p>Still stuck after three tries? Ask your facilitator.</p>
           </div>

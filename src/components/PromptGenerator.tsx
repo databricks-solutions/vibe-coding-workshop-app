@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles, Loader2, ChevronDown, Maximize2, Minimize2, X, Check, RotateCcw, Library, PenLine, Palette, Globe, ArrowRight } from 'lucide-react';
+import { Sparkles, Loader2, ChevronDown, Maximize2, Minimize2, X, Check, RotateCcw, Library, PenLine, Palette, Globe, ArrowRight, Play, ExternalLink } from 'lucide-react';
 import { apiClient, type SelectOption } from '../api/client';
 import { useUseCaseBuilder } from '../hooks/useUseCaseBuilder';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -453,55 +453,85 @@ export function PromptGenerator({
     <div className={embedded ? 'rounded-2xl border border-border/80 bg-card studio-sheet overflow-hidden' : 'bg-card rounded-lg border border-border overflow-hidden'}>
       {/* Header */}
       {embedded ? (
-        <div className="px-6 sm:px-8 pt-6 sm:pt-7 pb-5 flex flex-wrap items-start justify-between gap-4 border-b border-border/60">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-ui-2xl font-semibold tracking-tight text-foreground">
-                Define your intent
-              </h2>
-              {hasStarted && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-ui-xs font-medium text-emerald-700 dark:text-emerald-300">
-                  <Check className="w-3 h-3" />
-                  Selected
-                </span>
-              )}
+        <div className="grid items-center gap-6 px-6 sm:px-8 pt-6 sm:pt-7 pb-5 border-b border-border/60 md:grid-cols-[1fr_minmax(0,260px)]">
+          <div className="min-w-0 space-y-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-ui-2xl font-semibold tracking-tight text-foreground">
+                  Define your intent
+                </h2>
+                {hasStarted && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-ui-xs font-medium text-emerald-700 dark:text-emerald-300">
+                    <Check className="w-3 h-3" />
+                    Selected
+                  </span>
+                )}
+              </div>
+              <p className="text-ui-base text-muted-foreground max-w-[60ch] leading-relaxed">
+                Choose what you want to build and set the direction for your workshop.
+              </p>
             </div>
-            <p className="text-ui-base text-muted-foreground max-w-[62ch] leading-relaxed">
-              Choose what you want to build and set the direction for your workshop.
-            </p>
+            {!hasStarted && selectedPath === 'use_case' && (
+              <div
+                className="inline-flex items-center rounded-full bg-secondary/90 p-1 border border-border/60"
+                role="group"
+                aria-label="Use case source"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('library')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
+                    mode === 'library'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Library className="w-3.5 h-3.5" />
+                  Choose from Library
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('custom')}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
+                    mode === 'custom'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <PenLine className="w-3.5 h-3.5" />
+                  Create Your Own
+                </button>
+              </div>
+            )}
           </div>
-          {!hasStarted && selectedPath === 'use_case' && (
-            <div
-              className="inline-flex items-center rounded-full bg-secondary/90 p-1 border border-border/60"
-              role="group"
-              aria-label="Use case source"
+
+          {/* Right-hand Workshop Walkthrough YouTube card — mirrors Idea Studio's calm hero card */}
+          <a
+            href="https://www.youtube.com/watch?v=MUa5kbIV1Lc"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Watch Build Studio workshop walkthrough video on YouTube"
+            title="Watch workshop walkthrough on YouTube"
+            className="group relative hidden md:block w-full aspect-video overflow-hidden rounded-2xl border border-border/70 bg-slate-950 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+          >
+            <img
+              src="https://img.youtube.com/vi/MUa5kbIV1Lc/hqdefault.jpg"
+              alt="Build Studio workshop walkthrough"
+              loading="lazy"
+              className="block h-full w-full object-cover opacity-90 transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/15 group-hover:bg-slate-950/10 transition-colors"
             >
-              <button
-                type="button"
-                onClick={() => handleModeChange('library')}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
-                  mode === 'library'
-                    ? 'bg-card text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Library className="w-3.5 h-3.5" />
-                Choose from Library
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange('custom')}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
-                  mode === 'custom'
-                    ? 'bg-card text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <PenLine className="w-3.5 h-3.5" />
-                Create Your Own
-              </button>
-            </div>
-          )}
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-950/70 text-white ring-1 ring-white/45 shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-slate-950/85">
+                <Play className="h-4 w-4 fill-current ml-0.5" />
+              </span>
+            </span>
+            <span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-2.5 py-1 text-ui-2xs font-medium text-white ring-1 ring-white/25 backdrop-blur-sm">
+              Watch walkthrough <ExternalLink className="h-3 w-3 opacity-80" />
+            </span>
+          </a>
         </div>
       ) : (
         <button

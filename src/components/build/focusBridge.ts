@@ -257,3 +257,119 @@ export function scrollWorkspaceToTop(behavior: ScrollBehavior = 'auto'): void {
     window.scrollTo({ top: 0, behavior: effective });
   }
 }
+
+/**
+ * Build a concise, copy-ready verification prompt for the active step so the
+ * learner can paste it into their coding assistant to check & fix issues.
+ */
+export function buildVerificationPrompt(stepTitle: string, checks: string[]): string {
+  const cleanTitle = (stepTitle || 'this step').trim();
+  const cleanChecks = checks.map(c => c.trim()).filter(Boolean);
+  if (cleanChecks.length === 0) {
+    return [
+      `Verify that "${cleanTitle}" worked end-to-end in my workspace.`,
+      'Check for any errors or missing resources, fix anything that is broken, and summarize what passed.',
+    ].join('\n');
+  }
+  return [
+    `Verify that "${cleanTitle}" succeeded by checking each item below:`,
+    '',
+    ...cleanChecks.map((item, idx) => `${idx + 1}. ${item}`),
+    '',
+    'For each check, confirm pass/fail with evidence. If anything failed or is missing, fix it and re-verify.',
+  ].join('\n');
+}
+
+/** Official Databricks YouTube walkthrough paired with a workshop topic. */
+export interface StepVideo {
+  id: string;
+  topic: string;
+  title: string;
+  subtitle: string;
+  /** Vertical 9:16 YouTube Short vs standard 16:9 video */
+  short?: boolean;
+}
+
+const TOPIC_VIDEOS = {
+  apps: {
+    id: '_nMgCvsCcns',
+    topic: 'Databricks Apps',
+    title: 'Vibe-coding an AI app',
+    subtitle: "A short walkthrough of the app you're building.",
+    short: true,
+  },
+  lakebase: {
+    id: 'ed2WJ5YayQ4',
+    topic: 'Lakebase',
+    title: 'What is Lakebase',
+    subtitle: 'Managed Postgres that stores what your app writes.',
+    short: true,
+  },
+  genie: {
+    id: '7eSOvPsSjgU',
+    topic: 'Genie',
+    title: 'Building a Genie Agent with Genie Code',
+    subtitle: 'See how a governed Genie space comes together.',
+    short: true,
+  },
+  ontology: {
+    id: 'HtR5m5VjaDQ',
+    topic: 'Genie Ontology',
+    title: 'Databricks Genie Ontology Explained',
+    subtitle: 'How domains, pages, and metric views guide Genie.',
+  },
+  metricViews: {
+    id: 'HhWH8KbyyE4',
+    topic: 'Metric Views',
+    title: 'Metric Views in Databricks',
+    subtitle: 'Define governed KPIs once in Unity Catalog.',
+  },
+  pipelines: {
+    id: 'lq8w9kpbGB4',
+    topic: 'Declarative Pipelines',
+    title: 'Introducing Lakeflow Declarative Pipelines',
+    subtitle: 'Move data cleanly across bronze, silver, and gold.',
+  },
+  dashboards: {
+    id: 'mEmnp1B6PUU',
+    topic: 'AI/BI Dashboards',
+    title: 'Building an AI/BI Dashboard in Databricks',
+    subtitle: 'Visual dashboards with Genie built right in.',
+  },
+  agents: {
+    id: 'OpMMcxcRr_I',
+    topic: 'Agent Bricks',
+    title: 'Agent Bricks: The Agent Developer Platform',
+    subtitle: 'Build, evaluate, and trace production AI agents.',
+  },
+} as const satisfies Record<string, StepVideo>;
+
+export function videoForStep(sectionTag: string | undefined): StepVideo | null {
+  if (!sectionTag) return null;
+  if (/^ontology_/.test(sectionTag)) return TOPIC_VIDEOS.ontology;
+  if (/^semlayer_/.test(sectionTag)) return TOPIC_VIDEOS.metricViews;
+  if (/lakebase|workspace_setup_deploy|activation_table_design|activation_reverse_sync/.test(sectionTag)) {
+    return TOPIC_VIDEOS.lakebase;
+  }
+  if (/genie|gagent_|gaccel_activation/.test(sectionTag) && !/silver_metadata/.test(sectionTag)) {
+    return TOPIC_VIDEOS.genie;
+  }
+  if (/aibi_dashboard|gaccel_dashboard|usecase_plan|deploy_di_assets/.test(sectionTag)) {
+    return TOPIC_VIDEOS.dashboards;
+  }
+  if (/^bronze|^silver|^gold|silver_metadata|deploy_lakehouse_assets/.test(sectionTag)) {
+    return TOPIC_VIDEOS.pipelines;
+  }
+  if (/agent_|wire_ui_agent|track_a_agent_|mlflow_|knowledge_assistant_|uc_resources_foundation/.test(sectionTag)) {
+    return TOPIC_VIDEOS.agents;
+  }
+  if (
+    /ui_design|deploy_databricks_app|activation_app_design|activation_build_wire|activation_deploy_validate|iterate_enhance|redeploy_test|appkit_/.test(
+      sectionTag,
+    )
+  ) {
+    return TOPIC_VIDEOS.apps;
+  }
+  return null;
+}
+

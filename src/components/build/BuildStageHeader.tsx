@@ -74,7 +74,7 @@ export function BuildStageHeader({
             }`}
           >
             <PlayCircle className="w-3.5 h-3.5" />
-            <span>{showOverview ? 'Hide overview' : 'Overview'}</span>
+            <span>{showOverview ? 'Hide walkthrough' : 'Watch walkthrough'}</span>
           </button>
 
           {/* Apple-style translucent segmented control */}

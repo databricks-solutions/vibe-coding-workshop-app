@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import {
   BUILD_STAGES,
   assistantDisplayName,
+  buildVerificationPrompt,
   flattenSectionSteps,
   initialBuildStage,
   isLaptopAssistant,
@@ -18,6 +19,7 @@ import {
   stageForSection,
   stepModesFor,
   unresolvedParams,
+  videoForStep,
 } from '../../src/components/build/focusBridge.ts';
 import type { WorkflowSection } from '../../src/constants/workflowSections.ts';
 
@@ -220,3 +222,59 @@ test('scrollWorkspaceToTop resets main .overflow-auto scrollTop and WorkflowDiag
   assert.doesNotMatch(diagramSrc, /window\.scrollTo\(/);
   assert.match(diagramSrc, /scrollWorkspaceToTop\(/);
 });
+
+test('buildVerificationPrompt formats numbered checks and handles empty checks', () => {
+  const withChecks = buildVerificationPrompt('Deploy App', [
+    'App starts and returns HTTP 200',
+    '  Landing page renders data  ',
+    '',
+  ]);
+  assert.match(withChecks, /Verify that "Deploy App" succeeded/);
+  assert.match(withChecks, /1\. App starts and returns HTTP 200/);
+  assert.match(withChecks, /2\. Landing page renders data/);
+  assert.match(withChecks, /fix it and re-verify/i);
+
+  const empty = buildVerificationPrompt('Setup Lakebase', []);
+  assert.match(empty, /Verify that "Setup Lakebase" worked end-to-end/);
+});
+
+test('videoForStep maps workshop section tags to verified Databricks YouTube walkthroughs', () => {
+  assert.equal(videoForStep('cursor_copilot_ui_design')?.id, '_nMgCvsCcns');
+  assert.equal(videoForStep('deploy_databricks_app')?.short, true);
+  assert.equal(videoForStep('setup_lakebase')?.id, 'ed2WJ5YayQ4');
+  assert.equal(videoForStep('wire_ui_lakebase')?.topic, 'Lakebase');
+  assert.equal(videoForStep('genie_space')?.id, '7eSOvPsSjgU');
+  assert.equal(videoForStep('gagent_instructions')?.topic, 'Genie');
+  assert.equal(videoForStep('ontology_domain')?.id, 'HtR5m5VjaDQ');
+  assert.equal(videoForStep('semlayer_metric_view')?.id, 'HhWH8KbyyE4');
+  assert.equal(videoForStep('silver_layer_sdp')?.id, 'lq8w9kpbGB4');
+  assert.equal(videoForStep('aibi_dashboard')?.id, 'mEmnp1B6PUU');
+  assert.equal(videoForStep('agent_framework')?.id, 'OpMMcxcRr_I');
+  assert.equal(videoForStep('prd_generation'), null);
+  assert.equal(videoForStep(undefined), null);
+});
+
+test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verify Results, and YouTube walkthroughs', () => {
+  const stepCardSrc = readFileSync(new URL('../../src/components/build/FocusStepCard.tsx', import.meta.url), 'utf-8');
+  assert.match(stepCardSrc, /useSkillBlueprint\(activeTag\)/);
+  assert.match(stepCardSrc, /<SkillBlueprintTab/);
+  assert.match(stepCardSrc, /<SkillBlueprintFullScreenModal/);
+  assert.match(stepCardSrc, /href="\/skills"/);
+  assert.match(stepCardSrc, /<VerificationLinks/);
+  assert.match(stepCardSrc, /buildVerificationPrompt\(/);
+  assert.match(stepCardSrc, /Copy verify prompt for/);
+  assert.match(stepCardSrc, /How to apply/);
+  assert.match(stepCardSrc, /Verify results guide/);
+  assert.match(stepCardSrc, /<StepVideoCard/);
+
+  const buildViewSrc = readFileSync(new URL('../../src/components/build/FocusBuildView.tsx', import.meta.url), 'utf-8');
+  assert.match(buildViewSrc, /videoForStep\(/);
+  assert.match(buildViewSrc, /<StepVideoCard/);
+
+  const headerSrc = readFileSync(new URL('../../src/components/build/BuildStageHeader.tsx', import.meta.url), 'utf-8');
+  assert.match(headerSrc, /Watch walkthrough/);
+
+  const promptGenSrc = readFileSync(new URL('../../src/components/PromptGenerator.tsx', import.meta.url), 'utf-8');
+  assert.match(promptGenSrc, /youtube\.com\/watch\?v=MUa5kbIV1Lc/);
+});
+
