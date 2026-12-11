@@ -952,11 +952,11 @@ export function ServicePopover({
       {block && !subtle && (
         <div className={`absolute ${hideBadge ? 'top-1 right-1' : 'top-1.5 right-1.5'} z-20 pointer-events-none`}>
           <div
-            className={`service-info-badge relative flex items-center justify-center rounded-full transition-all duration-200 group-hover/sp:scale-110 ${
+            className={`service-info-badge relative flex items-center justify-center rounded-full ${
               hideBadge ? 'w-4 h-4' : 'w-5 h-5'
             }`}
           >
-            <Info className={`relative z-10 ${hideBadge ? 'w-2.5 h-2.5' : 'w-3 h-3'}`} strokeWidth={2.6} />
+            <Info className={`relative z-10 ${hideBadge ? 'w-2.5 h-2.5' : 'w-3 h-3'}`} strokeWidth={2.5} />
             <span className="service-info-pulse absolute inset-0 rounded-full" />
           </div>
         </div>

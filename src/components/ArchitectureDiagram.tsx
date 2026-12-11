@@ -209,21 +209,27 @@ function AgentsAcceleratorPanel({ mlflowFaded }: AgentsAcceleratorPanelProps) {
         <p className="text-ui-xs font-semibold text-blue-700 dark:text-blue-300 mb-2.5 text-center">Agents on Apps</p>
         <div className="grid grid-cols-3 gap-1.5">
           <ServicePopover serviceKey="agentFramework" position="left" block subtle>
-            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+            <div className="flex items-center justify-center gap-1.5 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
               <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Agent Framework</span>
-              <Info className="w-3 h-3 text-blue-600/60 dark:text-blue-300/70 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+              <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+              </span>
             </div>
           </ServicePopover>
           <ServicePopover serviceKey="toolsMcp" position="top" block subtle>
-            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+            <div className="flex items-center justify-center gap-1.5 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
               <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Tools &amp; MCP</span>
-              <Info className="w-3 h-3 text-blue-600/60 dark:text-blue-300/70 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+              <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+              </span>
             </div>
           </ServicePopover>
           <ServicePopover serviceKey="lakebaseMemory" position="right" block subtle>
-            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+            <div className="flex items-center justify-center gap-1.5 bg-card/90 rounded-lg px-2 py-2 border border-blue-500/25 group-hover/sp:border-blue-500/55 group-hover/sp:shadow-xs transition-all duration-150">
               <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Lakebase Memory</span>
-              <Info className="w-3 h-3 text-blue-600/60 dark:text-blue-300/70 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+              <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+              </span>
             </div>
           </ServicePopover>
         </div>
@@ -236,21 +242,27 @@ function AgentsAcceleratorPanel({ mlflowFaded }: AgentsAcceleratorPanelProps) {
         </p>
         <div className="grid grid-cols-3 gap-1.5">
           <ServicePopover serviceKey="mlflowPromptRegistry" position="left" block subtle>
-            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+            <div className="flex items-center justify-center gap-1.5 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
               <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Prompt Registry</span>
-              <Info className="w-3 h-3 text-violet-600/60 dark:text-violet-300/70 group-hover/sp:text-violet-600 flex-shrink-0" aria-hidden="true" />
+              <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+              </span>
             </div>
           </ServicePopover>
           <ServicePopover serviceKey="mlflowEval" position="top" block subtle>
-            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+            <div className="flex items-center justify-center gap-1.5 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
               <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Evaluation</span>
-              <Info className="w-3 h-3 text-violet-600/60 dark:text-violet-300/70 group-hover/sp:text-violet-600 flex-shrink-0" aria-hidden="true" />
+              <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+              </span>
             </div>
           </ServicePopover>
           <ServicePopover serviceKey="mlflowMonitoring" position="right" block subtle>
-            <div className="flex items-center justify-center gap-1 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
+            <div className="flex items-center justify-center gap-1.5 bg-card/90 rounded-lg px-2 py-2 border border-violet-500/25 group-hover/sp:border-violet-500/55 group-hover/sp:shadow-xs transition-all duration-150">
               <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">Monitoring</span>
-              <Info className="w-3 h-3 text-violet-600/60 dark:text-violet-300/70 group-hover/sp:text-violet-600 flex-shrink-0" aria-hidden="true" />
+              <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+              </span>
             </div>
           </ServicePopover>
         </div>
@@ -295,7 +307,9 @@ function GenieAcceleratorPanel({ includeGenieOntology }: { includeGenieOntology:
                   <ServicePopover key={s.label} serviceKey={s.serviceKey} position={i === 0 ? 'left' : 'top'} block subtle>
                     <div className="flex items-center justify-center gap-1.5 rounded-lg border border-border/80 bg-card px-2 py-2 transition-all duration-150 group-hover/sp:border-blue-500/45 group-hover/sp:shadow-xs group-[.is-open]/sp:border-blue-500/60 group-[.is-open]/sp:ring-1 group-[.is-open]/sp:ring-blue-500/20">
                       <span className="text-ui-2xs font-medium text-foreground text-center leading-tight truncate">{s.label}</span>
-                      <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 dark:group-hover/sp:text-blue-400 flex-shrink-0 transition-colors" aria-hidden="true" />
+                      <span className="service-info-pill inline-flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                        <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                      </span>
                     </div>
                   </ServicePopover>
                 ))}
@@ -1080,7 +1094,9 @@ export function ArchitectureDiagramContent({
                     <ServicePopover serviceKey="dataIngestion" position="top" block subtle>
                       <div className="flex items-center justify-center gap-1.5 bg-teal-500/[0.08] rounded-lg px-3 py-2 border border-teal-500/25 group-hover/sp:border-teal-500/55 transition-all duration-150">
                         <span className="text-ui-xs font-medium text-teal-800 dark:text-teal-200 text-center">Data Ingestion Pipeline</span>
-                        <Info className="w-3 h-3 text-teal-600/60 dark:text-teal-300/70 group-hover/sp:text-teal-600 flex-shrink-0" aria-hidden="true" />
+                        <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                          <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        </span>
                       </div>
                     </ServicePopover>
                     <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
@@ -1101,7 +1117,9 @@ export function ArchitectureDiagramContent({
                     <ServicePopover serviceKey="sdp" position="left" block subtle>
                       <div className="flex items-center justify-center gap-1.5 bg-teal-500/[0.08] border border-teal-500/25 rounded-lg px-2.5 py-1.5 group-hover/sp:border-teal-500/55 transition-all duration-150">
                         <span className="text-ui-xs font-medium text-teal-800 dark:text-teal-200 text-center">SDP + Quality</span>
-                        <Info className="w-3 h-3 text-teal-600/60 dark:text-teal-300/70 group-hover/sp:text-teal-600 flex-shrink-0" aria-hidden="true" />
+                        <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                          <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        </span>
                       </div>
                     </ServicePopover>
                     <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
@@ -1122,7 +1140,9 @@ export function ArchitectureDiagramContent({
                     <ServicePopover serviceKey="sdp" position="left" block subtle>
                       <div className="flex items-center justify-center gap-1.5 bg-teal-500/[0.08] border border-teal-500/25 rounded-lg px-2.5 py-1.5 group-hover/sp:border-teal-500/55 transition-all duration-150">
                         <span className="text-ui-xs font-medium text-teal-800 dark:text-teal-200 text-center">SDP Transform</span>
-                        <Info className="w-3 h-3 text-teal-600/60 dark:text-teal-300/70 group-hover/sp:text-teal-600 flex-shrink-0" aria-hidden="true" />
+                        <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                          <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                        </span>
                       </div>
                     </ServicePopover>
                     <ArrowDown className="w-4 h-4 text-muted-foreground/60 mx-auto" />
@@ -1167,19 +1187,25 @@ export function ArchitectureDiagramContent({
                           <ServicePopover serviceKey="tvf" position="left" block subtle>
                             <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
                               <span className="text-ui-xs font-medium text-foreground">Table Value Functions</span>
-                              <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+                              <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                              </span>
                             </div>
                           </ServicePopover>
                           <ServicePopover serviceKey="metricViews" position="left" block subtle>
                             <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
                               <span className="text-ui-xs font-medium text-foreground">Metric Views</span>
-                              <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+                              <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                              </span>
                             </div>
                           </ServicePopover>
                           <ServicePopover serviceKey="genieSpaces" position="left" block subtle>
                             <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
                               <span className="text-ui-xs font-medium text-foreground">Genie Spaces</span>
-                              <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+                              <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                              </span>
                             </div>
                           </ServicePopover>
                         </div>
@@ -1412,19 +1438,25 @@ export function ArchitectureDiagramContent({
                             <ServicePopover serviceKey="tvf" position="left" block subtle>
                               <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
                                 <span className="text-ui-xs font-medium text-foreground">Table Value Functions</span>
-                                <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+                                <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                              </span>
                               </div>
                             </ServicePopover>
                             <ServicePopover serviceKey="metricViews" position="left" block subtle>
                               <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
                                 <span className="text-ui-xs font-medium text-foreground">Metric Views</span>
-                                <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+                                <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                              </span>
                               </div>
                             </ServicePopover>
                             <ServicePopover serviceKey="genieSpaces" position="left" block subtle>
                               <div className="flex items-center justify-between gap-2 bg-card rounded-lg px-2.5 py-1.5 border border-border/75 group-hover/sp:border-blue-500/45 transition-all duration-150">
                                 <span className="text-ui-xs font-medium text-foreground">Genie Spaces</span>
-                                <Info className="w-3 h-3 text-muted-foreground/50 group-hover/sp:text-blue-600 flex-shrink-0" aria-hidden="true" />
+                                <span className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                                <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+                              </span>
                               </div>
                             </ServicePopover>
                           </div>

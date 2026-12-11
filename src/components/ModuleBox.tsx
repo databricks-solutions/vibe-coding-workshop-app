@@ -205,10 +205,12 @@ export function StageServiceRow({
       <span className="text-ui-xs font-medium text-foreground truncate flex-1 leading-tight">
         {label}
       </span>
-      <Info
-        className="w-3 h-3 flex-shrink-0 text-muted-foreground/35 group-hover/sp:text-foreground group-[.is-open]/sp:text-foreground transition-colors"
+      <span
+        className="service-info-pill inline-flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full"
         aria-hidden="true"
-      />
+      >
+        <Info className="w-2.5 h-2.5" strokeWidth={2.5} />
+      </span>
     </div>
   );
 }

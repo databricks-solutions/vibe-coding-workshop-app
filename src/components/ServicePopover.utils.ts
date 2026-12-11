@@ -37,7 +37,7 @@ export interface ServiceInfo {
 }
 
 // =============================================================================
-// SERVICE DATA - All Databricks services & sub-chips (2026 Documentation)
+// SERVICE DATA - All Databricks services & sub-chips (Verified Dec 2026 Docs)
 // =============================================================================
 
 export const serviceData: Record<string, ServiceInfo> = {
@@ -45,31 +45,32 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Databricks Apps',
     badge: 'App hosting',
     summary:
-      'A way to build and run your own web apps directly inside Databricks, with no separate servers to manage.',
+      'A serverless way to build, host, and embed custom data and AI web apps directly inside Databricks with no separate infrastructure.',
     useWhen:
-      'You want to give business users a custom tool or screen on top of your Databricks data and AI.',
+      'You want to give business users a custom tool, dashboard, or AI screen on top of your Databricks data and models.',
     description:
-      'Build, host, and deploy custom full-stack web applications (React, FastAPI, Python, Node.js) directly on serverless Databricks compute. Apps inherit Unity Catalog governance, workspace SSO, and on-behalf-of-user OAuth.',
+      'Build, host, and deploy custom full-stack web applications (Python frameworks like FastAPI, Streamlit, Dash, Gradio; Node.js frameworks like React, Angular, Svelte, Express) directly on serverless Databricks compute. Apps inherit Unity Catalog governance, workspace OAuth SSO, on-behalf-of-user authorization, deployment code security scanning, Unity Catalog app telemetry, and Declarative Automation Bundles CI/CD.',
     benefits: [
-      { title: 'No servers to manage', detail: 'Databricks hosts and scales the app for you, so there is no outside infrastructure to run.' },
-      { title: 'Sign-in is built in', detail: 'Users log in with their workspace account, and the app can act with their permissions.' },
-      { title: 'Connects to your data and AI', detail: 'Apps talk directly to Lakebase databases, Genie, and AI models in your workspace.' },
+      { title: 'No servers to manage', detail: 'Databricks hosts and runs your Python or Node.js app on serverless compute with no outside infrastructure.' },
+      { title: 'Sign-in and security built in', detail: 'Users log in with their workspace account, and source code is scanned automatically at deployment.' },
+      { title: 'Direct access to data and AI', detail: 'Connect directly to Lakebase Postgres, Unity Catalog, Genie Agents, and AI models in your workspace.' },
+      { title: 'Built-in monitoring and embedding', detail: 'Collect app traces, logs, and metrics in Unity Catalog and embed apps inside external sites.' },
     ],
     limitations: [
-      { title: 'Supported languages only', detail: 'Apps run on supported Python and Node.js versions, within set size and memory limits.' },
-      { title: "Local files don't last", detail: "Files saved on the app's own disk are lost on restart; store data in Lakebase or Unity Catalog." },
-      { title: 'Acting as the user needs setup', detail: "To use each person's permissions, list the access the app needs in its config file." },
+      { title: 'Supported runtimes and quotas', detail: 'Apps run on supported Python and Node.js runtimes within per-workspace app and compute limits.' },
+      { title: "Local files don't last", detail: "Files written to the app's local disk reset on restart; store durable state in Lakebase or Unity Catalog." },
+      { title: 'Acting as the user needs setup', detail: "To run queries with each user's own permissions, declare the required scopes in the app config." },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/dev-tools/databricks-apps/',
     docLabel: 'Databricks Apps Documentation',
     quickQuestions: [
       {
         label: '🔐 How do users sign in to an app?',
-        question: 'How do Databricks Apps authenticate users with X-Forwarded-Access-Token and connect to Lakebase Postgres and Unity Catalog?',
+        question: 'How do Databricks Apps authenticate users with OAuth on-behalf-of-user authorization and connect to Lakebase Postgres and Unity Catalog?',
       },
       {
-        label: '🚀 How do I deploy my first app?',
-        question: 'How do I configure app.yaml and deploy a React + FastAPI Databricks App using Databricks Asset Bundles?',
+        label: '🚀 How do I deploy and monitor my app?',
+        question: 'How do I deploy a React + FastAPI Databricks App with Declarative Automation Bundles and enable app telemetry and code security scanning?',
       },
     ],
   },
@@ -78,31 +79,32 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Lakebase (PostgreSQL)',
     badge: 'App database',
     summary:
-      'A fully managed Postgres database inside Databricks, built for the fast, everyday reads and writes apps need, like saving orders or user profiles.',
+      'A fully managed, autoscaling Postgres database built into Databricks for fast everyday app reads and writes alongside lakehouse data.',
     useWhen:
-      'Your app needs to store and update individual records instantly, not just analyze data in bulk.',
+      'Your app or AI agent needs instant record reads, writes, or state storage rather than bulk analytical queries.',
     description:
-      'Fully managed, autoscaling PostgreSQL (Postgres 16–18) built into Databricks on the LTAP architecture. Separates stateless compute from durable storage to power sub-10ms transactional app backends, synced analytics serving, and agent state.',
+      'Fully managed, autoscaling PostgreSQL integrated into the Databricks platform. Separates stateless compute from durable storage with scale-to-zero, instant database branching, point-in-time restore, read replicas, high availability, cross-region disaster recovery, Data API access, Unity Catalog Synced Tables, and storing Postgres changes as Delta tables (Public Preview).',
     benefits: [
-      { title: 'Instant responses for apps', detail: 'Reads and writes typically finish in under 10 milliseconds, with full transaction safety.' },
-      { title: 'Scales on its own', detail: 'Capacity grows and shrinks with demand, and you can copy a database instantly for testing.' },
-      { title: 'Connected to your analytics', detail: 'Register it in Unity Catalog and sync curated analytics tables in for your app to use.' },
+      { title: 'Instant responses for apps', detail: 'Designed for low-latency transactional reads and writes with full Postgres compatibility and Data API access.' },
+      { title: 'Autoscales and scales to zero', detail: 'Compute grows with demand and suspends automatically when idle to minimize cost.' },
+      { title: 'Instant branches and restore', detail: 'Spin up isolated database branches for testing or restore to any point in time within your history window.' },
+      { title: 'Connected to your lakehouse', detail: 'Sync curated Unity Catalog tables in for app serving, or store Postgres changes as Delta tables.' },
     ],
     limitations: [
-      { title: 'Not built for big reports', detail: 'It is designed for quick lookups and updates; run heavy analysis in the lakehouse instead.' },
-      { title: 'One catalog per database', detail: 'Each Unity Catalog catalog you register maps to exactly one Lakebase database.' },
-      { title: 'Synced copies are read-only', detail: "Tables synced in from the lakehouse can't be edited here; change them at the source." },
+      { title: 'Not built for heavy analytics', detail: 'Use Lakebase for fast operational lookups; run large scans and aggregations in the lakehouse.' },
+      { title: 'One catalog per database', detail: 'Each Unity Catalog catalog you register maps to a single Lakebase database, not branched copies.' },
+      { title: 'Synced copies are read-only', detail: "Tables synced from Unity Catalog can't be edited in Lakebase; update them at the lakehouse source." },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/oltp/',
     docLabel: 'Lakebase Postgres Documentation',
     quickQuestions: [
       {
-        label: '⚡ How does Lakebase connect to my analytics data?',
-        question: 'How does Lakebase integrate with Unity Catalog via database registration and Synced Tables in the LTAP architecture?',
+        label: '⚡ How does Lakebase connect to the lakehouse?',
+        question: 'How do Unity Catalog registration, Synced Tables, and storing Postgres changes as Delta work in Lakebase Postgres?',
       },
       {
-        label: '⚠️ What limits should I plan for?',
-        question: 'What are the key connection limits, autoscaling behaviors, and OLTP vs OLAP considerations when using Lakebase?',
+        label: '🌿 How do branches, scale-to-zero, and HA work?',
+        question: 'How do Lakebase autoscaling, scale-to-zero, instant branches, read replicas, and high availability work in production?',
       },
     ],
   },
@@ -111,20 +113,21 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Data Ingestion Pipeline',
     badge: 'Data ingestion',
     summary:
-      'Moves data from your app database (or other sources) into the lakehouse, so it can be cleaned and analyzed.',
+      'Connects your Lakebase app database (or external sources) to the lakehouse so operational data can be governed, cleaned, and analyzed.',
     useWhen:
-      'Day-to-day data lives in an app database and you want to report on it or feed it to AI.',
+      'Live operational data sits in an app database and you want to govern it in Unity Catalog or feed downstream analytics and AI.',
     description:
-      'Bridge operational data from Lakebase Postgres (or external sources) into the Lakehouse. Register your Lakebase database as a read-only Unity Catalog catalog, then ingest operational changes into Bronze Delta tables using Change Data Feed (CDF) and Lakeflow.',
+      'Bridge operational data from Lakebase Postgres (or external sources) into the Lakehouse. Register your Lakebase database as a read-only Unity Catalog catalog (via UI, SDK, CLI, Terraform, or Declarative Automation Bundles) for unified governance and cross-source queries, then ingest changes into Bronze Delta tables via Change Data Feed (CDF) and Lakeflow.',
     benefits: [
-      { title: 'See app data without copying', detail: 'Register your Postgres database in Unity Catalog and browse its tables right away.' },
-      { title: 'Join live and historical data', detail: 'Query app tables and lakehouse tables together in a single SQL statement.' },
-      { title: 'Only move what changed', detail: 'After the first load, only new and updated rows flow in, keeping runs fast and cheap.' },
+      { title: 'Unified Unity Catalog governance', detail: 'Register your Lakebase database in Unity Catalog for centralized permissions, lineage, and audit logs.' },
+      { title: 'Join live and historical data', detail: 'Query Lakebase tables and lakehouse Delta tables together in a single SQL statement.' },
+      { title: 'Only move what changed', detail: 'After the initial load, incremental pipelines process only new and updated rows to stay fast and efficient.' },
+      { title: 'Automatable as code', detail: 'Provision catalog registration through Catalog Explorer, Python SDK, CLI, Terraform, or Declarative Automation Bundles.' },
     ],
     limitations: [
-      { title: 'Registered data is read-only', detail: 'You can query the registered database from Databricks, but not write to it.' },
-      { title: 'The first load can be heavy', detail: 'Copying very large tables the first time takes time and resources, so plan for it.' },
-      { title: 'Needs serverless compute', detail: 'Querying the registered database requires a serverless SQL warehouse or serverless compute.' },
+      { title: 'Registered catalog is read-only', detail: 'You can browse and query registered Lakebase tables from Unity Catalog, not modify them.' },
+      { title: 'Needs serverless compute', detail: 'Querying requires a serverless SQL warehouse, serverless compute, or a Lakehouse//RT warehouse (Beta).' },
+      { title: 'Branched databases cannot re-register', detail: 'A branch of an already-registered database inherits parent metadata and cannot be registered separately.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/oltp/projects/register-uc',
     docLabel: 'Lakebase UC Registration Docs',
@@ -134,8 +137,8 @@ export const serviceData: Record<string, ServiceInfo> = {
         question: 'How do I register a Lakebase Postgres database in Unity Catalog and ingest its tables into the Bronze layer?',
       },
       {
-        label: '⚠️ What compute do I need?',
-        question: 'What are the compute requirements and read-only rules when querying a registered Lakebase catalog in Unity Catalog?',
+        label: '⚠️ What compute and rules apply?',
+        question: 'What serverless compute requirements, Lakehouse//RT options, and read-only rules apply to a registered Lakebase catalog?',
       },
     ],
   },
@@ -144,27 +147,28 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Bronze Layer',
     badge: 'Raw data',
     summary:
-      'The first layer of your lakehouse, where data lands exactly as it arrived, before any cleanup.',
+      'The first layer of your lakehouse, where source data lands exactly as it arrived before any cleanup or business rules.',
     useWhen:
-      'You need a safe, complete copy of source data that later steps can always rebuild from.',
+      'You need a safe, complete historical record of source data that downstream layers can always replay or rebuild from.',
     description:
-      'The raw landing zone of the Medallion Lakehouse architecture. Bronze Delta tables capture operational snapshots and append-only change streams exactly as received, with Change Data Feed (CDF) enabled for downstream incremental processing.',
+      'The raw landing zone of the Medallion Lakehouse architecture. Bronze Delta tables capture operational snapshots and append-only streams from cloud storage, message buses, or Lakebase with Change Data Feed (CDF) enabled for downstream incremental processing in Lakeflow.',
     benefits: [
-      { title: 'Complete, auditable history', detail: 'Every raw record is kept, and you can look back at earlier versions of a table.' },
-      { title: 'Tracks every change', detail: "Each insert, update, and delete is recorded, so later layers process only what's new." },
-      { title: 'Protects source systems', detail: 'Analysis runs on this copy, so it never slows down the apps that produced the data.' },
+      { title: 'Complete, auditable history', detail: 'Every raw record is preserved in Delta Lake, letting you inspect or replay earlier versions anytime.' },
+      { title: 'Tracks every change incrementally', detail: 'Change tracking records inserts, updates, and deletes so Silver pipelines process only new changes.' },
+      { title: 'Protects operational systems', detail: 'Analytics and pipelines read from Bronze instead of adding query load to live production apps.' },
+      { title: 'Easy recovery from pipeline bugs', detail: 'If downstream business logic changes, you can reprocess Silver and Gold cleanly from Bronze.' },
     ],
     limitations: [
-      { title: 'The data is messy', detail: 'Expect duplicates, bad values, and source-specific formats; clean them in the Silver layer.' },
-      { title: 'Not for business users', detail: 'Never point Genie or dashboards at Bronze tables; use curated Gold tables instead.' },
-      { title: 'Storage keeps growing', detail: "Set retention and cleanup rules so old raw files don't pile up." },
+      { title: 'Raw data is messy', detail: 'Expect duplicates, missing values, and source-specific formats; standardize them in Silver.' },
+      { title: 'Not for business users or AI', detail: 'Never point Genie Agents or dashboards at Bronze tables; expose curated Gold tables or Metric Views.' },
+      { title: 'Storage keeps growing', detail: 'Configure retention and vacuum policies so historical raw files stay within budget.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/lakehouse/medallion',
     docLabel: 'Medallion Architecture Docs',
     quickQuestions: [
       {
         label: '🔄 Why track changes in Bronze?',
-        question: 'Why is Change Data Feed (CDF) important on Bronze tables and how do downstream pipelines consume it?',
+        question: 'Why is Change Data Feed (CDF) important on Bronze tables and how do downstream Lakeflow pipelines consume it?',
       },
       {
         label: '⚠️ What should I avoid in Bronze?',
@@ -177,27 +181,28 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Silver Layer',
     badge: 'Cleaned data',
     summary:
-      'The second layer of your lakehouse, where raw data is checked, de-duplicated, and standardized into one reliable record per item.',
+      'The second layer of your lakehouse, where raw data is validated, deduplicated, and conformed into clean, trustworthy records.',
     useWhen:
-      'You need trustworthy records (one per customer, order, or product) before building reports.',
+      'You need one reliable record per customer, order, or product before building business metrics and reports.',
     description:
-      'Validated, deduplicated, and conformed enterprise data built with Spark Declarative Pipelines (SDP). Silver tables enforce data quality expectations, resolve data types, and apply SCD Type 1/2 merges via AUTO CDC.',
+      'Validated, deduplicated, and conformed enterprise data built with Spark Declarative Pipelines on Lakeflow. Silver tables enforce data quality expectations, standardize types and keys, and apply SCD Type 1/2 merges via AUTO CDC.',
     benefits: [
-      { title: 'Built-in quality checks', detail: 'Set rules for bad data and choose to warn, drop the row, or stop the pipeline.' },
-      { title: 'Handles duplicates and late data', detail: 'Records that arrive twice or out of order are merged into one correct, current version.' },
-      { title: 'Keeps history when you need it', detail: 'Either overwrite changes or keep a full history of how each record changed.' },
+      { title: 'Built-in data quality checks', detail: 'Attach expectations right to each table to warn, drop bad rows, or halt runs on critical violations.' },
+      { title: 'Handles duplicates and late data', detail: 'Records arriving twice or out of order are merged automatically into one accurate current view.' },
+      { title: 'Flexible history tracking', detail: 'Choose whether to keep only the latest state or preserve a full timeline of how each record changed.' },
+      { title: 'Reusable across teams', detail: 'Multiple Gold models, ML features, and pipelines can build on the same trusted Silver entities.' },
     ],
     limitations: [
-      { title: 'Not shaped for reports yet', detail: 'Data is organized by item, not by business metric; shape it for reporting in Gold.' },
-      { title: 'Strict rules can stop runs', detail: 'If you choose to stop on bad data, an unexpected upstream change can halt the pipeline.' },
-      { title: 'History needs filtering', detail: 'Tables that keep change history must be filtered to the current record in later steps.' },
+      { title: 'Not shaped for executive reporting', detail: 'Silver is organized by operational entities, not business KPIs; shape reporting models in Gold.' },
+      { title: 'Strict checks can halt pipelines', detail: 'Fail-on-violation expectations will stop updates if an upstream source changes unexpectedly.' },
+      { title: 'History tables need filtering', detail: 'Tables that keep change history must be filtered to active rows when querying current state.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/lakehouse/medallion',
     docLabel: 'Medallion Architecture Docs',
     quickQuestions: [
       {
         label: '🛡️ How do quality checks work in Silver?',
-        question: 'How do data quality expectations and AUTO CDC flows work when building Silver tables in Spark Declarative Pipelines?',
+        question: 'How do data quality expectations and AUTO CDC flows work when building Silver tables in Spark Declarative Pipelines on Lakeflow?',
       },
       {
         label: '⚠️ What should happen to bad records?',
@@ -210,27 +215,28 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Gold Layer',
     badge: 'Business-ready',
     summary:
-      'The final layer of your lakehouse: clean, business-friendly tables organized around how your company measures itself.',
+      'The final layer of your lakehouse: clean, business-friendly fact and dimension tables organized around how your company measures itself.',
     useWhen:
-      "You're ready to power metrics, dashboards, Genie, or apps with trusted data.",
+      "You're ready to power Metric Views, dashboards, Genie Agents, AI agents, or apps with trusted data.",
     description:
-      'Business-ready dimensional models (star/snowflake schemas of fact and dimension tables) and curated aggregates in Unity Catalog. Rich table/column COMMENTs and PK/FK constraints make Gold the foundation for Metric Views, Genie, Dashboards, and Synced Tables.',
+      'Business-ready dimensional models (star and snowflake schemas of fact and dimension tables) and curated aggregates in Unity Catalog. Rich table/column comments, governed tags, certification status, and PK/FK constraints make Gold the foundation for Metric Views, Genie Agents, AI/BI Dashboards, and Lakebase Synced Tables.',
     benefits: [
-      { title: 'Organized for business questions', detail: 'Tables hold events (like sales) and the things they describe (like customers or products).' },
-      { title: 'Descriptions make AI smarter', detail: 'Clear table and column descriptions help Genie understand your data and answer correctly.' },
-      { title: 'Feeds everything downstream', detail: 'Metric views, dashboards, Genie, and apps all build on these tables.' },
+      { title: 'Organized for business questions', detail: 'Separates measurable events (like sales) from the dimensions that describe them (customers, products, time).' },
+      { title: 'Rich metadata makes AI accurate', detail: 'Clear table/column comments, keys, and certification signals help Genie Agents generate exact SQL.' },
+      { title: 'Powers every downstream experience', detail: 'Metric Views, AI/BI Dashboards, Genie Agents, and Lakebase Synced Tables all build on Gold.' },
+      { title: 'Governed in Unity Catalog', detail: 'Permissions, lineage, tags, and certification apply consistently across every consumer.' },
     ],
     limitations: [
-      { title: 'Vague descriptions hurt accuracy', detail: 'Missing or unclear column descriptions lead Genie to wrong answers.' },
-      { title: 'Summaries lose detail', detail: "Pre-summarized tables can't answer row-level questions unless you keep the detailed table too." },
-      { title: 'Changes ripple downstream', detail: 'Renaming or removing columns can break the metric views, dashboards, and apps built on top.' },
+      { title: 'Vague descriptions hurt AI quality', detail: 'Missing or ambiguous column comments cause Genie Agents and analysts to misinterpret fields.' },
+      { title: 'Pre-aggregated tables hide detail', detail: 'Keep granular fact tables alongside summaries when users need row-level drilldowns.' },
+      { title: 'Schema changes ripple downstream', detail: 'Renaming or dropping Gold columns can break Metric Views, dashboards, and synced app tables.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/lakehouse/medallion',
     docLabel: 'Medallion Architecture Docs',
     quickQuestions: [
       {
         label: '⭐ How should I design Gold tables for metrics?',
-        question: 'How should I design Gold fact and dimension tables, PK/FK constraints, and comments to power Unity Catalog Metric Views and Genie?',
+        question: 'How should I design Gold fact and dimension tables, PK/FK constraints, and comments to power Unity Catalog Metric Views and Genie Agents?',
       },
       {
         label: '🔄 How do Gold tables reach my app?',
@@ -243,20 +249,21 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Spark Declarative Pipelines (SDP)',
     badge: 'Data pipelines',
     summary:
-      'A framework for building data pipelines by describing the tables you want, while Databricks works out how and when to build them.',
+      'A declarative framework on Lakeflow where you describe the tables you want in SQL or Python and Databricks handles ordering and execution.',
     useWhen:
-      'You need to move and clean data through Bronze, Silver, and Gold, in batches or continuously.',
+      'You need reliable batch or streaming pipelines across Bronze, Silver, and Gold with built-in quality checks.',
     description:
-      'Declarative framework for batch and streaming ETL in SQL and Python (`from pyspark import pipelines as dp`). Lakeflow pipelines extend Apache Spark Declarative Pipelines with AUTO CDC, data quality expectations, and a queryable event log.',
+      'Lakeflow pipelines are built on and interoperable with Apache Spark Declarative Pipelines (`from pyspark import pipelines as dp` or SQL). They extend open-source SDP with AUTO CDC flows, data quality expectations, standalone streaming tables/materialized views, and performance-optimized Databricks Runtime execution across cloud storage and message buses.',
     benefits: [
-      { title: 'Describe the result, not the steps', detail: 'Write simple SQL or Python for each table; ordering and dependencies are handled for you.' },
-      { title: 'Quality rules built in', detail: 'Add data quality checks right next to each table definition.' },
-      { title: 'Handles changing records', detail: 'Built-in change handling merges updates and late-arriving data correctly.' },
+      { title: 'Describe the result, not the plumbing', detail: 'Define each table in clean SQL or Python; dependencies, retries, and execution order are managed for you.' },
+      { title: 'Unified batch and streaming', detail: 'Ingest from cloud storage or message buses and process incrementally with the same declarative syntax.' },
+      { title: 'Built-in quality and change capture', detail: 'Attach data quality expectations and automatic change-data merges directly to pipeline flows.' },
+      { title: 'Open-source Spark compatible', detail: 'Built on Apache Spark Declarative Pipelines so patterns stay portable and familiar.' },
     ],
     limitations: [
-      { title: 'A different way of thinking', detail: 'You define what each table should contain, rather than writing step-by-step code.' },
-      { title: 'Some features are Databricks-only', detail: 'Change handling and quality checks go beyond the open-source version of the framework.' },
-      { title: 'Pick the right table type', detail: 'Streaming tables and materialized views behave differently; choose based on how data arrives.' },
+      { title: 'Declarative mindset required', detail: 'You declare target tables and flows rather than writing imperative step-by-step Spark scripts.' },
+      { title: 'Lakeflow extensions go beyond OSS', detail: 'Capabilities like AUTO CDC and expectations are Databricks Lakeflow extensions over base OSS Spark.' },
+      { title: 'Pick the right table type', detail: 'Streaming tables and materialized views refresh differently; choose based on how source data arrives.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/ldp/',
     docLabel: 'Spark Declarative Pipelines on Lakeflow',
@@ -276,31 +283,32 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Table-Valued Functions (TVFs)',
     badge: 'Reusable queries',
     summary:
-      'Saved SQL queries that take inputs (like a date range or region) and return a table, stored and secured in Unity Catalog.',
+      'Saved SQL queries that accept inputs (like a date range or region) and return a table, governed and reusable in Unity Catalog.',
     useWhen:
-      "A question needs inputs or step-by-step logic a metric view can't express, like a ranked top-10 list.",
+      "A question needs custom parameters or procedural logic that a Metric View can't express, like a ranked top-N lookup.",
     description:
-      'Parameterized SQL functions registered in Unity Catalog (`CREATE FUNCTION ... RETURNS TABLE`) that encapsulate complex, reusable query logic. Used alongside Metric Views when questions require procedural parameters, dynamic top-N ranking, or custom table returns.',
+      'Parameterized SQL functions registered in Unity Catalog (`CREATE FUNCTION ... RETURNS TABLE`) that encapsulate reusable multi-step query logic. Complement Metric Views when questions require procedural inputs, dynamic top-N ranking, or specialized table outputs callable from SQL, Genie Agents, and Managed MCP servers.',
     benefits: [
-      { title: 'Complex logic, simple to call', detail: 'Hide multi-step SQL behind a function name and a few inputs.' },
-      { title: 'Secured and versioned', detail: 'Lives in Unity Catalog with the same permissions model as your tables.' },
-      { title: 'Callable by AI agents', detail: 'Genie and AI agents can call these functions as trusted tools.' },
+      { title: 'Complex SQL made simple to call', detail: 'Package multi-step joins or ranking logic behind a clean function name and typed inputs.' },
+      { title: 'Governed in Unity Catalog', detail: 'Shared, discoverable, and protected with the exact same privileges and lineage as your tables.' },
+      { title: 'Callable as trusted AI tools', detail: 'Genie Agents and Agent Bricks agents can invoke registered functions safely via Managed MCP.' },
+      { title: 'Consistent parameterized results', detail: 'Guarantees every caller runs the exact same query logic for the inputs they supply.' },
     ],
     limitations: [
-      { title: 'Use only when needed', detail: "Prefer metric views; reach for these functions only for logic metric views can't handle." },
-      { title: 'Fixed output shape', detail: 'Results always have the same columns, so they are less flexible than slicing a metric view.' },
-      { title: 'Needs clear descriptions', detail: 'Describe each function and input well so AI agents pass the right values.' },
+      { title: 'Reach for Metric Views first', detail: 'Use Metric Views for flexible KPIs and slicing; reserve TVFs for logic Metric Views cannot model.' },
+      { title: 'Fixed output columns', detail: 'A TVF always returns the same columns, making it less flexible for ad-hoc grouping than a Metric View.' },
+      { title: 'Descriptions guide AI usage', detail: 'Clear comments on the function and every parameter are essential so agents pass valid arguments.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-tvf',
     docLabel: 'SQL Table-Valued Functions Docs',
     quickQuestions: [
       {
-        label: '🤔 When should I use a function instead of a metric view?',
+        label: '🤔 When should I use a TVF instead of a Metric View?',
         question: 'When should I create a SQL Table-Valued Function (TVF) instead of using a Unity Catalog Metric View?',
       },
       {
-        label: '🛠️ How do Genie and agents call these functions?',
-        question: 'How do Genie Agents and Mosaic AI MCP tools discover and invoke Unity Catalog Table-Valued Functions?',
+        label: '🛠️ How do Genie and agents call TVFs?',
+        question: 'How do Genie Agents and Managed MCP servers discover and invoke Unity Catalog Table-Valued Functions?',
       },
     ],
   },
@@ -309,262 +317,270 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Metric Views',
     badge: 'Semantic layer',
     summary:
-      'A single, shared place to define business metrics like revenue or profit margin, so every report and AI assistant calculates them the same way.',
+      'The core semantic layer in Unity Catalog: define business metrics once and slice them by any field across SQL, dashboards, BI tools, and Genie.',
     useWhen:
-      'Different teams or dashboards report different numbers for the same metric, and you want one trusted answer.',
+      'Different teams, BI tools, or AI assistants report conflicting numbers for the same KPI and you want one governed truth.',
     description:
-      'Unity Catalog governed semantic layer defined with `CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML` (YAML spec v1.1). Centralizes `fields` (dimensions), aggregate `measures`, star/snowflake `joins`, `synonyms`, and `window` measures so Genie, AI/BI Dashboards, and SQL query one source of truth via `MEASURE()`.',
+      'Unity Catalog metric views are the core implementation of Unity Catalog semantics (`CREATE OR REPLACE VIEW ... WITH METRICS LANGUAGE YAML`). They separate measures from grouping fields, support star/snowflake joins, window measures, query-time parameters, automatic materialization rewrite, SQL joins and relationships between metric views (Beta), agent metadata/synonyms, and external BI tools (Power BI, Tableau, Sigma).',
     benefits: [
-      { title: 'One definition, used everywhere', detail: 'Define "revenue" once; dashboards, Genie, and SQL queries all reuse the exact same logic.' },
-      { title: 'Slice by anything, instantly', detail: 'Break a metric down by region, month, or product without building new tables.' },
-      { title: 'AI understands your business words', detail: 'Add friendly names and synonyms so Genie knows "sales" and "revenue" mean the same thing.' },
+      { title: 'Define once, use everywhere', detail: 'SQL editors, AI/BI Dashboards, Genie Agents, and external BI tools (Power BI, Tableau, Sigma) share one calculation.' },
+      { title: 'Slice by any field at runtime', detail: 'Group ratios, distinct counts, and window measures by any dimension without locking aggregation at creation time.' },
+      { title: 'Automatic acceleration via materialization', detail: 'Pre-compute and incrementally refresh aggregations while the query engine rewrites queries automatically.' },
+      { title: 'Rich agent metadata and parameters', detail: 'Attach synonyms, display names, formatting rules, and query-time parameters so people and AI get exact results.' },
     ],
     limitations: [
-      { title: 'Queried a little differently', detail: 'Metrics are requested through a special function, so standard SQL habits need a small adjustment.' },
-      { title: 'Percentages need careful setup', detail: 'Ratios like profit margin must be defined as a division, otherwise totals come out wrong.' },
-      { title: 'Publish before Genie can use it', detail: 'Metric views built inside a single dashboard must be saved to Unity Catalog to be shared.' },
+      { title: 'Queried with the MEASURE() function', detail: 'Measures are evaluated through a dedicated SQL function rather than standard column references.' },
+      { title: 'Model ratios cleanly', detail: 'Non-additive metrics like profit margin must be defined as composable measure expressions so rollups stay accurate.' },
+      { title: 'Cross-view joins and relationships are Beta', detail: 'Joining metric views in SQL and declaring relationships between metric views are currently in Beta.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/uc-semantics/metric-views/',
     docLabel: 'Unity Catalog Metric Views Docs',
     quickQuestions: [
       {
-        label: '📐 How do I create and query my first metric view?',
-        question: 'Show me how to create a Metric View with `WITH METRICS LANGUAGE YAML` (version 1.1) and query it using `MEASURE()`.',
+        label: '📐 How do I create, materialize, and query a Metric View?',
+        question: 'Show me how to create a Unity Catalog Metric View with YAML, enable materialization, and query it using `MEASURE()`.',
       },
       {
-        label: '⚠️ What mistakes should I avoid?',
-        question: 'What are the key considerations for Metric Views, including star/snowflake joins, non-additive ratios, and promoting `/importBI` views to Unity Catalog?',
+        label: '🔗 How do joins, parameters, and external BI work?',
+        question: 'How do star/snowflake joins, metric view parameters, cross-metric-view relationships (Beta), and Power BI/Tableau connections work?',
       },
     ],
   },
 
   metricViewSynonyms: {
     name: 'Metric View Synonyms',
-    badge: 'Business terms',
+    badge: 'Agent metadata',
     summary:
-      'Alternative names you attach to each metric or field, so people and AI can find it using the words they actually use.',
+      'Business terms, acronyms, and friendly display names attached directly to metrics and fields so Genie and BI tools understand how people talk.',
     useWhen:
-      'People ask for the same metric in different ways, like "AOV", "average order value", or "spend per order".',
+      'People ask for the same KPI in multiple ways — like "AOV", "average order value", or "spend per order".',
     description:
-      'Alternative business names attached directly to `measures` and `fields` in Metric View YAML v1.1 (`synonyms:`, up to 10 per column, max 255 chars each). Because synonyms live on the Unity Catalog Metric View itself, both Genie Agents and AI/BI Dashboards share the exact same natural-language term resolution.',
+      'Agent metadata (`synonyms`, `display_name`, `format`) defined directly on `measures` and `fields` in Metric View YAML. Because this metadata lives on the Unity Catalog Metric View itself, Genie Agents, Genie One, AI/BI Dashboards, and connected BI tools all inherit the exact same natural-language vocabulary and display formatting.',
     benefits: [
-      { title: 'Written once, shared everywhere', detail: 'Synonyms live on the metric view, so Genie and dashboards understand the same words.' },
-      { title: 'Matches how people really talk', detail: 'Cover acronyms, casual phrases, and old report names for each metric.' },
-      { title: 'Fixes the most common Genie miss', detail: "Most wrong answers happen when Genie can't find the right metric; synonyms fix that." },
+      { title: 'Defined once in Unity Catalog', detail: 'Every Genie Agent, dashboard, and tool reading the metric view inherits the same synonyms and formatting.' },
+      { title: 'Captures real business phrasing', detail: 'Map acronyms, casual phrases, and legacy report names straight to the right official measure.' },
+      { title: 'Eliminates common Genie misses', detail: 'Helps Genie match user wording to the exact measure or field instead of guessing.' },
+      { title: 'Consistent display across tools', detail: 'Pair synonyms with display names and formatting rules so currencies and percentages look uniform everywhere.' },
     ],
     limitations: [
-      { title: 'Up to 10 per field', detail: 'Each metric or field holds at most 10 synonyms, so pick the most useful ones.' },
-      { title: 'Define fields one by one', detail: "Synonyms can't be added when importing all columns at once; list those fields individually." },
-      { title: 'Avoid overlaps', detail: 'Using the same synonym on two different metrics confuses Genie about which one you mean.' },
+      { title: 'Keep synonyms focused and curated', detail: 'Pick the highest-value terms per measure or field rather than stuffing generic words.' },
+      { title: 'Define fields explicitly', detail: 'Fields need individual definitions in the YAML to attach per-field synonyms and formatting.' },
+      { title: 'Avoid overlapping terms', detail: 'Assigning the same synonym to two different measures creates ambiguity for Genie.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/uc-semantics/metric-views/yaml-reference',
-    docLabel: 'Metric View Synonyms & YAML Reference',
+    docLabel: 'Metric View YAML & Metadata Reference',
     quickQuestions: [
       {
-        label: '🏷️ How do I pick good synonyms?',
-        question: 'How should I choose the up to 10 synonyms per measure/field (acronyms, informal phrasings, legacy names, BI aliases) on a Metric View?',
+        label: '🏷️ How do I choose effective synonyms and formatting?',
+        question: 'What are best practices for authoring `synonyms`, `display_name`, and formatting rules in Metric View YAML for Genie accuracy?',
       },
       {
-        label: '🔍 Why put synonyms on the metric view?',
-        question: 'Why is defining `synonyms:` in Metric View YAML v1.1 better than only adding column synonyms inside a single Genie Space?',
+        label: '🔍 Why store synonyms on the Metric View?',
+        question: 'Why is defining agent metadata in Unity Catalog Metric View YAML better than only adding instructions inside a single Genie Agent?',
       },
     ],
   },
 
   genieSpaces: {
-    name: 'Genie Spaces',
+    name: 'Genie Agents (formerly Genie Spaces)',
     badge: 'Ask in plain English',
     summary:
-      'A chat space where business users ask questions about data in plain English and get answers, charts, and the SQL behind them.',
+      'Domain-specific natural-language chat agents where business users ask questions of Unity Catalog data and get SQL, tables, and charts.',
     useWhen:
-      'Business users need answers from data without writing SQL or waiting for an analyst.',
+      'Business teams need self-service answers from governed data, files, or external tools without writing SQL.',
     description:
-      'Conversational analytics spaces (also called Genie Agents) that let business users ask questions in plain English over governed Unity Catalog Metric Views, Gold tables, and TVFs—returning instant SQL-backed answers, interactive charts, and follow-up insights.',
+      'Genie Agents (formerly known as Genie Spaces) provide domain-specific conversational analytics over Unity Catalog Metric Views, tables, and TVFs. Authors curate datasets, SQL expressions, example queries, instructions, and benchmarks — and can attach Unity Catalog Volumes for unstructured files, MCP connectors (e.g. Google Drive, Slack), subagents (Beta), or embed via the Conversation API.',
     benefits: [
-      { title: 'Self-service answers', detail: 'Anyone can ask questions, and they only see data they have permission to see.' },
-      { title: 'Built on trusted definitions', detail: 'Answers come from your metric views, Gold tables, and saved query functions.' },
-      { title: 'Gets better with tuning', detail: 'Instructions, example questions, and test sets make answers more accurate over time.' },
+      { title: 'Self-service answers with governance', detail: 'Anyone can ask in plain English and gets SQL-backed tables and charts scoped strictly to their permissions.' },
+      { title: 'Combines structured data and files', detail: 'Query Unity Catalog Metric Views and tables alongside unstructured files in Volumes or local CSV/Excel uploads.' },
+      { title: 'Connects to MCP tools and subagents', detail: 'Extend an agent with Databricks or external MCP servers (like Slack or Google Drive) and subagents (Beta).' },
+      { title: 'Improves measurably with tuning', detail: 'Use verified answers, instructions, and automated benchmarks to monitor and raise response accuracy.' },
     ],
     limitations: [
-      { title: 'Up to 50 data sources', detail: 'Each space can include at most 50 tables or views, so keep it focused.' },
-      { title: 'Quality depends on setup', detail: 'Accuracy relies on good synonyms, column descriptions, and careful tuning.' },
-      { title: 'Automated use is billed', detail: 'Calling Genie from automated accounts through the API is charged at standard rates.' },
+      { title: 'Scope each agent to a domain', detail: 'Focused datasets outperform sprawling ones; use Genie One or subagents (Beta) to span multiple domains.' },
+      { title: 'Accuracy depends on curation', detail: 'Clear Metric Views, column descriptions, and concise instructions drive reliable SQL generation.' },
+      { title: 'Embed and API usage needs planning', detail: 'Embedding in external apps or calling the Conversation API requires proper auth and quota planning.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/genie-agents/',
-    docLabel: 'Genie Spaces & Agents Documentation',
+    docLabel: 'Genie Agents Documentation',
     quickQuestions: [
       {
-        label: '🎯 How do I make Genie answers accurate?',
-        question: 'What are the best practices for curating a Genie Space with Metric Views, lean instructions, verified queries, and benchmarks?',
+        label: '🎯 How do Genie Agents, Genie One, and Genie Code differ?',
+        question: 'What is the difference between Genie Agents, Genie One, and Genie Code, and when should I use subagents or MCP tools?',
       },
       {
-        label: '⚠️ What limits and rules apply?',
-        question: 'What are the table limits, permission rules, and common pitfalls when deploying a Genie Space?',
+        label: '📊 How do I tune and benchmark a Genie Agent?',
+        question: 'What are the best practices for curating a Genie Agent with Metric Views, instructions, verified queries, and benchmarks?',
       },
     ],
   },
 
   genieAgent: {
     name: 'Genie Agent',
-    badge: 'Tuned Genie',
+    badge: 'Curated agent',
     summary:
-      'A Genie space built on a single metric view, then tested and tuned step by step until its answers are reliably right.',
+      'A focused Genie Agent grounded on a governed Metric View, then tested and tuned with verified SQL benchmarks until answers are reliably right.',
     useWhen:
-      'You need Genie answers people can trust for real decisions, not just a quick demo.',
+      'You need a production-grade conversational analytics agent people can trust for real business decisions.',
     description:
-      'A governed conversational analytics agent (Genie Space) grounded strictly on your curated Unity Catalog Metric View. Built through a disciplined 5-step arc: attach only the Metric View, author lean rule-shaped instructions, pin verified `MEASURE()` queries, load ground-truth SQL benchmarks, and run an iterative optimize loop.',
+      'A curated Genie Agent grounded strictly on your Unity Catalog Metric View and governed business semantics. Built through a disciplined workflow: attach the curated Metric View, write lean rule-shaped instructions, pin verified `MEASURE()` queries, evaluate against human-verified SQL benchmarks, and optionally connect Volumes, MCP tools, or subagents.',
     benefits: [
-      { title: 'Grounded in one trusted source', detail: 'Answers come only from your metric view, so numbers match your official definitions.' },
-      { title: 'Proven example answers', detail: 'Pin tested queries for the most common questions so Genie reuses known-good answers.' },
-      { title: 'Measurable accuracy', detail: 'Test questions with verified answers show exactly where Genie is wrong and what to fix.' },
+      { title: 'Grounded in one trusted Metric View', detail: 'Every KPI calculation comes straight from your governed Metric View so numbers match official reports.' },
+      { title: 'Verified answers for common questions', detail: 'Pin human-checked SQL examples so Genie reuses proven logic on recurring executive questions.' },
+      { title: 'Measurable accuracy via benchmarks', detail: 'Test questions with expected SQL show exactly where Genie misses and track improvement over time.' },
+      { title: 'Ready for dashboards and apps', detail: 'Publish alongside AI/BI Dashboards or embed inside external apps using the Conversation API.' },
     ],
     limitations: [
-      { title: 'Tests need correct answers', detail: "Each test question needs a verified answer, or it can't be scored automatically." },
-      { title: 'A person must check answers', detail: "Don't let Genie write its own answer key; have a person verify each one." },
-      { title: 'Keep instructions short', detail: 'Long instructions (more than about 20 lines) make Genie less accurate, not more.' },
+      { title: 'Benchmarks need verified SQL', detail: 'Each benchmark question needs a human-verified expected query so scoring reflects real accuracy.' },
+      { title: 'Keep instructions concise', detail: 'Bloated or contradictory instructions lower accuracy; keep general rules short and push definitions to Unity Catalog.' },
+      { title: 'Tune iteratively as questions evolve', detail: 'Review real user questions and feedback regularly to close terminology gaps.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/genie-agents/best-practices',
     docLabel: 'Curate an Effective Genie Agent Docs',
     quickQuestions: [
       {
-        label: '🔁 How do I test and improve Genie?',
-        question: 'How do I load benchmarks with expected `MEASURE()` SQL and run the append-only optimize loop to reach ~85%+ accuracy?',
+        label: '🔁 How do I benchmark and optimize a Genie Agent?',
+        question: 'How do I create SQL benchmarks with `MEASURE()` queries and iteratively tune a Genie Agent to high accuracy?',
       },
       {
-        label: '📏 What goes in instructions vs the metric view?',
-        question: 'What rules belong in a Genie Agent\'s General Instructions (<=20 lines) versus on the Unity Catalog Metric View?',
+        label: '📏 What belongs in instructions vs Unity Catalog?',
+        question: 'What guidance belongs in Genie Agent instructions versus on Unity Catalog Metric Views and Discover Pages?',
       },
     ],
   },
 
   discoverOntology: {
-    name: 'Discover Ontology',
-    badge: 'Business context · Beta',
+    name: 'Genie Ontology & UC Semantics',
+    badge: 'Business context',
     summary:
-      'A layer of business context that organizes data by business area and defines key terms, so Genie answers using your official definitions.',
+      'The modeled business context layer in Unity Catalog — Metric Views, Domains, Pages, Wikis, and Certification — that grounds Genie One answers.',
     useWhen:
-      "Teams use the same words differently and you want AI answers to follow your company's official meaning.",
+      'You want Genie One and every team to answer using your official business definitions and trusted, certified data.',
     description:
-      'The human-modeled business context layer of Unity Catalog semantics in Databricks Discover. Combines business-aligned **Domains & Subdomains**, authoritative **Pages** for core concepts/measures, and **Question-to-Metric-View Routing** so Genie One grounds answers in governed definitions with clickable citations.',
+      'Unity Catalog semantics forms the modeled knowledge layer of Genie Ontology: Metric Views for governed KPIs, Domains & Subdomains (up to 5 levels) for business organization, Discover Pages for authoritative concept definitions, Wikis (Beta) for table documentation, and Certification/Deprecation signals. Genie One combines modeled knowledge with learned knowledge and cites Pages directly.',
     benefits: [
-      { title: 'Organized by business area', detail: 'Group data into areas like Sales or Finance, with smaller sub-areas inside each.' },
-      { title: 'Official definitions, cited', detail: 'Published pages define key terms, and Genie uses and links to them in its answers.' },
-      { title: 'Questions go to the right metric', detail: 'A routing page sends each kind of question to the correct metric view.' },
+      { title: 'Unifies metrics, domains, and definitions', detail: 'Brings Metric Views, Domains, Pages, Wikis (Beta), and Certification together under one governance model.' },
+      { title: 'Authoritative definitions take priority', detail: 'Genie One prioritizes your published Pages and certified assets over inferred context and links them as citations.' },
+      { title: 'Combines modeled and learned context', detail: 'Pairs explicit business definitions with usage-learned knowledge so answers stay accurate and up to date.' },
+      { title: 'Account-wide governance and audit', detail: 'Managed at the account level with curator permissions and full audit logging in system tables.' },
     ],
     limitations: [
-      { title: 'Beta feature', detail: 'It is in preview and must be turned on in your workspace before use.' },
-      { title: 'Needs special permissions', detail: 'Organizing areas and pages requires Discover management permission.' },
-      { title: 'Built in the editor', detail: 'Pages are written and published in the Discover editor, not created through an API.' },
+      { title: 'Wikis are currently in Beta', detail: 'Table-level Unity Catalog Wikis are in Beta, while Metric Views, Domains, and Pages are ready for curation.' },
+      { title: 'Requires curator permissions', detail: 'Organizing domains and certifying assets requires `MANAGE DISCOVER` or `MANAGE DOMAIN` permissions.' },
+      { title: 'Avoid sensitive data in metadata', detail: 'Domain and Page metadata is replicated globally at the account level, so keep PII out of descriptions.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/uc-semantics/',
     docLabel: 'Unity Catalog Semantics & Ontology Docs',
     quickQuestions: [
       {
-        label: '🧭 How do areas, pages, and routing fit together?',
-        question: 'How do Discover Domains, Subdomains, concept Pages, and the Question-to-Metric-View Routing Page work together in the Genie Ontology?',
+        label: '🧭 How do Domains, Pages, and Metric Views fit together?',
+        question: 'How do Metric Views, Domains, Pages, Wikis (Beta), and Certification combine to form Genie Ontology for Genie One?',
       },
       {
-        label: '⚠️ What permissions and Beta limits apply?',
-        question: 'What permissions (`MANAGE DISCOVER`), ID-vs-name rules, and Beta limitations apply to Discover Ontology?',
+        label: '🔐 What curator permissions are needed?',
+        question: 'How do `MANAGE DISCOVER`, `MANAGE DOMAIN`, and `MANAGE PAGES` permissions work across Unity Catalog semantics?',
       },
     ],
   },
 
   discoverDomains: {
     name: 'Discover Domains',
-    badge: 'Business areas · Beta',
+    badge: 'Business areas',
     summary:
-      'Folders for your business, like Revenue or Supply Chain, that group related tables, metrics, dashboards, and Genie spaces in one place.',
+      'Business-aligned areas and nested subdomains (up to 5 levels deep) that organize tables, Metric Views, dashboards, Genie Agents, and Pages.',
     useWhen:
-      "People struggle to find the right data because it's organized by system instead of by business area.",
+      "People struggle to find data because it's organized by technical schemas instead of business areas like Finance or Sales.",
     description:
-      'Account-level business organization layer in Databricks Discover (`Catalog → Discover`). Domains group tables, Metric Views, AI/BI Dashboards, Genie Agents, and Pages by business area, and partition into **Subdomains** (one level of nesting) built on governed tags (`{parentDomainTag}/{subdomainName}`).',
+      'Account-level organization layer in Databricks Discover built on governed tags (`{parentDomainTag}/{subdomainName}`). Supports a built-in `General` (`system.general_domain`) default domain, up to 5 levels of domain/subdomain nesting, custom curated Discover sections, scoped permissions (`MANAGE DISCOVER` / `MANAGE DOMAIN`), plus programmatic management via REST API (Beta) and Terraform (`databricks_domain`).',
     benefits: [
-      { title: 'Find data by business area', detail: 'Group assets under areas like Revenue, with sub-areas like Orders or Returns.' },
-      { title: 'One asset, many areas', detail: 'An asset can belong to several areas, and sub-area assets also appear in the parent area.' },
-      { title: 'Access follows the area', detail: 'Pages published inside an area inherit its access controls.' },
+      { title: 'Nest up to five levels deep', detail: 'Model rich business taxonomies like Sales > Europe > France with one top-level domain and up to four subdomain levels.' },
+      { title: 'Built on governed tags', detail: 'Tagging a catalog or schema automatically brings its tables into the domain, and one asset can belong to multiple domains.' },
+      { title: 'Custom curated landing pages', detail: 'Curators can organize custom manual or query-driven sections and pin priority assets at the top.' },
+      { title: 'Manage via UI, REST API, or Terraform', detail: 'Automate domain provisioning as code with the Domains REST API (Beta) or Terraform `databricks_domain` resource.' },
     ],
     limitations: [
-      { title: 'Only one level of sub-areas', detail: "Areas can have sub-areas, but sub-areas can't contain further sub-areas." },
-      { title: 'Needs special permissions', detail: 'Creating and managing areas requires Discover management permission.' },
-      { title: "Save each area's ID", detail: "Later steps need the area's internal ID, not its name, so record it when you create it." },
+      { title: 'Requires curator permissions', detail: 'Creating or publishing domains requires `MANAGE DISCOVER` at the account level or `MANAGE DOMAIN` on a parent.' },
+      { title: 'API/Terraform cover structure, not layout', detail: 'Custom Discover page sections and domain display names must be edited in the UI, not via REST API or Terraform.' },
+      { title: 'CSP workspaces need Discover enabled', detail: 'On Compliance Security Profile workspaces, a workspace admin must enable the Discover Page first.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/uc-semantics/domains',
     docLabel: 'Discover Domains & Subdomains Docs',
     quickQuestions: [
       {
-        label: '🆔 Why do I need to save area IDs?',
-        question: 'Why is capturing the internal Domain ID and Subdomain IDs critical when modeling a Discover domain for Pages and bulk imports?',
+        label: '🗂️ How do 5-level subdomains and governed tags work?',
+        question: 'How do governed tags (`{parentDomainTag}/{subdomainName}`), 5-level subdomain nesting, and catalog tag inheritance work in Discover Domains?',
       },
       {
-        label: '🗂️ How are areas and sub-areas set up?',
-        question: 'How do Unity Catalog governed tags (`{parentDomainTag}/{subdomainName}`) and permissions work for Discover Domains and Subdomains?',
+        label: '⚙️ Can I automate domains with API or Terraform?',
+        question: 'How do I manage Discover Domains with the REST API (Beta) or Terraform `databricks_domain` resource, and what are the limitations?',
       },
     ],
   },
 
   discoverPages: {
     name: 'Discover Pages',
-    badge: 'Official definitions · Beta',
+    badge: 'Official definitions',
     summary:
-      'Short, official write-ups of your key business terms and metrics that Genie reads first and links to in its answers.',
+      'Governed, authoritative write-ups of business concepts and KPIs that Genie One prioritizes over guesses and cites directly in answers.',
     useWhen:
-      'You want Genie to use your company\'s exact definition of a metric like "net revenue" every time.',
+      'You want everyone — and Genie One — to use the exact same official definition for terms like "net revenue" or "active customer".',
     description:
-      'Governed, authoritative definitions of business concepts, KPIs, and acronyms authored inside a Discover domain or subdomain. When Genie One answers a question involving a concept defined in a published Page, it prioritizes the Page over inferred context and cites the Page in its response.',
+      'Governed business concept definitions organized inside Discover domains and subdomains. Pages support rich text with inline `@` tagging of Unity Catalog/workspace assets, synonyms, Sources and Related Assets, Genie Code authoring and Bulk Import from files/links/MCP, collaboration (comments, edit suggestions, reactions), certification/deprecation, and programmatic CRUD via the Pages REST API.',
     benefits: [
-      { title: 'One official definition', detail: 'Each page explains a metric in plain words alongside its exact formula.' },
-      { title: 'Covers every way people say it', detail: 'List acronyms, casual names, and old report names, plus what the term does not mean.' },
-      { title: 'Genie cites it', detail: 'Genie trusts published pages over its own guesses and shows them as clickable sources.' },
+      { title: 'Genie One prioritizes and cites Pages', detail: 'Published Pages override inferred context and appear as clickable citations so users can verify answers.' },
+      { title: 'Author manually or bulk-import with AI', detail: 'Use Genie Code to draft individual Pages or bulk-import definitions from docs, links, and MCP connections.' },
+      { title: 'Built-in collaboration and certification', detail: 'Consumers can comment and suggest edits, while curators publish, certify, or deprecate Pages.' },
+      { title: 'Manage as code with the Pages REST API', detail: 'Create, update, list, and automate Page governance programmatically with full audit logging in `system.access.audit`.' },
     ],
     limitations: [
-      { title: 'Write self-contained sentences', detail: 'Pages are read in small pieces, so each sentence must name the metric it describes.' },
-      { title: 'A person must publish', detail: 'Genie Code can draft a page, but a person reviews and publishes it in the editor.' },
-      { title: 'Drafts are private', detail: "Only the author sees a draft; publish it before anyone else's Genie answers can use it." },
+      { title: 'Drafts stay private until published', detail: 'Only the author sees draft Pages in Genie One until a Page manager (`MANAGE PAGES`) or curator publishes them.' },
+      { title: 'No customer-managed encryption keys', detail: 'Pages use Databricks-managed keys and replicate globally; do not include PII or regulated data.' },
+      { title: 'Compliance and region rules apply', detail: 'On CSP workspaces, Pages support HIPAA, PCI-DSS, C5, TISAX, and HITRUST; not available in AWS GovCloud.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/uc-semantics/pages',
     docLabel: 'Discover Pages Documentation',
     quickQuestions: [
       {
-        label: '✂️ How should I write a page so Genie reads it well?',
-        question: 'Why are Discover Pages split into chunks, and how do I write chunk-safe definitions and negative rules that never arrive orphaned?',
+        label: '📥 How does Genie Code bulk import for Pages work?',
+        question: 'How do I use Genie Code to bulk import Discover Pages from existing docs, links, or MCP connections and publish them cleanly?',
       },
       {
-        label: '📋 What belongs on a metric page?',
-        question: 'What are the 5 essential elements to include when drafting a Discover Page for a key business measure?',
+        label: '🤖 How does Genie One use and cite Pages?',
+        question: 'How does Genie One prioritize published vs draft Discover Pages over learned knowledge, and how do Pages REST API permissions work?',
       },
     ],
   },
 
   discoverRouting: {
     name: 'Question-to-Metric-View Routing',
-    badge: 'Question routing · Beta',
+    badge: 'Question routing',
     summary:
-      'A special page that lists every way people ask about a metric and points each one to the exact metric view to use.',
+      'A structured Discover Page that maps every real-world way people phrase a question straight to the exact governed Metric View to use.',
     useWhen:
-      'Genie picks the wrong table or calculation because people phrase the same question many different ways.',
+      'Genie picks the wrong table or metric because teams use different acronyms, informal terms, or legacy report names.',
     description:
-      'A high-leverage Discover Page ("Question to Metric View Routing") that maps every real-world question phrasing—formal name, acronym, informal phrasing, and legacy report term—to the exact governed Unity Catalog Metric View and measure, replacing fragile table inference with a deterministic lookup.',
+      'A high-leverage Discover Page pattern ("Question to Metric View Routing") inside Genie Ontology that maps formal names, acronyms, informal phrasings, and legacy report terms to the exact Unity Catalog Metric View and measure via inline `@` asset tags, turning ambiguous table inference into a deterministic lookup for Genie One.',
     benefits: [
-      { title: 'A lookup instead of a guess', detail: 'Genie follows a clear list instead of guessing which table answers a question.' },
-      { title: 'Catches loose phrasing', detail: 'Terms like "top line", "net sales", and "sales $" all point to the same metric.' },
-      { title: 'Fewer wrong-table answers', detail: 'Stops answers that use the right formula on the wrong source data.' },
+      { title: 'Turns table guessing into a lookup', detail: 'Maps question patterns explicitly to the right Metric View instead of relying on table inference.' },
+      { title: 'Links directly to live assets', detail: 'Use inline `@` tagging and Related Assets so Genie One jumps straight to the governed Metric View.' },
+      { title: 'Captures legacy and informal phrasing', detail: 'Maps terms like "top line", "net sales", and old BI report names to one authoritative measure.' },
+      { title: 'Governed and certifiable', detail: 'Assign an owner, certify the routing Page, and update it via UI or Pages REST API as new metrics launch.' },
     ],
     limitations: [
-      { title: 'Must stay up to date', detail: 'Update the page whenever new metrics or metric views are added.' },
-      { title: 'Needs an owner and publishing', detail: "Assign a named owner and publish it so everyone's answers use it." },
-      { title: 'Adds to synonyms, not instead', detail: 'Keep synonyms on your metric views too; this page works alongside them.' },
+      { title: 'Needs upkeep as metrics grow', detail: 'Update the routing Page whenever new Metric Views or KPIs are published.' },
+      { title: 'Must be published to work for all users', detail: 'Unpublished draft Pages only apply to their author; publish and certify so every team benefits.' },
+      { title: 'Complements Metric View synonyms', detail: 'Keep synonyms on your Metric Views as well — routing Pages and synonyms reinforce each other.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/uc-semantics/pages',
     docLabel: 'Discover Pages & Routing Docs',
     quickQuestions: [
       {
-        label: '🗺️ What does a routing page look like?',
-        question: 'Show me an example of a "Question to Metric View Routing" Page table mapping formal, acronym, informal, and legacy phrasings to a Metric View.',
+        label: '🗺️ What does a routing Page look like?',
+        question: 'Show me a template for a "Question to Metric View Routing" Discover Page using inline `@` asset tagging and phrasings.',
       },
       {
-        label: '💡 Why does a lookup beat guessing?',
-        question: 'Why do most Genie misses happen from choosing the wrong source table, and how does a Routing Page solve that?',
+        label: '💡 Why pair routing Pages with Metric View synonyms?',
+        question: 'How do Discover routing Pages and Metric View YAML synonyms work together to prevent wrong-table answers in Genie One?',
       },
     ],
   },
@@ -573,30 +589,31 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Synced Tables',
     badge: 'Data to apps',
     summary:
-      'Automatically copies curated analytics tables from the lakehouse into your Lakebase app database, so apps can show them instantly.',
+      'Managed pipelines that copy curated lakehouse tables into Lakebase Postgres so apps serve analytics at millisecond speed.',
     useWhen:
-      'Your app needs to show analytics results (like customer scores) next to its own live data.',
+      'Your operational app needs to display curated lakehouse analytics (like customer scores or KPIs) alongside live app records.',
     description:
-      'Managed reverse-ETL pipelines (powered by Lakeflow) that sync curated Unity Catalog Gold tables into Lakebase Postgres (`_synced` read-only tables) so operational apps serve governed analytics with sub-10ms OLTP latency alongside transactional data.',
+      'Managed reverse-ETL pipelines (powered by Lakeflow) that sync curated Unity Catalog Gold tables into Lakebase Postgres read-only tables in Snapshot, Triggered, or Continuous modes, enabling Databricks Apps and external applications to join operational OLTP data with governed analytics at sub-10ms latency.',
     benefits: [
-      { title: 'Three sync speeds', detail: 'Copy everything once, refresh on a schedule, or stay up to date within seconds.' },
-      { title: 'Fully managed', detail: 'Databricks runs the sync for you, with no custom scripts or schedulers.' },
-      { title: 'Join in one query', detail: 'Apps can combine their own tables with synced analytics in a single database query.' },
+      { title: 'Three flexible sync modes', detail: 'Run one-time Snapshots, scheduled Triggered updates, or near-real-time Continuous syncs.' },
+      { title: 'Zero custom ETL scripts', detail: 'Databricks manages the sync pipeline, scheduling, and schema alignment automatically.' },
+      { title: 'Join live and analytical data fast', detail: 'Apps query synced analytics alongside their own transactional Postgres tables in one low-latency query.' },
+      { title: 'Governed end to end', detail: 'Source tables stay governed in Unity Catalog with full lineage into the Lakebase target.' },
     ],
     limitations: [
-      { title: 'Sync tables, not metric views', detail: "Metric views can't be synced; sync the Gold tables underneath them instead." },
-      { title: 'Ongoing sync needs setup', detail: 'Scheduled and continuous syncs need a primary key and change tracking on the source table.' },
-      { title: 'Copies are read-only', detail: "Synced tables can't be edited in Lakebase; change the data at the source." },
+      { title: 'Sync base tables, not Metric Views', detail: "Metric Views can't be synced directly; sync the underlying Gold tables instead." },
+      { title: 'Incremental sync needs CDF and keys', detail: 'Triggered and Continuous sync modes require a primary key and Change Data Feed on the source table.' },
+      { title: 'Read-only in Lakebase', detail: "Synced tables cannot be modified in Postgres; update them in the lakehouse. Max 20 synced tables per source table." },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/oltp/projects/sync-tables',
     docLabel: 'Lakebase Synced Tables Documentation',
     quickQuestions: [
       {
-        label: '🔄 Which sync speed should I choose?',
+        label: '🔄 Which sync mode should I choose?',
         question: 'How do I choose between Snapshot, Triggered, and Continuous sync modes for Lakebase Synced Tables, and when is CDF required?',
       },
       {
-        label: "⚠️ Why can't I sync a metric view?",
+        label: "⚠️ Why can't I sync a Metric View directly?",
         question: 'Why must I sync the base Gold fact and dimension tables into Lakebase rather than syncing a Metric View directly?',
       },
     ],
@@ -606,97 +623,100 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'AI/BI Dashboards',
     badge: 'Dashboards',
     summary:
-      'Interactive dashboards built into Databricks that anyone in your company can view and explore, with AI help to build and explain them.',
+      'Serverless, AI-assisted interactive dashboards built into Databricks that anyone in your account can view, filter, and explore.',
     useWhen:
-      'You want to share key metrics visually across teams without buying a separate BI tool.',
+      'You want to share live visual KPIs, scheduled reports, and Genie follow-ups across your organization without extra BI licenses.',
     description:
-      'Native, serverless business intelligence dashboards (`.lvdash.json`) built into Databricks. Query Unity Catalog Metric Views directly with `MEASURE()` for KPIs and breakdowns, use the low-code Metric View UI, enable cross-filtering and Dashboard Insights, and deploy via Asset Bundles.',
+      'Native serverless dashboards (`.lvdash.json`) featuring AI-assisted authoring, custom calculations & level-of-detail expressions, cross-filtering and drill-through, account-level sharing (even for users without workspace access), email/Slack subscriptions, iframe embedding, bundled Genie Agents, Git version control, and Declarative Automation Bundles deployment.',
     benefits: [
-      { title: 'No per-viewer licenses', detail: 'Share dashboards with your whole organization at no extra per-user cost.' },
-      { title: 'Uses your official metrics', detail: 'Charts read straight from metric views, so numbers match Genie and SQL.' },
-      { title: 'Explore by clicking', detail: 'Click a chart to filter the rest, drill down, and ask follow-up questions in Genie.' },
+      { title: 'Share across your whole account', detail: 'Publish to anyone registered in your Databricks account — even without workspace access — with no per-viewer fees.' },
+      { title: 'Reads straight from Metric Views', detail: 'Charts query Unity Catalog Metric Views directly so dashboard numbers match Genie Agents and SQL.' },
+      { title: 'AI authoring, custom math, and Genie', detail: 'Build charts with AI help, add custom level-of-detail calculations, and publish a Genie Agent alongside the dashboard.' },
+      { title: 'Schedules, subscriptions, and embedding', detail: 'Automate email/Slack digests, embed dashboards via iframes, and deploy via Declarative Automation Bundles.' },
     ],
     limitations: [
-      { title: 'Mix metrics and detail tables', detail: 'Use metric views for headline numbers and Gold tables for detailed lists and filters.' },
-      { title: 'The layout has rules', detail: "Dashboards use a six-column grid, and field names must exactly match the query's columns." },
-      { title: "Some metric views can't be extended", detail: "Metric views that take inputs can't be customized inside a dashboard." },
+      { title: 'Pair Metric Views with detail tables', detail: 'Use Metric Views for headline KPIs and Gold tables when widgets need row-level detail lists.' },
+      { title: 'Fixed grid and column contracts', detail: 'Widgets follow the dashboard grid layout and expect exact dataset column names.' },
+      { title: 'Plan refresh and caching', detail: 'Configure scheduled refreshes and dataset caching thoughtfully for large dashboards.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/dashboards/',
     docLabel: 'AI/BI Dashboards Documentation',
     quickQuestions: [
       {
-        label: '📊 How do dashboards use metric views?',
-        question: 'What is the recommended mixed dataset strategy (`MEASURE()` on Metric Views vs direct Gold SQL) when building an AI/BI Dashboard?',
+        label: '📊 How do dashboards work with Metric Views and Genie?',
+        question: 'How should I combine Metric Views (`MEASURE()`), Gold detail datasets, custom calculations, and embedded Genie Agents in an AI/BI Dashboard?',
       },
       {
-        label: '📦 How do I deploy a dashboard?',
-        question: 'How do I extract an `.lvdash.json` definition and deploy an AI/BI Dashboard with Databricks Asset Bundles?',
+        label: '📦 How do I deploy and share dashboards?',
+        question: 'How do I deploy an AI/BI Dashboard with Declarative Automation Bundles, share at the account level, or set up email/Slack subscriptions?',
       },
     ],
   },
 
   agents: {
-    name: 'Databricks Agents',
+    name: 'Agent Bricks (Databricks Agents)',
     badge: 'AI agents',
     summary:
-      'Tools for building, testing, and running AI assistants that can look up your company data and take actions safely.',
+      'Databricks’ end-to-end developer platform for building, running, evaluating, and governing production AI agents on your company data.',
     useWhen:
-      'You want an AI assistant that answers from your own data or completes multi-step tasks.',
+      'You want a reliable AI agent that reasons over your data, runs code safely, calls tools, and scales in production.',
     description:
-      'Build, evaluate, register, and deploy enterprise AI agents on Mosaic AI. Connect foundation models to governed Unity Catalog data, Genie Spaces, Vector Search, and MCP tools with full MLflow 3 observability and AI Gateway guardrails.',
+      'Agent Bricks is the Databricks agent developer platform. Build with any framework or harness, host stateful/stateless agents on Agent Runtime with durable crash-recovery execution (`DurableAgentServer` / AgentKit), run agent-written code safely in Databricks Sandbox, connect models via Unity Gateway, enrich context with Lakebase memory, MCP servers, Genie One MCP, and AI Search, and observe quality with MLflow Tracing & Evaluation.',
     benefits: [
-      { title: 'Grounded in your data', detail: 'Agents use Genie, saved functions, and document search over data in Unity Catalog.' },
-      { title: 'Build, test, and ship in one place', detail: 'Develop, evaluate, and deploy agents with built-in tracking at every step.' },
-      { title: 'Safe in production', detail: 'Usage limits and safety guardrails protect every deployed agent.' },
+      { title: 'Durable production runtime', detail: 'Host any agent framework on Agent Runtime with durable execution so long runs survive restarts and crashes.' },
+      { title: 'Safe code execution and governed tools', detail: 'Agents run code inside isolated Databricks Sandboxes and connect to Unity Catalog data, Genie One MCP, and AI Search.' },
+      { title: 'Built-in memory and sessions', detail: 'Managed agent memory backed by Lakebase recalls prior conversations to personalize responses and cut token costs.' },
+      { title: 'Unified governance and tracing', detail: 'Unity Gateway enforces model/MCP guardrails and rate limits while MLflow Tracing records every step in Unity Catalog.' },
     ],
     limitations: [
-      { title: 'Clear tool descriptions matter', detail: 'Agents choose tools from their descriptions, so vague ones lead to wrong choices.' },
-      { title: 'Multi-step tasks cost more', detail: 'Each extra tool call adds response time and AI model usage cost.' },
-      { title: 'User-level access needs setup', detail: "For agents to act with each user's permissions, credential passing must be configured." },
+      { title: 'Tool clarity drives accuracy', detail: 'Agents choose tools from their schemas and descriptions; vague tool definitions lead to misrouted calls.' },
+      { title: 'Multi-step loops add latency and cost', detail: 'Each reasoning turn and tool call increases response time and model token spend.' },
+      { title: 'Configure user-scoped access explicitly', detail: 'Ensure on-behalf-of-user permissions and Unity Gateway policies are set before production rollout.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/generative-ai/agent-framework/create-agent',
-    docLabel: 'Mosaic AI Agents Documentation',
+    docLabel: 'Agent Bricks & Agent Development Docs',
     quickQuestions: [
       {
-        label: '🤖 How do agents connect to my data?',
-        question: 'How do I wire a Mosaic AI Agent to query Genie Spaces, Unity Catalog Functions, and Vector Search?',
+        label: '🧱 What are the core pieces of Agent Bricks?',
+        question: 'How do Agent Runtime, DurableAgentServer, Databricks Sandbox, Unity Gateway, and Lakebase agent memory fit together in Agent Bricks?',
       },
       {
-        label: '🛡️ How are agents kept safe in production?',
-        question: 'How do Unity Catalog permissions, AI Gateway guardrails, and MLflow 3 monitoring work for Databricks Agents?',
+        label: '🛡️ How do I govern and query deployed agents?',
+        question: 'How do I govern models and MCP servers with Unity Gateway and call deployed agents via the Responses API or SQL?',
       },
     ],
   },
 
   agentFramework: {
-    name: 'Agent Framework',
+    name: 'Agent Runtime & Framework',
     badge: 'Build agents',
     summary:
-      'The coding toolkit for writing an AI agent in Python with the framework of your choice, then logging and deploying it on Databricks.',
+      'The coding and hosting stack for authoring agents in any Python framework, scaffolding with Agent Bricks CLI, and serving durable runs.',
     useWhen:
-      "You're ready to write the code for a custom agent and run it in production.",
+      "You're ready to write custom agent code locally (or with a coding agent) and deploy it to managed Databricks compute.",
     description:
-      'The Mosaic AI Agent Framework lets you author production-grade agents using the `ResponsesAgent` (recommended) or `ChatAgent` interfaces. Framework-agnostic (LangGraph, OpenAI Agents SDK, LlamaIndex, custom Python) with automatic MLflow 3 signature inference and native Playground, Evaluation, and Apps compatibility.',
+      'Develop agents locally with the Agent Bricks CLI using any framework or harness (LangGraph, OpenAI Agents SDK, custom Python, `ResponsesAgent`). Serve synchronous, streaming, and background runs with crash recovery via `DurableAgentServer` on Agent Runtime, connect frontier or open models through Unity Gateway with one API, and trace every step in MLflow.',
     benefits: [
-      { title: 'Use any framework', detail: 'Works with LangGraph, the OpenAI Agents SDK, LlamaIndex, or plain Python.' },
-      { title: 'Works with built-in tools', detail: 'Your agent plugs straight into the AI Playground, evaluation tools, and Databricks Apps.' },
-      { title: 'A simple path to production', detail: 'Log, register, and deploy the agent in a few standard steps.' },
+      { title: 'Bring any framework or harness', detail: 'Use LangGraph, OpenAI Agents SDK, or custom Python — plus Agent Bricks CLI to scaffold and iterate locally.' },
+      { title: 'Crash-resilient durable serving', detail: 'Run synchronous, streaming, or long-running background agent jobs that recover cleanly from restarts.' },
+      { title: 'Swap models without changing code', detail: 'Call frontier and open models through Unity Gateway using one unified API.' },
+      { title: 'Query via API, Responses API, or SQL', detail: 'Invoke deployed agents from apps, services, or directly from SQL queries.' },
     ],
     limitations: [
-      { title: 'Requires Python skills', detail: 'Custom interfaces need comfort with Python and streaming responses.' },
-      { title: 'Quality depends on the model', detail: 'How well the agent reasons and picks tools depends on the AI model behind it.' },
-      { title: 'No memory by default', detail: 'Agents forget past conversations unless you add Lakebase Memory.' },
+      { title: 'Requires Python engineering comfort', detail: 'Custom agent architectures and streaming servers require solid Python development skills.' },
+      { title: 'Reasoning depends on model selection', detail: 'Tool-calling reliability and latency vary significantly across frontier and open models.' },
+      { title: 'Stateful memory must be wired in', detail: 'Enable Lakebase-backed agent memory and sessions if your agent needs continuity across turns.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/generative-ai/agent-framework/create-agent',
-    docLabel: 'Mosaic AI Agent Framework Docs',
+    docLabel: 'Develop & Deploy Agents on Databricks',
     quickQuestions: [
       {
-        label: '🧱 Which agent interface should I use?',
-        question: 'What are the advantages of building with `ResponsesAgent` in the Mosaic AI Agent Framework and how does it handle streaming and tool calls?',
+        label: '🧱 How do Agent Bricks CLI and DurableAgentServer work?',
+        question: 'How do I scaffold a local agent with Agent Bricks CLI, serve it with `DurableAgentServer`, and deploy it to Agent Runtime?',
       },
       {
-        label: '🚀 How do I deploy my agent?',
-        question: 'What are the steps to log a `ResponsesAgent` with MLflow 3, register it in Unity Catalog, and deploy it?',
+        label: '🔌 How do I switch models with Unity Gateway?',
+        question: 'How does Unity Gateway let my agent call frontier and open models with one API and enforce rate limits and guardrails?',
       },
     ],
   },
@@ -705,163 +725,168 @@ export const serviceData: Record<string, ServiceInfo> = {
     name: 'Tools & MCP',
     badge: 'Agent tools',
     summary:
-      'A standard way to plug tools into AI agents, using the open Model Context Protocol (MCP), so they can query data, search documents, or call other services.',
+      'The open Model Context Protocol (MCP) standard for plugging governed data, Genie One, search, and external apps into AI agents.',
     useWhen:
-      'Your agent needs to do more than chat, like querying data, searching documents, or using another app.',
+      'Your agent needs to query governed data, search documents, call business tools, or connect to external SaaS apps.',
     description:
-      'Connect agents to enterprise capabilities via the standardized Model Context Protocol (MCP). Supports three server architectures on Databricks: **Managed MCP** (Unity Catalog Functions, Vector Search, Genie Spaces, DBSQL), **External MCP** (OAuth third-party services), and **Custom MCP** (hosted on Databricks Apps).',
+      'Connect agents to enterprise tools through the Model Context Protocol (MCP), governed by Unity Gateway. Supports **Managed MCP** (Unity Catalog Functions, AI Search, Genie Agents, Genie One MCP server, DBSQL), **External MCP** (OAuth connections to third-party services like Slack or Google Drive), and **Custom MCP** servers hosted on Databricks Apps.',
     benefits: [
-      { title: 'One standard for all tools', detail: 'Agents find and use tools the same way, whichever framework you build with.' },
-      { title: 'Ready-made Databricks tools', detail: 'Built-in servers give agents Genie, search, SQL, and functions with no setup.' },
-      { title: 'Respects user permissions', detail: "Tools run with each user's own access, governed by Unity Catalog." },
+      { title: 'One open standard across frameworks', detail: 'Discover and invoke tools consistently whether your agent runs in Agent Bricks, Genie, or an IDE.' },
+      { title: 'Ready-made Databricks MCP servers', detail: 'Plug directly into Genie One MCP, Unity Catalog Functions, AI Search, and SQL with zero server code.' },
+      { title: 'Governed by Unity Gateway', detail: 'Apply centralized permissions, rate limits, usage tracking, and guardrails across MCP servers and skills.' },
+      { title: 'Respects each user’s permissions', detail: 'On-behalf-of-user OAuth ensures tools only access data the signed-in user is allowed to see.' },
     ],
     limitations: [
-      { title: 'Outside tools need setup', detail: 'Third-party services need a secure connection and sign-in configured first.' },
-      { title: 'Custom servers are more to run', detail: 'Hosting your own tool server means deploying and maintaining a separate app.' },
-      { title: 'Too many tools slow agents down', detail: 'Every tool adds to what the agent must read; give each agent only what it needs.' },
+      { title: 'External services need OAuth setup', detail: 'Third-party MCP connections require configuring secure credentials and workspace network access.' },
+      { title: 'Custom MCP servers are apps to maintain', detail: 'Hosting custom business logic as an MCP server means deploying and maintaining a Databricks App.' },
+      { title: 'Too many tools hurt selection', detail: 'Expose only the focused tools each agent needs so prompts stay lean and tool choice stays sharp.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/generative-ai/agent-framework/mcp',
-    docLabel: 'MCP on Databricks Documentation',
+    docLabel: 'MCP Servers & Agent Tools Docs',
     quickQuestions: [
       {
-        label: '🔌 Which kind of tool server do I need?',
-        question: 'What is the difference between Managed, External, and Custom MCP servers on Databricks and when should I use each?',
+        label: '🔌 Which MCP server type should I choose?',
+        question: 'When should I use Databricks-managed MCP (including Genie One MCP), External MCP, or a Custom MCP server on Databricks Apps?',
       },
       {
-        label: '🔐 How do tools respect user permissions?',
-        question: 'How do MCP tools enforce Unity Catalog permissions using on-behalf-of-user authentication?',
+        label: '🔐 How does Unity Gateway govern MCP tools?',
+        question: 'How do Unity Gateway and on-behalf-of-user OAuth govern MCP server access, permissions, and usage tracking?',
       },
     ],
   },
 
   lakebaseMemory: {
-    name: 'Lakebase Memory',
+    name: 'Lakebase Memory & Sessions',
     badge: 'Agent memory',
     summary:
-      'Lets AI agents remember the current conversation and recall facts about users across sessions, stored in your Lakebase database.',
+      'Managed short-term session state and long-term memory backed by Lakebase so agents remember conversations and user context.',
     useWhen:
-      "Your agent should remember what was said earlier, or recall a user's preferences next time.",
+      'Your agent needs to keep multi-turn conversation state or recall learned facts across sessions to personalize answers.',
     description:
-      'Persist stateful agent memory on Lakebase Postgres. **Short-term memory** uses a LangGraph (or OpenAI Agents SDK) Postgres checkpointer keyed by `thread_id` for multi-turn continuity; **long-term memory** extracts user insights into Lakebase tables indexed with `lakebase_vector` or Mosaic AI Vector Search.',
+      'Managed agent memory and sessions backed by Lakebase Postgres. Short-term session checkpoints persist multi-turn conversation state per `thread_id` (supporting LangGraph, OpenAI Agents SDK, and AgentKit), while long-term memory stores and retrieves distilled user insights to personalize future interactions and reduce prompt token costs.',
     benefits: [
-      { title: 'Remembers the conversation', detail: 'Each conversation is saved, so follow-up questions keep their context.' },
-      { title: 'Recalls users over time', detail: 'Important facts and preferences are stored and found again in later sessions.' },
-      { title: 'No extra database needed', detail: 'Uses the Lakebase database you already have instead of a separate memory store.' },
+      { title: 'Multi-turn conversation continuity', detail: 'Saves session state cleanly so users can pick up complex conversations right where they left off.' },
+      { title: 'Learns and recalls across sessions', detail: 'Stores user preferences and key facts so agents personalize future answers without re-asking.' },
+      { title: 'Reduces token costs', detail: 'Recalling compact learned memories avoids re-stuffing long historical transcripts into every prompt.' },
+      { title: 'Backed by Lakebase Postgres', detail: 'Runs on the same managed, autoscaling Lakebase database you already use — no extra memory store required.' },
     ],
     limitations: [
-      { title: 'Long-term memory takes an extra step', detail: 'Facts must be summarized and saved in a separate background step.' },
-      { title: 'Memory keeps growing', detail: "Set cleanup rules so old conversations don't pile up forever." },
-      { title: 'Plan for many users at once', detail: 'Configure database connections carefully so many simultaneous chats do not overload it.' },
+      { title: 'Long-term extraction adds a step', detail: 'Distilling facts into long-term memory happens asynchronously after turns, not instantaneously.' },
+      { title: 'Set retention policies', detail: 'Define cleanup rules for old sessions and memories so stored state stays tidy and compliant.' },
+      { title: 'Size connections for concurrency', detail: 'Use proper connection pooling and autoscaling settings when many users chat simultaneously.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/oltp/projects/lakehouse-integrations',
-    docLabel: 'Lakebase Agent State & Memory Docs',
+    docLabel: 'Lakebase Agent Memory & Integrations Docs',
     quickQuestions: [
       {
-        label: '🧠 Short-term vs long-term memory?',
-        question: 'How do I implement both short-term `thread_id` checkpointing and long-term semantic memory on Lakebase Postgres?',
+        label: '🧠 Short-term sessions vs long-term memory?',
+        question: 'How do short-term session checkpointing (`thread_id`) and long-term memory stores work on Lakebase Postgres?',
       },
       {
-        label: '⚡ How do I keep memory fast and tidy?',
-        question: 'What are the best practices for Postgres connection pooling and checkpoint retention when using Lakebase Memory?',
+        label: '⚡ How do I scale memory for many concurrent users?',
+        question: 'What are best practices for connection pooling, retention policies, and Lakebase autoscaling for production agent memory?',
       },
     ],
   },
 
   mlflowPromptRegistry: {
     name: 'Prompt Registry',
-    badge: 'Prompt versions',
+    badge: 'Prompt versions · Beta',
     summary:
-      'A version history for the instructions (prompts) you give AI models, so you can change, compare, and roll back prompts without redeploying your app.',
+      'Git-style version control for AI prompts in Unity Catalog so you can test, compare, and roll back prompt changes without redeploying code.',
     useWhen:
-      "You're improving an agent's prompts and want to test changes safely before users see them.",
+      "You're iterating on agent instructions and want to benchmark prompt versions before promoting them to production.",
     description:
-      'MLflow 3 Prompt Registry provides Git-style version control for prompt templates in Unity Catalog, complete with mutable deployment aliases (`@production`, `@staging`). Decouple prompts from agent code so you can iterate, evaluate, and roll back prompts without redeploying.',
+      'MLflow 3 Prompt Registry (Beta) provides versioned prompt templates governed in Unity Catalog (`mlflow.genai.register_prompt` / `load_prompt`) with mutable aliases (`@staging`, `@production`). Pair prompt versions directly with Unity Catalog evaluation datasets and `mlflow.genai.evaluate()` to compare pass rates before switching live traffic.',
     benefits: [
-      { title: 'Full version history', detail: 'Every prompt change is saved, and you can compare any two versions side by side.' },
-      { title: 'Switch versions without redeploying', detail: 'Point a label like "production" at a version, and agents pick it up automatically.' },
-      { title: 'Linked to test results', detail: 'Each version connects to the evaluation runs that tested it.' },
+      { title: 'Full version history with commit notes', detail: 'Every prompt edit is tracked in Unity Catalog so you can audit changes and compare versions side by side.' },
+      { title: 'Update live prompts without redeploying', detail: 'Move deployment aliases like `@production` to roll out or roll back prompts instantly.' },
+      { title: 'Side-by-side evaluation comparisons', detail: 'Run the exact same evaluation dataset and judges across prompt versions to pick the winner objectively.' },
+      { title: 'Governed in Unity Catalog', detail: 'Prompts inherit catalog and schema privileges alongside the datasets and models they power.' },
     ],
     limitations: [
-      { title: 'Needs an up-to-date MLflow', detail: 'Requires a recent MLflow release with prompt support in Unity Catalog.' },
-      { title: 'Labels change live behavior', detail: 'Moving the production label changes what users see immediately, so test first.' },
-      { title: 'Keep placeholders compatible', detail: 'Placeholders in a prompt must keep matching the values your code fills in.' },
+      { title: 'Beta feature requiring MLflow 3.1+', detail: 'Requires MLflow 3.1.0+ and `CREATE FUNCTION`, `EXECUTE`, and `MANAGE` privileges on the target schema.' },
+      { title: 'Aliases affect live traffic immediately', detail: 'Reassigning `@production` changes live responses right away, so always evaluate in staging first.' },
+      { title: 'Keep template variables compatible', detail: 'Placeholder names in updated prompt templates must keep matching the arguments your agent passes.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/mlflow3/genai/prompt-version-mgmt/prompt-registry/evaluate-prompts',
     docLabel: 'MLflow 3 Prompt Registry Docs',
     quickQuestions: [
       {
-        label: '🏷️ How do I promote a prompt to production?',
-        question: 'How do I register a prompt in MLflow 3, promote it with `@staging` and `@production` aliases, and load it inside an agent?',
+        label: '🏷️ How do I register and promote a prompt?',
+        question: 'How do I register a prompt in MLflow 3 Prompt Registry, test versions with `mlflow.genai.evaluate()`, and promote with aliases?',
       },
       {
         label: '🔄 How do I compare two prompt versions?',
-        question: 'How do I run `mlflow.genai.evaluate()` across two different Prompt Registry versions before promoting to `@production`?',
+        question: 'How do I build a Unity Catalog evaluation dataset and boolean `make_judge` scorer to compare two Prompt Registry versions?',
       },
     ],
   },
 
   mlflowEval: {
-    name: 'MLflow Evaluation',
+    name: 'MLflow Evaluation & Tracing',
     badge: 'Quality testing',
     summary:
-      'Repeatable tests for AI agents that score answers automatically, using AI judges and your own rules, plus review by experts.',
+      'Automated quality tests and step-by-step traces for AI agents using built-in AI judges, custom pass/fail scorers, and expert review.',
     useWhen:
-      'You need proof an agent gives correct, safe answers before releasing or changing it.',
+      'You want objective proof an agent is accurate, grounded, and safe before shipping a model, tool, or prompt change.',
     description:
-      'Systematic quality gates for GenAI agents using `mlflow.genai.evaluate()`. Curate repeatable evaluation datasets in Unity Catalog, score responses with built-in and custom LLM judges (`Correctness`, `RetrievalGroundedness`, `Guidelines`, code scorers), and collect SME sign-off in the Review App.',
+      'Comprehensive GenAI observability and evaluation in MLflow 3. Record every agent step with MLflow Tracing (storable and governable at scale in Unity Catalog), curate repeatable evaluation datasets, and run `mlflow.genai.evaluate()` with built-in judges (`Correctness`, `Safety`, `RetrievalGroundedness`), custom pass/fail judges (`make_judge` with `feedback_value_type=bool`), code scorers, and SME feedback.',
     benefits: [
-      { title: 'Repeatable test sets', detail: 'Saved question sets let you compare agent versions fairly, like for like.' },
-      { title: 'Automatic AI judges', detail: 'Built-in judges score correctness, safety, and whether answers stick to the sources.' },
-      { title: 'See exactly what went wrong', detail: 'Step-by-step traces show which tool call or lookup caused a bad answer.' },
+      { title: 'Repeatable evaluation datasets', detail: 'Save test cases and expected facts in Unity Catalog so every agent version is judged fairly.' },
+      { title: 'Built-in and custom pass/fail judges', detail: 'Combine built-in correctness and safety judges with custom boolean rules tailored to your business.' },
+      { title: 'Step-by-step trace debugging', detail: 'MLflow Tracing captures every prompt, retrieval, and tool call so you see the exact root cause of failures.' },
+      { title: 'Human expert feedback loop', detail: 'Collect domain expert sign-off on real traces alongside automated scores before promoting to production.' },
     ],
     limitations: [
-      { title: 'Judging has a cost', detail: 'AI judges use model calls, which add cost to every test run.' },
-      { title: 'Tests must keep growing', detail: 'Add new real-world cases over time so tests reflect what users actually ask.' },
-      { title: 'Vague rules give noisy scores', detail: 'Write specific, clear judging rules to get consistent pass or fail results.' },
+      { title: 'LLM judges consume model calls', detail: 'Automated AI judging adds token cost and runtime to every evaluation sweep.' },
+      { title: 'Datasets need continuous curation', detail: 'Add newly discovered production edge cases over time so tests stay representative.' },
+      { title: 'Ambiguous criteria yield noisy scores', detail: 'Write crisp boolean pass/fail judge instructions for reliable version-to-version comparisons.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/concepts/judges',
     docLabel: 'MLflow 3 Evaluation & Judges Docs',
     quickQuestions: [
       {
-        label: '⚖️ Which kind of judge should I use?',
-        question: 'When should I use built-in MLflow 3 judges (`Correctness`, `RetrievalGroundedness`), `Guidelines` judges, or custom Python code scorers?',
+        label: '⚖️ Built-in judges vs make_judge vs code scorers?',
+        question: 'When should I use built-in MLflow 3 judges (`Correctness`, `Safety`), custom boolean `make_judge`, or Python `@scorer` functions?',
       },
       {
-        label: '👥 How do experts review answers?',
-        question: 'How do domain experts use the MLflow Review App to inspect traces and sign off on agent quality before promotion?',
+        label: '🔍 How do Unity Catalog traces help debugging?',
+        question: 'How do MLflow Tracing in Unity Catalog and SME feedback help diagnose agent tool-calling or grounding failures?',
       },
     ],
   },
 
   mlflowMonitoring: {
     name: 'Production Monitoring',
-    badge: 'Live quality checks',
+    badge: 'Live quality · Beta',
     summary:
-      'Keeps watching an AI agent after launch, logging real conversations and automatically scoring a sample of them for quality.',
+      'Continuously monitors live agent traces in the background using your MLflow scorers and multi-turn judges at a configurable sample rate.',
     useWhen:
-      'Your agent is live and you want to catch quality drops before users notice.',
+      'Your agent is serving real users and you want to catch quality, safety, or conversation drift before users complain.',
     description:
-      'Continuous quality and drift observability in production. Capture every live request, response, and trace via **AI Gateway-enabled inference tables**, then attach **MLflow 3 scheduled scorers** (`scorer.register()` / `.start()`) at a configurable sampling rate (`0.0–1.0`) to grade live traffic automatically.',
+      'MLflow 3 Production Monitoring (Beta) runs scheduled scorers (built-in judges, custom `@scorer` functions, and multi-turn conversation judges) against incoming agent traces using `scorer.register()` and `.start(sampling_config=ScorerSamplingConfig(sample_rate=..., filter_string=...))`. Supports Unity Catalog trace tables via `set_databricks_monitoring_sql_warehouse_id()` and feeds monitoring dashboards.',
     benefits: [
-      { title: 'Every request logged', detail: 'Full requests, responses, and traces are saved to tables you can query.' },
-      { title: 'Live traffic scored automatically', detail: 'The same judges used in testing grade real conversations, without redeploying.' },
-      { title: 'You control the cost', detail: 'Score anything from a small sample to all traffic to balance coverage and cost.' },
+      { title: 'Reuse dev scorers in production', detail: 'Run the exact same built-in judges, custom scorers, and multi-turn conversation judges on live traffic.' },
+      { title: 'Flexible sampling and trace filtering', detail: 'Set `sample_rate` (e.g. 100% for safety, 5–20% for heavy judges) and filter traces by status or time.' },
+      { title: 'Evaluates full multi-turn conversations', detail: 'Multi-turn judges assess entire user sessions and attach feedback directly to session traces.' },
+      { title: 'Built-in quality trend dashboards', detail: 'Track live pass rates and inspect individual flagged traces in your MLflow experiment.' },
     ],
     limitations: [
-      { title: 'Up to 20 scorers', detail: 'Each experiment supports at most 20 scheduled scorers.' },
-      { title: 'Use the newer logging tables', detail: 'Older inference tables are retired; use the AI Gateway versions instead.' },
-      { title: 'Scores arrive with a delay', detail: 'Scoring runs in the background, a few minutes behind live traffic.' },
+      { title: 'Up to 20 scorers per experiment', detail: 'Each MLflow experiment supports at most 20 active scheduled scorers at one time.' },
+      { title: 'UC traces need a SQL warehouse tag', detail: 'When storing traces in Unity Catalog, configure a SQL warehouse ID on the experiment before starting scorers.' },
+      { title: 'Background lag and serialization rules', detail: 'Allow 15–20 minutes for initial results; custom `@scorer` functions must inline imports and register from a notebook.' },
     ],
     docUrl: 'https://docs.databricks.com/aws/en/mlflow3/genai/eval-monitor/run-scorer-in-prod',
     docLabel: 'MLflow 3 Production Monitoring Docs',
     quickQuestions: [
       {
-        label: '📈 How do I start scoring live traffic?',
-        question: 'How do I enable AI Gateway inference tables and register an MLflow 3 scheduled scorer with `sample_rate` on production traffic?',
+        label: '📈 How do I schedule scorers on live traces?',
+        question: 'How do I configure `set_databricks_monitoring_sql_warehouse_id()` and register/start MLflow 3 production scorers with `ScorerSamplingConfig`?',
       },
       {
-        label: '⚠️ What limits and costs should I plan for?',
-        question: 'What are the scorer limits per experiment, sampling rate best practices, and AI Gateway requirements for production monitoring?',
+        label: '⚠️ What serialization and sampling rules apply?',
+        question: 'What are the best practices for `sample_rate`, `filter_string`, multi-turn judges, and custom `@scorer` serialization in production monitoring?',
       },
     ],
   },
