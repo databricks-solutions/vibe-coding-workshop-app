@@ -225,3 +225,32 @@ export function writeBuildLayoutMode(mode: BuildLayoutMode): void {
     /* ignore */
   }
 }
+
+/**
+ * Scroll the Build Studio viewport container back to the top.
+ *
+ * The `/` route scrolls inside `<main> -> <div className="flex-1 overflow-auto ...">`
+ * rather than `window`, so `window.scrollTo` alone is a no-op. Resetting both
+ * keeps stage and step transitions anchored cleanly at the top of the page.
+ */
+export function scrollWorkspaceToTop(behavior: ScrollBehavior = 'auto'): void {
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const effective: ScrollBehavior = prefersReducedMotion ? 'auto' : behavior;
+
+  if (typeof document !== 'undefined') {
+    const scroller = document.querySelector<HTMLElement>('main .overflow-auto');
+    if (scroller) {
+      if (effective === 'auto') {
+        scroller.scrollTop = 0;
+      } else {
+        scroller.scrollTo({ top: 0, behavior: effective });
+      }
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: effective });
+  }
+}

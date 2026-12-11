@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { ColorType } from '../constants/colorClasses';
 import { ReadOnlyProvider } from '../contexts/ReadOnlyContext';
@@ -21,6 +21,7 @@ import {
   assistantDisplayName,
   initialBuildStage,
   readBuildLayoutMode,
+  scrollWorkspaceToTop,
   sectionsForBuildStage,
   writeBuildLayoutMode,
   type BuildLayoutMode,
@@ -481,6 +482,17 @@ export function WorkflowDiagram({
   const [showOverview, setShowOverview] = useState(false);
   const [focusStage, setFocusStage] = useState<BuildStageId>('define');
   const stageInitializedFor = useRef<string | null>(null);
+  const prevFocusStageRef = useRef<BuildStageId>(focusStage);
+
+  // Always land at the top of the workspace scroll container when switching Focus stages
+  useLayoutEffect(() => {
+    if (layoutMode !== 'focus') return;
+    if (prevFocusStageRef.current === focusStage) return;
+    prevFocusStageRef.current = focusStage;
+    scrollWorkspaceToTop('auto');
+    const raf = window.requestAnimationFrame(() => scrollWorkspaceToTop('auto'));
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusStage, layoutMode]);
 
   // Reset wizard + UI state when session changes (component doesn't unmount on "Start New Session")
   const prevSessionId = useRef(sessionId);
@@ -722,7 +734,7 @@ export function WorkflowDiagram({
     setShowSectionDetail(false);
 
     if (layoutMode === 'focus') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollWorkspaceToTop('auto');
       return;
     }
 
@@ -758,7 +770,7 @@ export function WorkflowDiagram({
     setShowSectionDetail(false);
     if (layoutMode === 'focus') {
       setFocusStage('plan');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollWorkspaceToTop('auto');
       return;
     }
     setTimeout(() => {
@@ -3555,7 +3567,7 @@ export function WorkflowDiagram({
         activeStage={focusStage}
         onSelectStage={nextStage => {
           setFocusStage(nextStage);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          scrollWorkspaceToTop('auto');
         }}
         layoutMode={layoutMode}
         onLayoutModeChange={setLayoutMode}
@@ -3610,7 +3622,7 @@ export function WorkflowDiagram({
                     type="button"
                     onClick={() => {
                       setFocusStage('plan');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      scrollWorkspaceToTop('auto');
                     }}
                     className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-all"
                   >
@@ -3676,7 +3688,7 @@ export function WorkflowDiagram({
                   type="button"
                   onClick={() => {
                     setFocusStage('define');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    scrollWorkspaceToTop('auto');
                   }}
                   className="group inline-flex items-center gap-1.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
@@ -3729,17 +3741,17 @@ export function WorkflowDiagram({
                 onProgressChange={onProgressChange}
                 onJumpToPlan={() => {
                   setFocusStage('plan');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  scrollWorkspaceToTop('auto');
                 }}
                 onAdvanceStage={() => {
                   if (focusStage === 'build' && hasIterateStage) {
                     setFocusStage('iterate');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    scrollWorkspaceToTop('auto');
                   }
                 }}
                 onPreviousStage={() => {
                   setFocusStage(focusStage === 'iterate' ? 'build' : 'plan');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  scrollWorkspaceToTop('auto');
                 }}
                 hasNextStage={focusStage === 'build' && hasIterateStage}
                 nextStageLabel="Iterate"

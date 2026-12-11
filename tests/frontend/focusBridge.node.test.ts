@@ -4,6 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   assistantDisplayName,
@@ -11,6 +12,7 @@ import {
   initialBuildStage,
   isLaptopAssistant,
   pieceForTag,
+  scrollWorkspaceToTop,
   sectionsForBuildStage,
   stageForSection,
   stepModesFor,
@@ -146,4 +148,44 @@ test('flattenSectionSteps preserves section order and tags each step with its se
       ['build', 10],
     ],
   );
+});
+
+test('scrollWorkspaceToTop resets main .overflow-auto scrollTop and WorkflowDiagram uses it for Focus stage transitions', () => {
+  const scrollerCalls: Array<{ top: number; behavior: ScrollBehavior }> = [];
+  const fakeScroller = {
+    scrollTop: 840,
+    scrollTo(opts: { top: number; behavior: ScrollBehavior }) {
+      scrollerCalls.push(opts);
+      this.scrollTop = opts.top;
+    },
+  };
+  const windowCalls: Array<{ top: number; behavior: ScrollBehavior }> = [];
+
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  try {
+    (globalThis as unknown as { document: unknown }).document = {
+      querySelector: (sel: string) => (sel === 'main .overflow-auto' ? fakeScroller : null),
+    };
+    (globalThis as unknown as { window: unknown }).window = {
+      scrollTo: (opts: { top: number; behavior: ScrollBehavior }) => windowCalls.push(opts),
+      matchMedia: () => ({ matches: false }),
+    };
+
+    scrollWorkspaceToTop('auto');
+    assert.equal(fakeScroller.scrollTop, 0);
+    assert.deepEqual(windowCalls.at(-1), { top: 0, behavior: 'auto' });
+
+    fakeScroller.scrollTop = 520;
+    scrollWorkspaceToTop('smooth');
+    assert.equal(fakeScroller.scrollTop, 0);
+    assert.deepEqual(scrollerCalls.at(-1), { top: 0, behavior: 'smooth' });
+  } finally {
+    (globalThis as unknown as { document: unknown }).document = origDoc;
+    (globalThis as unknown as { window: unknown }).window = origWin;
+  }
+
+  const diagramSrc = readFileSync(new URL('../../src/components/WorkflowDiagram.tsx', import.meta.url), 'utf-8');
+  assert.doesNotMatch(diagramSrc, /window\.scrollTo\(/);
+  assert.match(diagramSrc, /scrollWorkspaceToTop\(/);
 });

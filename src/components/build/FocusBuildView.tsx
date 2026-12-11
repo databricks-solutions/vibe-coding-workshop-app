@@ -31,6 +31,7 @@ import {
   assistantDisplayName,
   isLaptopAssistant,
   pieceForTag,
+  scrollWorkspaceToTop,
   sectionsForBuildStage,
   stepModesFor,
   type ArchitecturePiece,
@@ -223,7 +224,6 @@ export function FocusBuildView({
   const [setupByHand, setSetupByHand] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
-  const topRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!howOpen && !drawerOpen) return;
@@ -247,7 +247,10 @@ export function FocusBuildView({
     if (activeStep !== PREREQ_STEP && completedSteps.has(activeStep)) {
       const nextOpen = order.find(n => !isDone(n) && !isSkipped(n));
       if (nextOpen !== undefined && nextOpen !== activeStep) {
-        const timer = window.setTimeout(() => setActiveStep(nextOpen), 0);
+        const timer = window.setTimeout(() => {
+          setActiveStep(nextOpen);
+          scrollWorkspaceToTop('smooth');
+        }, 0);
         return () => window.clearTimeout(timer);
       }
     }
@@ -272,7 +275,7 @@ export function FocusBuildView({
   const goToStep = (n: number) => {
     setActiveStep(n);
     setDrawerOpen(false);
-    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.requestAnimationFrame(() => scrollWorkspaceToTop('smooth'));
   };
 
   const goNext = () => {
@@ -356,7 +359,7 @@ export function FocusBuildView({
   }
 
   return (
-    <div ref={topRef} className="w-full space-y-5">
+    <div className="w-full space-y-5">
       {/* Full-Width Top Segmented Chapter Progress Strip */}
       <div className="rounded-2xl border border-border/80 bg-card studio-sheet px-5 py-4 space-y-3.5">
         <div className="flex items-start gap-4">
