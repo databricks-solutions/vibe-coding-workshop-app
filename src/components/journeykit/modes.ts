@@ -88,7 +88,7 @@ export const MODE_CONFIG: Record<JourneyMode, ModeConfig> = {
     },
     approveLabel: (step, prefilled) => (prefilled ? 'Looks right' : step === 'brief' ? 'Lock it in' : step === 'questions' ? 'Use these questions' : 'Looks good'),
     briefOutcomes: false,
-    caseSource: 'Insights',
+    caseSource: 'Idea-to-Build',
     trail: {
       briefMarker: 'summit',
       beyond: { label: 'Build & deploy', hint: 'Analyze data → Build → Deploy' },

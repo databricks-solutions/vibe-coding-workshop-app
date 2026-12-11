@@ -854,7 +854,7 @@ export function AnalyticsDashboard() {
         {ideas && ideas.total > 0 && (
           <div className="mb-6">
             <div className="text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.1em] mb-2 px-1">
-              Insights
+              Idea-to-Build
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <StatCard
@@ -862,7 +862,7 @@ export function AnalyticsDashboard() {
                 value={ideas.total}
                 icon={Lightbulb}
                 accent="bg-amber-500/10 text-amber-500"
-                subtitle={`${ideas.byMode.ideate} Ideate · ${ideas.byMode.insights} Insights`}
+                subtitle={`${ideas.byMode.ideate} Idea Studio · ${ideas.byMode.insights} Idea-to-Build`}
               />
               <StatCard
                 label="Briefs Written"
@@ -883,14 +883,14 @@ export function AnalyticsDashboard() {
                 value={ideas.funnel.insights.brief ?? 0}
                 icon={Mountain}
                 accent="bg-sky-500/10 text-sky-500"
-                subtitle="Insights ideas past base camp"
+                subtitle="Idea-to-Build ideas past base camp"
               />
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-3">
               {(['ideate', 'insights'] as const).map(mode => (
                 <HorizontalBarList
                   key={mode}
-                  title={mode === 'ideate' ? 'Ideate Funnel' : 'Insights Funnel'}
+                  title={mode === 'ideate' ? 'Idea Studio Funnel' : 'Idea-to-Build Funnel'}
                   subtitle={`Ideas that cleared each stop (of ${ideas.byMode[mode]})`}
                   items={stepsFor(mode).map(st => ({ label: st.label, count: ideas.funnel[mode][st.key] ?? 0 }))}
                   emptyMessage="No ideas yet."

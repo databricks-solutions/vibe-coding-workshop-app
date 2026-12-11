@@ -1465,7 +1465,7 @@ export default function App() {
       status: 'committed',
       approved,
       ...(target === 'insights' ? { lockedAt: idea.lockedAt ?? now, genieQuestions: questions, genieQuestionSources: sources, genieAlternates: alternates } : {}),
-      decisions: [...idea.decisions, { at: now, text: `Started building in ${target === 'insights' ? 'Insights' : 'the Technical workflow'}` }],
+      decisions: [...idea.decisions, { at: now, text: `Started building in ${target === 'insights' ? 'Idea-to-Build' : 'the Technical workflow'}` }],
     }), target);
     finishSessionLoading();
     if (!newId) return;
@@ -1964,7 +1964,7 @@ export default function App() {
                 <div className="max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto">
                   {linkedIdea && !isSessionLoading && <BuildLinkBar idea={linkedIdea} readOnly={readOnly} />}
                   {viewMode === 'insights' ? (
-                    <Suspense fallback={<PageLoader label="Loading Insights…" />}>
+                    <Suspense fallback={<PageLoader label="Loading Idea-to-Build…" />}>
                       <InsightsFlow
                         sessionId={sessionId}
                         isSessionLoaded={!isSessionLoading}

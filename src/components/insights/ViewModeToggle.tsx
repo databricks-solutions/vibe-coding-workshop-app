@@ -10,7 +10,7 @@ const PathChooserModal = lazy(() => import('./PathChooserModal'));
 
 const OPTIONS: { id: WorkflowViewMode; label: string; icon: typeof Code2; hint: string; beta?: boolean }[] = [
   { id: 'technical', label: 'Technical', icon: Code2, hint: 'The full workshop: apps, pipelines, agents and every option' },
-  { id: 'insights', label: 'Insights', icon: Sparkles, hint: 'A simpler path: get answers and dashboards from data you already have', beta: true },
+  { id: 'insights', label: 'Idea-to-Build', icon: Sparkles, hint: 'Shape an idea step by step, pick your data, and build a Genie and dashboard', beta: true },
 ];
 
 export function ViewModeToggle({ mode, onChange }: { mode: WorkflowViewMode; onChange: (m: WorkflowViewMode) => void }) {
@@ -36,7 +36,7 @@ export function ViewModeToggle({ mode, onChange }: { mode: WorkflowViewMode; onC
               aria-label={`${name} view`}
               title={`${name}: ${opt.hint}`}
               onClick={() => onChange(opt.id)}
-              className={`relative z-10 flex items-center gap-1.5 h-8 px-2 2xl:px-3 rounded-md text-ui-sm font-medium transition-colors ${
+              className={`relative z-10 flex items-center gap-1.5 h-8 px-2 2xl:px-3 rounded-md text-ui-sm font-medium whitespace-nowrap transition-colors ${
                 active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -58,7 +58,7 @@ export function ViewModeToggle({ mode, onChange }: { mode: WorkflowViewMode; onC
       </div>
       <button
         onClick={() => setComparing(true)}
-        title="Compare paths: see every stage of Insights and Technical"
+        title="Compare paths: see every stage of Idea-to-Build and Technical"
         aria-label="Compare paths"
         className="flex items-center justify-center h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
       >

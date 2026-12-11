@@ -131,7 +131,7 @@ export function ReviewDialog({ idea, onClose, onStartBuild, onDecided }: Props) 
             </p>
             <p className="text-ui-sm text-muted-foreground mt-1 max-w-sm mx-auto">
               {done === 'approve'
-                ? 'This revision is cleared. Start the Insights build now, or pick it up later from My Ideas.'
+                ? 'This revision is cleared. Start the Idea-to-Build project now, or pick it up later from My Ideas.'
                 : 'The owner sees your note on their idea and can revise and resubmit.'}
             </p>
             <div className="flex flex-wrap justify-center gap-2 mt-6">

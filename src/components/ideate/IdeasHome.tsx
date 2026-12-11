@@ -519,7 +519,7 @@ function IdeaCard({ idea, delay, value, onOpen, onRename, onDuplicate, onDelete,
   const reviewStatus = idea.review?.status;
   const action: CardAction | null =
     canBuild ? { kind: 'build', label: later ? 'Resume build' : 'Start building', onClick: onBuild }
-    : idea.buildTarget === 'technical' && building && reviewApproved ? { kind: 'build', label: 'Move to Insights', onClick: onBuild }
+    : idea.buildTarget === 'technical' && building && reviewApproved ? { kind: 'build', label: 'Move to Idea-to-Build', onClick: onBuild }
     : reviewStatus === 'pending' && onReview ? { kind: 'review', label: 'Review & approve', onClick: onReview }
     : reviewStatus === 'pending' ? { kind: 'waiting', label: `Waiting for review${idea.review?.submittedAt ? ` · ${timeAgo(idea.review.submittedAt)}` : ''}` }
     : reviewStatus === 'changes_requested' || reviewStatus === 'rejected' ? { kind: 'revise', label: 'Revise and resubmit', onClick: onOpen }
@@ -585,7 +585,7 @@ function IdeaCard({ idea, delay, value, onOpen, onRename, onDuplicate, onDelete,
         ) : idea.buildTarget && building ? (
           <span className="px-2 py-0.5 rounded-full text-ui-2xs font-semibold bg-primary/10 text-primary">Building in {BUILD_TARGET_LABEL[idea.buildTarget]}</span>
         ) : idea.mode === 'insights' ? (
-          <span className="px-2 py-0.5 rounded-full text-ui-2xs font-semibold bg-primary/10 text-primary">{idea.lockedAt ? 'Building in Insights' : 'Shaping in Insights'}</span>
+          <span className="px-2 py-0.5 rounded-full text-ui-2xs font-semibold bg-primary/10 text-primary">{idea.lockedAt ? 'Building in Idea-to-Build' : 'Shaping in Idea-to-Build'}</span>
         ) : (
           <span className={`px-2 py-0.5 rounded-full text-ui-2xs font-semibold ${status.cls}`}>{status.label}</span>
         )}
@@ -674,7 +674,7 @@ function CoachBanner({ coach, idea, canReview, everyone, onReview, onBuild, onOp
     copy = {
       icon: CheckCircle2, tone: 'border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-600 dark:text-emerald-400',
       head: coach.self ? 'Approved. Ready to build.' : `${by} approved ${title}`,
-      body: 'Start the Insights build now, or pick it up any time from this card.',
+      body: 'Start the Idea-to-Build project now, or pick it up any time from this card.',
       cta: { label: 'Start building', run: onBuild },
     };
   } else if (status === 'pending') {

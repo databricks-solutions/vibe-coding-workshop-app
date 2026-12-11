@@ -90,7 +90,7 @@ function IdeaView({ ideaId, onOpenMobileNav }: { ideaId: string; onOpenMobileNav
             <span className="text-muted-foreground/50">•</span>
             <span className="inline-flex items-center gap-1">
               {insights ? <Mountain className="w-3.5 h-3.5" /> : <Lightbulb className="w-3.5 h-3.5" />}
-              {insights ? 'Insights build' : 'Ideate'}
+              {insights ? 'Idea-to-Build' : 'Idea Studio'}
             </span>
           </div>
           <h1 className="text-ui-3xl font-semibold tracking-tight text-foreground">{idea.title}</h1>

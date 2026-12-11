@@ -57,7 +57,7 @@ class InsightsErrorBoundary extends Component<{ children: ReactNode; onSwitchToT
     if (!this.state.error) return this.props.children;
     return (
       <NoticeScreen
-        title="Insights hit a snag"
+        title="Idea-to-Build hit a snag"
         body="Your progress is saved in your project. Try again, or carry on in the Technical view."
         primaryLabel="Try again"
         onPrimary={() => this.setState({ error: null })}
@@ -385,7 +385,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
   const start = () => {
     if (!dataSource || readOnly || !idea) return;
     const industry = INDUSTRY_IDEAS.find(i => i.id === industryId);
-    const finalName = fitName(name) || fitName(idea.title) || 'My Insights Genie';
+    const finalName = fitName(name) || fitName(idea.title) || 'My Genie';
     const useBlueprint = dataSource === 'blueprint' && blueprint;
     onStart({
       industry: useCase?.industry ?? industry?.id ?? 'general',
@@ -464,8 +464,8 @@ function InsightsFlowInner(props: InsightsFlowProps) {
     content = (
       <NoticeScreen
         title="This project lives in the Technical view"
-        body={`It is set up for the ${levelLabel} path and already has progress. Insights builds Genie spaces and dashboards on existing data, so it works best as a fresh project.`}
-        primaryLabel={readOnly ? undefined : 'Start a new Insights project'}
+        body={`It is set up for the ${levelLabel} path and already has progress. Idea-to-Build creates Genie spaces and dashboards on existing data, so it works best as a fresh project.`}
+        primaryLabel={readOnly ? undefined : 'Start a new Idea-to-Build project'}
         onPrimary={readOnly ? undefined : onNewSession}
         onSwitchToTechnical={onSwitchToTechnical}
       />
@@ -502,7 +502,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
     content = (
       <NoticeScreen
         title="Nothing to show here yet"
-        body="This shared project has not been started in Insights. You can still look around in the Technical view."
+        body="This shared project has not been started in Idea-to-Build. You can still look around in the Technical view."
         onSwitchToTechnical={onSwitchToTechnical}
       />
     );
@@ -639,7 +639,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
             onBack={() => setStage('data')}
             onNext={choice => {
               setBlueprint(choice);
-              if (!name.trim()) setName(fitName(idea.title || `${choice.label} Insights`));
+              if (!name.trim()) setName(fitName(idea.title || `${choice.label} Genie`));
               setStage('ready');
             }}
           />

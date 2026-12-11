@@ -170,7 +170,7 @@ export function InsightsStudio(props: InsightsStudioProps) {
     <div ref={topRef} className="max-w-6xl mx-auto py-2 sm:py-4 space-y-6 scroll-mt-24">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary">Insights</p>
+          <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary">Idea-to-Build</p>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground truncate">{name || 'Your Genie'}</h1>
         </div>
         <p className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">

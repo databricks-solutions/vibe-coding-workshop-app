@@ -45,7 +45,7 @@ export function PointsChip({ idea }: { idea: Idea }) {
             <div className={`h-full ${TIER_TOKENS[tier.key].bar} transition-all duration-700`} style={{ width: `${toNext}%` }} />
           </div>
           <p className="text-ui-2xs text-muted-foreground/80 mt-1.5">
-            {next ? `${next.floor - s.total} points to ${next.label}.` : 'Top tier.'} Points count on the Insights leaderboard.
+            {next ? `${next.floor - s.total} points to ${next.label}.` : 'Top tier.'} Points count on the Idea-to-Build leaderboard.
           </p>
         </div>
       </div>

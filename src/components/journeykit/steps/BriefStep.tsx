@@ -190,7 +190,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
           {canOpenExistingBuild || reviewApproved ? (
             <button onClick={goBuild} className="w-full flex items-center justify-center gap-2 min-h-12 px-5 py-3 rounded-xl bg-primary text-primary-foreground text-ui-lg font-semibold shadow-sm hover:opacity-90 active:scale-[0.99]">
               <Hammer className="w-4 h-4" />
-              {update ? 'Update the Insights build' : building ? 'Continue to the existing build' : 'Start building'}
+              {update ? 'Update the Idea-to-Build project' : building ? 'Continue to the existing build' : 'Start building'}
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : review?.status === 'changes_requested' || review?.status === 'rejected' ? (

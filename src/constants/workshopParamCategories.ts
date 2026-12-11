@@ -89,7 +89,7 @@ export const CATEGORY_META: Record<string, CategoryMeta> = {
   [CATEGORY_IDS.lakehouse]: {
     id: CATEGORY_IDS.lakehouse,
     label: 'Lakehouse Data Layout',
-    description: 'Default lakehouse catalog, the sample source catalog/schema used in Step 10, and the approved schemas offered on the Insights data step.',
+    description: 'Default lakehouse catalog, the sample source catalog/schema used in Step 10, and the approved schemas offered on the Idea-to-Build data step.',
     icon: Layers,
     cadence: 'Per session',
     defaultOpen: false,

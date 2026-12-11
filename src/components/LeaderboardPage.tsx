@@ -45,7 +45,7 @@ import { formatRelativeTime, rankRowClasses, withMovement, type Movement } from 
 type BoardTab = 'technical' | 'insights';
 const BOARD_TABS: { key: BoardTab; label: string; icon: typeof Code2; subtitle: string }[] = [
   { key: 'technical', label: 'Technical', icon: Code2, subtitle: 'Top workshop performers' },
-  { key: 'insights', label: 'Insights', icon: Mountain, subtitle: 'Best ideas from Ideate and Insights' },
+  { key: 'insights', label: 'Idea-to-Build', icon: Mountain, subtitle: 'Best ideas from Idea Studio and Idea-to-Build' },
 ];
 
 // Sort config for the Workshop Participants modal table
