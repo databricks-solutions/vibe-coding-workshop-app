@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
+  BUILD_STAGES,
   assistantDisplayName,
   flattenSectionSteps,
   initialBuildStage,
@@ -116,25 +117,55 @@ test('stepModesFor exposes data-source alternatives on steps 10, 12, 22, 57, and
 
 test('initialBuildStage picks the right landing stage for a session', () => {
   assert.equal(
-    initialBuildStage({ hasIntent: false, hasBuildProgress: false, allBuildDone: false, hasIterateStage: true }),
+    initialBuildStage({ hasIntent: false, hasAssistant: false, hasBuildProgress: false, allBuildDone: false, hasIterateStage: true }),
     'define',
+  );
+  assert.equal(
+    initialBuildStage({ hasIntent: true, hasAssistant: false, hasBuildProgress: false, allBuildDone: false, hasIterateStage: true }),
+    'assistant',
+  );
+  assert.equal(
+    initialBuildStage({ hasIntent: true, hasAssistant: true, hasBuildProgress: false, allBuildDone: false, hasIterateStage: true }),
+    'plan',
   );
   assert.equal(
     initialBuildStage({ hasIntent: true, hasBuildProgress: false, allBuildDone: false, hasIterateStage: true }),
     'plan',
   );
   assert.equal(
-    initialBuildStage({ hasIntent: true, hasBuildProgress: true, allBuildDone: false, hasIterateStage: true }),
+    initialBuildStage({ hasIntent: true, hasAssistant: true, hasBuildProgress: true, allBuildDone: false, hasIterateStage: true }),
     'build',
   );
   assert.equal(
-    initialBuildStage({ hasIntent: true, hasBuildProgress: true, allBuildDone: true, hasIterateStage: true }),
+    initialBuildStage({ hasIntent: true, hasAssistant: true, hasBuildProgress: true, allBuildDone: true, hasIterateStage: true }),
     'iterate',
   );
   assert.equal(
-    initialBuildStage({ hasIntent: true, hasBuildProgress: true, allBuildDone: true, hasIterateStage: false }),
+    initialBuildStage({ hasIntent: true, hasAssistant: true, hasBuildProgress: true, allBuildDone: true, hasIterateStage: false }),
     'build',
   );
+});
+
+test('BUILD_STAGES orders Define -> Assistant -> Plan -> Build -> Iterate and Focus Plan omits premature PathAndArchitecture CTA', () => {
+  assert.deepEqual(
+    BUILD_STAGES.map(s => [s.number, s.id]),
+    [
+      [1, 'define'],
+      [2, 'assistant'],
+      [3, 'plan'],
+      [4, 'build'],
+      [5, 'iterate'],
+    ],
+  );
+
+  const diagramSrc = readFileSync(new URL('../../src/components/WorkflowDiagram.tsx', import.meta.url), 'utf-8');
+  const focusPlanStart = diagramSrc.indexOf("{focusStage === 'plan' && (");
+  const focusBuildStart = diagramSrc.indexOf("{(focusStage === 'build' || focusStage === 'iterate') && (");
+  assert.ok(focusPlanStart > 0 && focusBuildStart > focusPlanStart, 'Focus plan block should exist');
+  const focusPlanBlock = diagramSrc.slice(focusPlanStart, focusBuildStart);
+  assert.doesNotMatch(focusPlanBlock, /onContinue=\{handleStartBuild\}/);
+  assert.doesNotMatch(focusPlanBlock, /<CodingAssistantSelector/);
+  assert.match(diagramSrc, /\{focusStage === 'assistant' && \(/);
 });
 
 test('flattenSectionSteps preserves section order and tags each step with its section', () => {

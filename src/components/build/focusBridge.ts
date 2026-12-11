@@ -4,7 +4,7 @@
  */
 import type { WorkflowSection, WorkflowStep } from '../../constants/workflowSections';
 
-export type BuildStageId = 'define' | 'plan' | 'build' | 'iterate';
+export type BuildStageId = 'define' | 'assistant' | 'plan' | 'build' | 'iterate';
 export type BuildLayoutMode = 'focus' | 'classic';
 
 export interface BuildStageDef {
@@ -16,9 +16,10 @@ export interface BuildStageDef {
 
 export const BUILD_STAGES: readonly BuildStageDef[] = [
   { id: 'define', number: 1, label: 'Define', tagline: 'Pick or describe your use case' },
-  { id: 'plan', number: 2, label: 'Plan', tagline: 'Choose track & coding assistant' },
-  { id: 'build', number: 3, label: 'Build', tagline: 'One focused step at a time' },
-  { id: 'iterate', number: 4, label: 'Iterate', tagline: 'Refine, test, and tidy up' },
+  { id: 'assistant', number: 2, label: 'Assistant', tagline: 'Choose your coding tool' },
+  { id: 'plan', number: 3, label: 'Plan', tagline: 'Track & architecture' },
+  { id: 'build', number: 4, label: 'Build', tagline: 'One focused step at a time' },
+  { id: 'iterate', number: 5, label: 'Iterate', tagline: 'Refine, test, and tidy up' },
 ];
 
 const ITERATE_SECTION_IDS = new Set(['iterate-enhance', 'cleanup']);
@@ -181,11 +182,13 @@ export function stepModesFor(
 /** Resolve which stage should be active by default for a session. */
 export function initialBuildStage(opts: {
   hasIntent: boolean;
+  hasAssistant?: boolean;
   hasBuildProgress: boolean;
   allBuildDone: boolean;
   hasIterateStage: boolean;
 }): BuildStageId {
   if (!opts.hasIntent) return 'define';
+  if (!opts.hasBuildProgress && opts.hasAssistant === false) return 'assistant';
   if (!opts.hasBuildProgress) return 'plan';
   if (opts.allBuildDone && opts.hasIterateStage) return 'iterate';
   return 'build';

@@ -765,10 +765,10 @@ export function WorkflowDiagram({
     newCompletedSteps.add(1);
     onCompletedStepsChange(newCompletedSteps);
     
-    // Scroll to the Path & Architecture section so the user picks their path next
+    // In Focus mode, advance to Assistant so the learner picks their coding tool before Plan
     setShowSectionDetail(false);
     if (layoutMode === 'focus') {
-      setFocusStage('plan');
+      setFocusStage('assistant');
       scrollWorkspaceToTop('auto');
       return;
     }
@@ -3527,6 +3527,8 @@ export function WorkflowDiagram({
   const hasIterateStage = iterateStageSections.length > 0;
   const hasIntentDefined = !!selectedUseCase || !!customUseCaseLabel || !!stepPrompts[1];
   const hasBuildProgress = buildStageProgress.completed > 0 || iterateStageProgress.completed > 0;
+  const hasAssistantSelected =
+    !!codingAssistant && (codingAssistantExplicit || codingAssistantConfirmed || hasBuildProgress);
   const allBuildStepsDone =
     buildStageProgress.total > 0 && buildStageProgress.completed >= buildStageProgress.total;
 
@@ -3539,21 +3541,23 @@ export function WorkflowDiagram({
     setFocusStage(
       initialBuildStage({
         hasIntent: hasIntentDefined,
+        hasAssistant: hasAssistantSelected,
         hasBuildProgress,
         allBuildDone: allBuildStepsDone,
         hasIterateStage,
       }),
     );
-  }, [sessionId, isSessionLoaded, hasIntentDefined, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
+  }, [sessionId, isSessionLoaded, hasIntentDefined, hasAssistantSelected, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
 
   const stageCounts = useMemo(
     () => ({
       define: { done: hasIntentDefined ? 1 : 0, total: 1 },
+      assistant: { done: hasAssistantSelected ? 1 : 0, total: 1 },
       plan: { done: hasBuildProgress || pathAcknowledged ? 1 : 0, total: 1 },
       build: { done: buildStageProgress.completed, total: buildStageProgress.total },
       iterate: { done: iterateStageProgress.completed, total: iterateStageProgress.total },
     }),
-    [hasIntentDefined, hasBuildProgress, pathAcknowledged, buildStageProgress, iterateStageProgress],
+    [hasIntentDefined, hasAssistantSelected, hasBuildProgress, pathAcknowledged, buildStageProgress, iterateStageProgress],
   );
 
   const activeTrackLabel = WORKSHOP_LEVELS[workshopLevel]?.label ?? workshopLevel;
@@ -3615,17 +3619,17 @@ export function WorkflowDiagram({
               {hasIntentDefined && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card studio-sheet px-5 py-3.5">
                   <span className="text-ui-sm text-muted-foreground">
-                    Intent ready — next, choose your track and coding assistant.
+                    Intent ready — next, choose your coding assistant.
                   </span>
                   <button
                     type="button"
                     onClick={() => {
-                      setFocusStage('plan');
+                      setFocusStage('assistant');
                       scrollWorkspaceToTop('auto');
                     }}
                     className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-all"
                   >
-                    <span>Continue to Plan</span>
+                    <span>Continue to Assistant</span>
                     <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
                   </button>
                 </div>
@@ -3633,37 +3637,8 @@ export function WorkflowDiagram({
             </div>
           )}
 
-          {focusStage === 'plan' && (
+          {focusStage === 'assistant' && (
             <div className="space-y-5">
-              {onWorkshopLevelChange && (
-                <PathAndArchitecture
-                  key={`path-focus-${sessionId}`}
-                  selectedLevel={workshopLevel}
-                  chainContext={chainContext}
-                  onLevelChange={onWorkshopLevelChange}
-                  completedSteps={completedSteps}
-                  levelExplicitlySelected={levelExplicitlySelected}
-                  forceCollapsed={false}
-                  forceExpanded
-                  embedded
-                  onContinue={handleStartBuild}
-                  useCaseLockedLevel={useCaseLockedLevel}
-                  hasUseCaseSelected={!!selectedUseCase}
-                  direction={direction}
-                  directionLocked={directionLocked}
-                  onDirectionChange={onDirectionChange}
-                  aiAgentsModules={aiAgentsModules}
-                  onAIModulesChange={onAIModulesChange}
-                  medallionLayers={medallionLayers}
-                  onMedallionLayersChange={onMedallionLayersChange}
-                  includeLakehouse={includeLakehouse}
-                  onIncludeLakehouseChange={onIncludeLakehouseChange}
-                  includeGenieOntology={includeGenieOntology}
-                  onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
-                  disabledWorkshopLevels={disabledWorkshopLevels}
-                />
-              )}
-
               <CodingAssistantSelector
                 key={`assistant-focus-${sessionId}`}
                 selectedAssistant={codingAssistant}
@@ -3671,7 +3646,8 @@ export function WorkflowDiagram({
                 onSelect={id => onCodingAssistantChange?.(id)}
                 onConfirm={() => {
                   setCodingAssistantConfirmed(true);
-                  handleStartBuild();
+                  setFocusStage('plan');
+                  scrollWorkspaceToTop('auto');
                 }}
                 forceExpanded
                 forceCollapsed={false}
@@ -3694,6 +3670,75 @@ export function WorkflowDiagram({
                   <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
                   <span>Back to Define</span>
                 </button>
+                <span className="hidden md:inline text-ui-sm text-muted-foreground">
+                  {activeAssistantLabel
+                    ? <>Using <strong className="font-medium text-foreground">{activeAssistantLabel}</strong> — next, choose your track &amp; architecture.</>
+                    : 'Select a coding assistant above to continue.'}
+                </span>
+                <button
+                  type="button"
+                  disabled={!codingAssistant}
+                  onClick={() => {
+                    setCodingAssistantConfirmed(true);
+                    setFocusStage('plan');
+                    scrollWorkspaceToTop('auto');
+                  }}
+                  className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+                >
+                  <span>Continue to Plan</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {focusStage === 'plan' && (
+            <div className="space-y-5">
+              {onWorkshopLevelChange && (
+                <PathAndArchitecture
+                  key={`path-focus-${sessionId}`}
+                  selectedLevel={workshopLevel}
+                  chainContext={chainContext}
+                  onLevelChange={onWorkshopLevelChange}
+                  completedSteps={completedSteps}
+                  levelExplicitlySelected={levelExplicitlySelected}
+                  forceCollapsed={false}
+                  forceExpanded
+                  embedded
+                  useCaseLockedLevel={useCaseLockedLevel}
+                  hasUseCaseSelected={!!selectedUseCase}
+                  direction={direction}
+                  directionLocked={directionLocked}
+                  onDirectionChange={onDirectionChange}
+                  aiAgentsModules={aiAgentsModules}
+                  onAIModulesChange={onAIModulesChange}
+                  medallionLayers={medallionLayers}
+                  onMedallionLayersChange={onMedallionLayersChange}
+                  includeLakehouse={includeLakehouse}
+                  onIncludeLakehouseChange={onIncludeLakehouseChange}
+                  includeGenieOntology={includeGenieOntology}
+                  onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
+                  disabledWorkshopLevels={disabledWorkshopLevels}
+                />
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card studio-sheet px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusStage('assistant');
+                    scrollWorkspaceToTop('auto');
+                  }}
+                  className="group inline-flex items-center gap-1.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+                  <span>Back to Assistant</span>
+                </button>
+                {activeAssistantLabel && (
+                  <span className="hidden md:inline text-ui-sm text-muted-foreground">
+                    Ready to build with <strong className="font-medium text-foreground">{activeAssistantLabel}</strong>
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => {

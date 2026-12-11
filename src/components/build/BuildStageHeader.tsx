@@ -132,7 +132,7 @@ export function BuildStageHeader({
                     onClick={() => onSelectStage(stage.id)}
                     aria-current={isActive ? 'step' : undefined}
                     style={isActive ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
-                    className={`group relative flex-1 min-w-0 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 ${
+                    className={`group relative flex-1 min-w-0 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 ${
                       isActive
                         ? 'text-foreground'
                         : 'hover:bg-secondary/45 text-muted-foreground hover:text-foreground'
