@@ -26,19 +26,13 @@ import { SessionParametersPopover } from '../session';
 import { Prerequisites } from '../Prerequisites';
 import { SetUpProjectStep } from '../SetUpProjectStep';
 import {
-  PIECE_LABEL,
-  PIECE_ORDER,
   assistantDisplayName,
   isLaptopAssistant,
-  pieceForTag,
   scrollWorkspaceToTop,
   sectionsForBuildStage,
   stepModesFor,
-  videoForStep,
-  type ArchitecturePiece,
 } from './focusBridge';
 import { FocusStepCard, type PromptingMode } from './FocusStepCard';
-import { FloatingVideoDock } from './StepVideoCard';
 
 const PREREQ_STEP = -1;
 const SETUP_STEP = 2;
@@ -186,11 +180,20 @@ export function FocusBuildView({
 
   // Re-anchor when switching stages, sessions, or when outline resolves
   const orderKey = order.join(',');
-  const [trackedScope, setTrackedScope] = useState(`${sessionId || 'anon'}::${stage}::${orderKey}`);
-  const currentScope = `${sessionId || 'anon'}::${stage}::${orderKey}`;
-  if (trackedScope !== currentScope) {
-    setTrackedScope(currentScope);
-    if (order.length && !order.includes(activeStep)) {
+  const [trackedScope, setTrackedScope] = useState({
+    sessionId: sessionId || 'anon',
+    stage,
+    orderKey,
+  });
+  if (
+    trackedScope.sessionId !== (sessionId || 'anon')
+    || trackedScope.stage !== stage
+    || trackedScope.orderKey !== orderKey
+  ) {
+    const sessionOrStageChanged =
+      trackedScope.sessionId !== (sessionId || 'anon') || trackedScope.stage !== stage;
+    setTrackedScope({ sessionId: sessionId || 'anon', stage, orderKey });
+    if (order.length && (sessionOrStageChanged || !order.includes(activeStep))) {
       let restored: number | null = null;
       try {
         const saved = Number(window.sessionStorage.getItem(scopedStepKey(sessionId, stage)));
@@ -311,26 +314,6 @@ export function FocusBuildView({
     if (!activeItem || activeItem.n === PREREQ_STEP) return;
     selfTriggeredRef.current = true;
     onReopenStep(activeItem.n);
-  };
-
-  // Architecture breadcrumb pieces present in this track
-  const activePiece = activeItem?.step ? pieceForTag(activeItem.step.sectionTag) : null;
-  const activeVideo = activeItem?.step ? videoForStep(activeItem.step.sectionTag) : null;
-  const piecesInBuild: ArchitecturePiece[] = useMemo(() => {
-    const present = new Set(
-      chapters
-        .flatMap(c => c.steps.map(s => pieceForTag(s.sectionTag)))
-        .filter((k): k is ArchitecturePiece => k !== null),
-    );
-    return PIECE_ORDER.filter(k => present.has(k));
-  }, [chapters]);
-
-  const isPieceDone = (piece: ArchitecturePiece) => {
-    const nums = chapters
-      .flatMap(c => c.steps)
-      .filter(s => pieceForTag(s.sectionTag) === piece)
-      .map(s => s.number);
-    return nums.length > 0 && nums.every(n => isDone(n) || isSkipped(n));
   };
 
   const allTrackTags = useMemo(
@@ -664,34 +647,6 @@ export function FocusBuildView({
         />
       )}
 
-      {/* Mobile architecture breadcrumb (desktop shows vertical stack in right rail) */}
-      {piecesInBuild.length > 1 && activePiece && (
-        <div className="lg:hidden flex flex-wrap items-center gap-1.5 text-ui-xs text-muted-foreground px-1">
-          <span className="font-medium">You&apos;re building:</span>
-          {piecesInBuild.map((piece, idx) => {
-            const isCurrent = piece === activePiece;
-            const pieceComplete = isPieceDone(piece);
-            return (
-              <span key={piece} className="inline-flex items-center gap-1.5">
-                {idx > 0 && <span className="opacity-50">›</span>}
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors ${
-                    isCurrent
-                      ? 'border-primary bg-primary/10 text-primary font-semibold'
-                      : pieceComplete
-                        ? 'border-border bg-card text-foreground'
-                        : 'border-border bg-card/60 text-muted-foreground'
-                  }`}
-                >
-                  {pieceComplete && !isCurrent && <Check className="w-3 h-3 text-primary" />}
-                  {PIECE_LABEL[piece]}
-                </span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-
       {/* Full-Width 2-Column Studio Grid: Left Sticky Roadmap Rail | Right Active Step Sheet */}
       <div className="grid grid-cols-1 lg:grid-cols-[308px_minmax(0,1fr)] xl:grid-cols-[332px_minmax(0,1fr)] gap-6 items-start">
         {/* Main Column (Right on Desktop): Active Step Sheet + Step Footer */}
@@ -1006,59 +961,6 @@ export function FocusBuildView({
               })}
             </div>
           </div>
-
-          {/* Architecture Layer Stack Sheet */}
-          {piecesInBuild.length > 1 && (
-            <div className="rounded-2xl border border-border/80 bg-card studio-sheet p-4 space-y-3">
-              <span className="text-ui-sm font-semibold text-foreground">
-                What you&apos;re building
-              </span>
-              <ol className="space-y-1.5">
-                {piecesInBuild.map((piece, idx) => {
-                  const isCurrent = piece === activePiece;
-                  const pieceComplete = isPieceDone(piece);
-                  return (
-                    <li
-                      key={piece}
-                      style={isCurrent ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
-                      className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-ui-xs transition-colors ${
-                        isCurrent
-                          ? 'font-semibold text-foreground'
-                          : pieceComplete
-                            ? 'text-foreground/85'
-                            : 'text-muted-foreground'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-ui-3xs font-semibold tabular-nums ${
-                          pieceComplete
-                            ? 'bg-emerald-600 text-white'
-                            : isCurrent
-                              ? 'text-white'
-                              : 'bg-muted text-muted-foreground'
-                        }`}
-                        style={
-                          isCurrent && !pieceComplete
-                            ? { backgroundColor: 'var(--brand-spark)' }
-                            : undefined
-                        }
-                      >
-                        {pieceComplete ? <Check className="w-2.5 h-2.5 stroke-[2.5]" /> : idx + 1}
-                      </span>
-                      <span className="flex-1 truncate">{PIECE_LABEL[piece]}</span>
-                      {isCurrent && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full flex-shrink-0"
-                          style={{ backgroundColor: 'var(--brand-spark)' }}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
         </aside>
       </div>
 
@@ -1194,9 +1096,6 @@ export function FocusBuildView({
           })}
         </div>
       </aside>
-
-      {/* Whisper-light bottom-right Picture-in-Picture walkthrough dock */}
-      <FloatingVideoDock video={activeVideo} />
     </div>
   );
 }

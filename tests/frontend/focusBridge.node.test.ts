@@ -244,9 +244,11 @@ test('videoForStep maps workshop section tags to verified Databricks YouTube wal
   assert.equal(videoForStep('setup_lakebase')?.id, 'ed2WJ5YayQ4');
   assert.equal(videoForStep('wire_ui_lakebase')?.topic, 'Lakebase');
   assert.equal(videoForStep('genie_space')?.id, '7eSOvPsSjgU');
-  assert.equal(videoForStep('gagent_instructions')?.topic, 'Genie');
+  assert.equal(videoForStep('gagent_instructions')?.topic, 'Genie Agent');
+  assert.equal(videoForStep('gagent_instructions')?.overviewLabel, 'How Genie Agents work');
   assert.equal(videoForStep('ontology_domain')?.id, 'HtR5m5VjaDQ');
   assert.equal(videoForStep('semlayer_metric_view')?.id, 'HhWH8KbyyE4');
+  assert.equal(videoForStep('semlayer_metric_view')?.overviewLabel, 'What are Metric Views?');
   assert.equal(videoForStep('silver_layer_sdp')?.id, 'lq8w9kpbGB4');
   assert.equal(videoForStep('aibi_dashboard')?.id, 'mEmnp1B6PUU');
   assert.equal(videoForStep('agent_framework')?.id, 'OpMMcxcRr_I');
@@ -254,7 +256,7 @@ test('videoForStep maps workshop section tags to verified Databricks YouTube wal
   assert.equal(videoForStep(undefined), null);
 });
 
-test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verify Results, and YouTube walkthroughs', () => {
+test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verify Results, and anchored YouTube walkthroughs without floating overlap', () => {
   const stepCardSrc = readFileSync(new URL('../../src/components/build/FocusStepCard.tsx', import.meta.url), 'utf-8');
   assert.match(stepCardSrc, /useSkillBlueprint\(activeTag\)/);
   assert.match(stepCardSrc, /<SkillBlueprintTab/);
@@ -266,10 +268,11 @@ test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verif
   assert.match(stepCardSrc, /How to apply/);
   assert.match(stepCardSrc, /Verify results guide/);
   assert.match(stepCardSrc, /<StepVideoCard/);
+  assert.match(stepCardSrc, /data-testid="step-video-preview-btn"/);
+  assert.match(stepCardSrc, /Quick video overview/);
 
   const buildViewSrc = readFileSync(new URL('../../src/components/build/FocusBuildView.tsx', import.meta.url), 'utf-8');
-  assert.match(buildViewSrc, /videoForStep\(/);
-  assert.match(buildViewSrc, /<FloatingVideoDock/);
+  assert.doesNotMatch(buildViewSrc, /<FloatingVideoDock/, 'floating dock removed to prevent overlap with Skip step');
   assert.doesNotMatch(buildViewSrc, /<StepVideoCard\s+video=\{activeVideo\}\s+variant="rail"/);
 
   const headerSrc = readFileSync(new URL('../../src/components/build/BuildStageHeader.tsx', import.meta.url), 'utf-8');
@@ -290,7 +293,6 @@ test('Spotlight Pill attention system defines soft glow tokens, reduced-motion f
 
   const stepCardSrc = readFileSync(new URL('../../src/components/build/FocusStepCard.tsx', import.meta.url), 'utf-8');
   assert.match(stepCardSrc, /spotlight-pill spotlight-pill--spark/);
-  assert.match(stepCardSrc, /spotlight-pill spotlight-pill--media/);
   assert.match(stepCardSrc, /spotlight-pill-chip/);
 
   const headerSrc = readFileSync(new URL('../../src/components/build/BuildStageHeader.tsx', import.meta.url), 'utf-8');

@@ -102,11 +102,11 @@ const REVERSE_ACTIVATION_OBJECTIVES: ReverseObjective[] = [
 // the MLflow lifecycle bullet stays in the list with a "Phase 2" tag (still
 // faded in the diagram chips themselves).
 const AGENTS_RIGHT_OBJECTIVES: LearningObjective[] = [
-  { id: 'a1', chapters: ['ch4'], content: <>Build a <strong className="text-foreground">Mosaic AI Agent Framework</strong> agent (ResponsesAgent + ChatAgent UI)</> },
+  { id: 'a1', chapters: ['ch4'], content: <>Build an <strong className="text-foreground">Agent Bricks / Agents on Apps</strong> agent (ResponsesAgent + ChatAgent UI)</> },
   { id: 'a2', chapters: ['ch4'], content: <>Wire <strong className="text-foreground">Tools & MCP</strong> — Managed (UC Functions, Vector Search, Genie, SQL), External, Custom</> },
   { id: 'a3', chapters: ['ch4'], content: <>Persist conversation state with <strong className="text-foreground">Lakebase Memory</strong> (LangGraph checkpointer + long-term insights)</> },
   { id: 'a4', chapters: ['ch4'], content: <>Forward user identity via <strong className="text-foreground">on-behalf-of-user auth</strong> (X-Forwarded-Access-Token)</> },
-  { id: 'a5', chapters: ['ch4'], content: <>Manage the lifecycle with <strong className="text-foreground">MLflow for Gen-AI</strong>: prompts, evaluation, monitoring</> },
+  { id: 'a5', chapters: ['ch4'], content: <>Manage the lifecycle with <strong className="text-foreground">MLflow 3 GenAI</strong>: prompts, evaluation, Unity AI Gateway &amp; monitoring</> },
 ];
 
 // Genie Accelerator — replaces the right (ch4) column bullets with the Genie
@@ -1307,7 +1307,7 @@ export function ArchitectureDiagramContent({
                 ...(dataIntelFade.shouldRender && rightObjectives.length > 0
                   ? [{
                       id: 'forward-ai-agents',
-                      title: isAgentsAccelerator ? 'Mosaic AI Agent' : 'AI & Agents',
+                      title: isAgentsAccelerator ? 'Agent Bricks & Apps' : 'AI & Agents',
                       icon: <Brain className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300" />,
                       accentBorder: 'border-sky-500/30',
                       accentHeaderBg: 'bg-sky-500/12',

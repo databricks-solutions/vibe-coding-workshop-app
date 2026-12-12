@@ -49,13 +49,30 @@ test('separate mounts still get their own random layout', () => {
   assert.notEqual(a, b);
 });
 
-test('CelebrationOverlay uses editorial spring design, celebrate.webp banner, service chips, and high-contrast palette', () => {
+test('CelebrationOverlay uses editorial spring design, celebrate.webp banner, service chips, docs links, and high-contrast palette', () => {
   const src = readFileSync(new URL('../../src/components/CelebrationOverlay.tsx', import.meta.url), 'utf-8');
   assert.match(src, /from 'framer-motion'/);
   assert.match(src, /useReducedMotion/);
   assert.match(src, /\/ideate\/celebrate\.webp/);
   assert.match(src, /<ServicePopover/);
+  assert.match(src, /service\.docUrl/);
+  assert.match(src, /What you built &amp; learned/);
   assert.match(src, /submitChapterFeedback/);
   assert.doesNotMatch(src, /animate-glow-pulse-gold/);
   assert.doesNotMatch(src, /animate-glow-pulse-green/);
+});
+
+test('every chapter key in CHAPTERS has matching CHAPTER_LEARNING content with summary and bullets', async () => {
+  type ScoringMod = typeof import('../../src/constants/scoring.ts');
+  type LearningMod = typeof import('../../src/constants/chapterLearning.ts');
+  const { CHAPTERS } = await loadComponentModule<ScoringMod>('src/constants/scoring.ts');
+  const { CHAPTER_LEARNING } = await loadComponentModule<LearningMod>('src/constants/chapterLearning.ts');
+
+  for (const chapterKey of Object.keys(CHAPTERS)) {
+    const entry = CHAPTER_LEARNING[chapterKey];
+    assert.ok(entry, `CHAPTER_LEARNING must define "${chapterKey}"`);
+    assert.ok(entry.congratsTitle.trim().length > 0, `${chapterKey}: has congratsTitle`);
+    assert.ok(entry.summary.trim().length > 0, `${chapterKey}: has summary`);
+    assert.ok(entry.bullets.length >= 2, `${chapterKey}: has >=2 learning bullets`);
+  }
 });

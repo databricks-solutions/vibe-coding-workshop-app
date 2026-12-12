@@ -56,5 +56,17 @@ export function useWorkflowViewMode(persistView?: (mode: WorkflowViewMode) => vo
     if (!explicit && insights) setModeState('insights');
   }, [explicit]);
 
-  return [mode, setMode, adoptSessionView, switchMode] as const;
+  /** Called when explicitly switching to another saved session: match its stored view without writing back. */
+  const syncSessionView = useCallback((insights: boolean) => {
+    const next: WorkflowViewMode = insights ? 'insights' : 'technical';
+    decided.current = true;
+    setModeState(next);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('view') !== next) {
+      url.searchParams.set('view', next);
+      window.history.replaceState(window.history.state, '', url.toString());
+    }
+  }, []);
+
+  return [mode, setMode, adoptSessionView, switchMode, syncSessionView] as const;
 }

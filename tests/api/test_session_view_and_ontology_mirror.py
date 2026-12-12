@@ -169,7 +169,7 @@ def test_workshop_defaults_route(client, monkeypatch, raw, expected):
     response = client.get("/api/config/workshop-defaults")
     assert response.status_code == 200
     assert response.json() == {
-        "defaultTrack": "end-to-end",
+        "defaultTrack": "genie-accelerator",
         "genieCodeDefaultTrack": "genie-accelerator",
         "recommendedTrack": "genie-accelerator",
         "includeGenieOntology": expected,

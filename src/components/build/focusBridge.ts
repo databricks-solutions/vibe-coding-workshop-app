@@ -128,9 +128,13 @@ export const CONFIRM_GATES: Record<string, string> = {
 };
 
 /** Tabbed data-source modes for multi-variant certified steps. */
+export type StepModeIconKey = 'database' | 'sparkles' | 'upload' | 'copy' | 'file' | 'bar-chart';
+
 export interface StepModeOption {
   id: string;
   label: string;
+  description: string;
+  icon: StepModeIconKey;
   tag: string;
   upload?: boolean;
   source?: boolean;
@@ -148,31 +152,121 @@ export function stepModesFor(
 
   const byStep: Record<number, StepModeOption[]> = {
     10: [
-      { id: 'extract', label: 'From tables you already have', tag: 'bronze_table_metadata', source: true },
-      { id: 'generate', label: 'Design it from your PRD', tag: 'bronze_table_metadata_generate' },
+      {
+        id: 'extract',
+        label: 'From tables you already have',
+        description: 'Inspect existing Unity Catalog tables in your workspace',
+        icon: 'database',
+        tag: 'bronze_table_metadata',
+        source: true,
+      },
+      {
+        id: 'generate',
+        label: 'Design it from your PRD',
+        description: 'Generate a fresh Bronze schema directly from your PRD',
+        icon: 'sparkles',
+        tag: 'bronze_table_metadata_generate',
+      },
       ...(ctx.hasLakebaseUc
         ? []
-        : [{ id: 'upload', label: 'Upload a CSV data dictionary', tag: 'bronze_table_metadata_upload', upload: true }]),
+        : [{
+            id: 'upload',
+            label: 'Upload a CSV data dictionary',
+            description: 'Import your own column and schema definitions from CSV',
+            icon: 'upload' as const,
+            tag: 'bronze_table_metadata_upload',
+            upload: true,
+          }]),
     ],
     12: [
-      { id: 'clone', label: 'Copy your source tables', tag: 'bronze_layer_creation' },
-      { id: 'generate', label: 'Generate it from your design', tag: 'bronze_layer_creation_upload' },
+      {
+        id: 'clone',
+        label: 'Copy your source tables',
+        description: 'Clone existing source tables into Bronze with CDF enabled',
+        icon: 'copy',
+        tag: 'bronze_layer_creation',
+      },
+      {
+        id: 'generate',
+        label: 'Generate it from your design',
+        description: 'Create and populate Bronze tables from your schema spec',
+        icon: 'sparkles',
+        tag: 'bronze_layer_creation_upload',
+      },
     ],
     22: [
-      { id: 'silver', label: 'Point to your Silver tables', tag: 'genie_silver_metadata', source: true },
-      { id: 'generate', label: 'Design it from your PRD', tag: 'genie_silver_metadata_generate' },
-      { id: 'upload', label: 'Upload a CSV data dictionary', tag: 'genie_silver_metadata_upload', upload: true },
+      {
+        id: 'silver',
+        label: 'Point to your Silver tables',
+        description: 'Discover schemas from existing Silver tables in Unity Catalog',
+        icon: 'database',
+        tag: 'genie_silver_metadata',
+        source: true,
+      },
+      {
+        id: 'generate',
+        label: 'Design it from your PRD',
+        description: 'Draft Silver layer metadata directly from your use-case PRD',
+        icon: 'sparkles',
+        tag: 'genie_silver_metadata_generate',
+      },
+      {
+        id: 'upload',
+        label: 'Upload a CSV data dictionary',
+        description: 'Upload a CSV schema spec to define your Silver layer',
+        icon: 'upload',
+        tag: 'genie_silver_metadata_upload',
+        upload: true,
+      },
     ],
     57: ctx.lakehouseBuilt
-      ? [{ id: 'prebuilt', label: 'Use the Gold you built', tag: 'semlayer_locate_prebuilt' }]
+      ? [{
+          id: 'prebuilt',
+          label: 'Use the Gold you built',
+          description: 'Connect directly to the Gold tables from your Lakehouse chapter',
+          icon: 'database',
+          tag: 'semlayer_locate_prebuilt',
+        }]
       : [
-          { id: 'existing', label: 'From tables you already have', tag: 'semlayer_locate', source: true },
-          { id: 'synthetic', label: 'Generate sample data', tag: 'semlayer_locate_synthetic' },
-          { id: 'upload', label: 'Upload a data dictionary', tag: 'semlayer_locate_upload', upload: true },
+          {
+            id: 'existing',
+            label: 'Use existing UC tables',
+            description: 'Connect to Gold tables already in Unity Catalog',
+            icon: 'database',
+            tag: 'semlayer_locate',
+            source: true,
+          },
+          {
+            id: 'synthetic',
+            label: 'Generate sample data',
+            description: 'Create realistic synthetic Gold tables for your use case',
+            icon: 'sparkles',
+            tag: 'semlayer_locate_synthetic',
+          },
+          {
+            id: 'upload',
+            label: 'Upload data dictionary',
+            description: 'Bring your own CSV schema specification',
+            icon: 'upload',
+            tag: 'semlayer_locate_upload',
+            upload: true,
+          },
         ],
     60: [
-      { id: 'inventory', label: 'Write it from your tables', tag: 'semlayer_metric_view' },
-      { id: 'importbi', label: 'Import from your BI tool', tag: 'semlayer_metric_view_importbi' },
+      {
+        id: 'inventory',
+        label: 'Write it from your tables',
+        description: 'Author Metric View YAML directly from your table inventory',
+        icon: 'file',
+        tag: 'semlayer_metric_view',
+      },
+      {
+        id: 'importbi',
+        label: 'Import from your BI tool',
+        description: 'Convert Tableau, Power BI, or LookML metrics into Metric Views',
+        icon: 'bar-chart',
+        tag: 'semlayer_metric_view_importbi',
+      },
     ],
   };
 
@@ -284,6 +378,7 @@ export function buildVerificationPrompt(stepTitle: string, checks: string[]): st
 export interface StepVideo {
   id: string;
   topic: string;
+  overviewLabel: string;
   title: string;
   subtitle: string;
   /** Vertical 9:16 YouTube Short vs standard 16:9 video */
@@ -294,6 +389,7 @@ const TOPIC_VIDEOS = {
   apps: {
     id: '_nMgCvsCcns',
     topic: 'Databricks Apps',
+    overviewLabel: 'Building a Databricks App',
     title: 'Vibe-coding an AI app',
     subtitle: "A short walkthrough of the app you're building.",
     short: true,
@@ -301,13 +397,15 @@ const TOPIC_VIDEOS = {
   lakebase: {
     id: 'ed2WJ5YayQ4',
     topic: 'Lakebase',
+    overviewLabel: 'What is Lakebase?',
     title: 'What is Lakebase',
     subtitle: 'Managed Postgres that stores what your app writes.',
     short: true,
   },
   genie: {
     id: '7eSOvPsSjgU',
-    topic: 'Genie',
+    topic: 'Genie Agent',
+    overviewLabel: 'How Genie Agents work',
     title: 'Building a Genie Agent with Genie Code',
     subtitle: 'See how a governed Genie space comes together.',
     short: true,
@@ -315,30 +413,35 @@ const TOPIC_VIDEOS = {
   ontology: {
     id: 'HtR5m5VjaDQ',
     topic: 'Genie Ontology',
+    overviewLabel: 'What is Genie Ontology?',
     title: 'Databricks Genie Ontology Explained',
     subtitle: 'How domains, pages, and metric views guide Genie.',
   },
   metricViews: {
     id: 'HhWH8KbyyE4',
     topic: 'Metric Views',
+    overviewLabel: 'What are Metric Views?',
     title: 'Metric Views in Databricks',
     subtitle: 'Define governed KPIs once in Unity Catalog.',
   },
   pipelines: {
     id: 'lq8w9kpbGB4',
     topic: 'Declarative Pipelines',
+    overviewLabel: 'Lakeflow Declarative Pipelines',
     title: 'Introducing Lakeflow Declarative Pipelines',
     subtitle: 'Move data cleanly across bronze, silver, and gold.',
   },
   dashboards: {
     id: 'mEmnp1B6PUU',
     topic: 'AI/BI Dashboards',
+    overviewLabel: 'AI/BI Dashboards overview',
     title: 'Building an AI/BI Dashboard in Databricks',
     subtitle: 'Visual dashboards with Genie built right in.',
   },
   agents: {
     id: 'OpMMcxcRr_I',
     topic: 'Agent Bricks',
+    overviewLabel: 'What is Agent Bricks?',
     title: 'Agent Bricks: The Agent Developer Platform',
     subtitle: 'Build, evaluate, and trace production AI agents.',
   },

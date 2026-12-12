@@ -1214,13 +1214,13 @@ def format_use_case_name(use_case: str) -> str:
 # frontend's DEFAULT_CODING_ASSISTANTS_CONFIG (src/constants/codingAssistants.ts)
 # so backend bootstrap and frontend fallback stay in sync.
 DEFAULT_CODING_ASSISTANTS_CONFIG_JSON = json.dumps([
-    {"id": "cursor", "recommended": True, "defaultTrack": "end-to-end"},
-    {"id": "genie-code", "recommended": True, "defaultTrack": "genie-accelerator"},
-    {"id": "ai-gateway", "recommended": True, "defaultTrack": "end-to-end"},
-    {"id": "coda", "recommended": True, "defaultTrack": "end-to-end"},
-    {"id": "omnigent", "recommended": False, "defaultTrack": "end-to-end"},
-    {"id": "copilot", "recommended": False, "defaultTrack": "end-to-end"},
-    {"id": "vscode", "recommended": False, "defaultTrack": "end-to-end"},
+    {"id": "genie-code", "recommended": True},
+    {"id": "cursor", "recommended": False},
+    {"id": "ai-gateway", "recommended": False},
+    {"id": "coda", "recommended": False},
+    {"id": "copilot", "recommended": False},
+    {"id": "vscode", "recommended": False},
+    {"id": "omnigent", "recommended": False},
 ])
 
 
@@ -3783,10 +3783,10 @@ def default_genie_ontology() -> bool:
 
 
 def default_workshop_track() -> str:
-    """Default workshop track for non-Genie-Code coding assistants.
-    Configured via VIBE_DEFAULT_TRACK (defaults to 'end-to-end')."""
+    """Unified default workshop track across all coding assistants.
+    Configured via VIBE_DEFAULT_TRACK (defaults to 'genie-accelerator')."""
     val = os.getenv("VIBE_DEFAULT_TRACK", "").strip()
-    return val if val else "end-to-end"
+    return val if val else "genie-accelerator"
 
 
 def default_genie_code_track() -> str:

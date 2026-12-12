@@ -458,7 +458,7 @@ export type WorkflowView = 'technical' | 'insights';
 
 /** New-session defaults from GET /config/workshop-defaults (facilitator switch). */
 export interface WorkshopDefaults {
-  /** Default workshop track for non-Genie-Code coding assistants (default: 'end-to-end'). */
+  /** Unified default workshop track across all coding assistants (default: 'genie-accelerator'). */
   defaultTrack: string;
   /** Default workshop track when Genie Code is selected (default: 'genie-accelerator'). */
   genieCodeDefaultTrack?: string;
@@ -470,7 +470,7 @@ export interface WorkshopDefaults {
 
 /** Used when the defaults can't be fetched: the app.yaml.template values. */
 export const FALLBACK_WORKSHOP_DEFAULTS: WorkshopDefaults = {
-  defaultTrack: 'end-to-end',
+  defaultTrack: 'genie-accelerator',
   genieCodeDefaultTrack: 'genie-accelerator',
   recommendedTrack: 'genie-accelerator',
   includeGenieOntology: true,

@@ -3536,6 +3536,7 @@ export function WorkflowDiagram({
   useEffect(() => {
     const scopeKey = `${sessionId || 'new'}:${isSessionLoaded ? '1' : '0'}`;
     if (!isSessionLoaded && sessionId) return;
+    if (sessionId && !outlineReady) return;
     if (stageInitializedFor.current === scopeKey) return;
     stageInitializedFor.current = scopeKey;
     setFocusStage(
@@ -3547,7 +3548,7 @@ export function WorkflowDiagram({
         hasIterateStage,
       }),
     );
-  }, [sessionId, isSessionLoaded, hasIntentDefined, hasAssistantSelected, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
+  }, [sessionId, isSessionLoaded, outlineReady, hasIntentDefined, hasAssistantSelected, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
 
   const stageCounts = useMemo(
     () => ({
@@ -3679,6 +3680,9 @@ export function WorkflowDiagram({
                   type="button"
                   disabled={!codingAssistant}
                   onClick={() => {
+                    if (codingAssistant && !codingAssistantExplicit) {
+                      onCodingAssistantChange?.(codingAssistant);
+                    }
                     setCodingAssistantConfirmed(true);
                     setFocusStage('plan');
                     scrollWorkspaceToTop('auto');
@@ -3705,6 +3709,19 @@ export function WorkflowDiagram({
                   forceCollapsed={false}
                   forceExpanded
                   embedded
+                  activeAssistantLabel={activeAssistantLabel}
+                  hasBuildProgress={hasBuildProgress}
+                  onBack={() => {
+                    setFocusStage('assistant');
+                    scrollWorkspaceToTop('auto');
+                  }}
+                  onContinue={() => {
+                    if (codingAssistant && !codingAssistantExplicit) {
+                      onCodingAssistantChange?.(codingAssistant);
+                    }
+                    setCodingAssistantConfirmed(true);
+                    handleStartBuild();
+                  }}
                   useCaseLockedLevel={useCaseLockedLevel}
                   hasUseCaseSelected={!!selectedUseCase}
                   direction={direction}
@@ -3721,36 +3738,6 @@ export function WorkflowDiagram({
                   disabledWorkshopLevels={disabledWorkshopLevels}
                 />
               )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card studio-sheet px-5 py-3.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFocusStage('assistant');
-                    scrollWorkspaceToTop('auto');
-                  }}
-                  className="group inline-flex items-center gap-1.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
-                  <span>Back to Assistant</span>
-                </button>
-                {activeAssistantLabel && (
-                  <span className="hidden md:inline text-ui-sm text-muted-foreground">
-                    Ready to build with <strong className="font-medium text-foreground">{activeAssistantLabel}</strong>
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCodingAssistantConfirmed(true);
-                    handleStartBuild();
-                  }}
-                  className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-all"
-                >
-                  <span>Start building</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                </button>
-              </div>
             </div>
           )}
 
@@ -3827,6 +3814,9 @@ export function WorkflowDiagram({
         selectionExplicit={codingAssistantExplicit}
         onSelect={(id) => onCodingAssistantChange?.(id)}
         onConfirm={() => {
+          if (codingAssistant && !codingAssistantExplicit) {
+            onCodingAssistantChange?.(codingAssistant);
+          }
           setCodingAssistantConfirmed(true);
           const targetId = (!prerequisitesVisible || prerequisitesCompleted)
             ? 'define-intent-section'

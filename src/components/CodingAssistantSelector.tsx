@@ -64,8 +64,6 @@ interface AssistantOption {
   comingSoon: boolean;
   beta?: boolean;
   betaNote?: string;
-  /** Shows a "New" badge on the card (no extra text on the card itself). */
-  isNew?: boolean;
   /** Soft caveat shown ONLY in the expanded detail panel after selection. */
   caveat?: string;
   iconColor: string;
@@ -199,7 +197,6 @@ const ASSISTANTS: AssistantOption[] = [
     url: 'https://docs.databricks.com/aws/en/genie-code/',
     downloadLabel: 'Learn More',
     comingSoon: false,
-    isNew: true,
     caveat: 'Heads up: Genie Code is brand new. The Apps and Lakebase chapters may not give the best experience yet — for the smoothest run, use the Lakehouse + AI/Agents flow.',
     iconColor: 'text-cyan-400',
     iconBg: 'bg-cyan-500/15',
@@ -295,16 +292,30 @@ export function CodingAssistantSelector({
 
   const orderedAssistants = useMemo(() => {
     type OrderedEntry = { assistant: AssistantOption; recommended: boolean };
-    // Fallback: nothing configured yet OR empty/invalid config -> full catalog, no badges.
-    if (!config || config.length === 0) {
-      return ASSISTANTS.map<OrderedEntry>(a => ({ assistant: a, recommended: false }));
-    }
     const byId = new Map(ASSISTANTS.map(a => [a.id, a] as const));
+    // Fallback: nothing configured yet OR empty/invalid config -> Genie Code first & recommended.
+    if (!config || config.length === 0) {
+      const genie = byId.get('genie-code');
+      const rest = ASSISTANTS.filter(a => a.id !== 'genie-code');
+      return [
+        ...(genie ? [{ assistant: genie, recommended: true }] : []),
+        ...rest.map<OrderedEntry>(a => ({ assistant: a, recommended: false })),
+      ];
+    }
     const ordered: OrderedEntry[] = [];
     for (const entry of config) {
       const assistant = byId.get(entry.id as AssistantId);
       if (!assistant) continue;
       ordered.push({ assistant, recommended: !!entry.recommended });
+    }
+    // Safety net for legacy/all-checked configs (e.g. all 7 starred): focus the
+    // Recommended badge on Genie Code (or the first entry) so it actually stands out.
+    const recCount = ordered.filter(o => o.recommended).length;
+    if (recCount >= ordered.length && ordered.length > 1) {
+      const hasGenie = ordered.some(o => o.assistant.id === 'genie-code');
+      for (let i = 0; i < ordered.length; i++) {
+        ordered[i].recommended = hasGenie ? ordered[i].assistant.id === 'genie-code' : i === 0;
+      }
     }
     // Safety net: if the user has an assistant selected that the admin has
     // since hidden, append it so saved / shared sessions don't show a broken
@@ -459,30 +470,26 @@ export function CodingAssistantSelector({
                       </span>
                       {isSelected && <CheckCircle className={`w-3.5 h-3.5 flex-shrink-0 ${assistant.iconColor}`} />}
                       {recommended && (
-                        <Star
-                          className="w-3.5 h-3.5 fill-amber-400 text-amber-400 flex-shrink-0"
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-ui-3xs font-semibold leading-none text-amber-700 dark:text-amber-300 whitespace-nowrap"
                           aria-label="Recommended"
                         >
-                          <title>Recommended</title>
-                        </Star>
+                          <Star className="w-2.5 h-2.5 fill-current flex-shrink-0" aria-hidden="true" />
+                          <span>Recommended</span>
+                        </span>
                       )}
                       {assistant.beta && !assistant.comingSoon && (
                         <span
-                          className="inline-flex items-center gap-1 text-ui-3xs font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/40 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 text-ui-3xs font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 whitespace-nowrap"
                           title={assistant.betaNote}
                         >
                           Beta<span aria-hidden="true">*</span>
                         </span>
                       )}
-                      {assistant.isNew && !assistant.comingSoon && (
-                        <span className="inline-flex items-center text-ui-3xs font-semibold uppercase tracking-[0.08em] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 whitespace-nowrap">
-                          New
-                        </span>
-                      )}
                     </div>
                     <span className="block text-ui-2xs text-muted-foreground truncate">{assistant.tagline}</span>
                     {assistant.beta && assistant.betaNote && (
-                      <span className="block text-ui-3xs italic text-cyan-300/70 mt-0.5 truncate" title={assistant.betaNote}>
+                      <span className="block text-ui-3xs italic text-cyan-700/80 dark:text-cyan-300/70 mt-0.5 truncate" title={assistant.betaNote}>
                         * {assistant.betaNote}
                       </span>
                     )}
@@ -506,15 +513,26 @@ export function CodingAssistantSelector({
               }
             };
 
+            // When only 1 assistant is recommended, render all assistants in a single
+            // balanced grid with recommended first (avoids an awkward 100%-wide lone row).
+            if (recommendedRow.length <= 1) {
+              const sorted = [...recommendedRow, ...otherRow];
+              return (
+                <div className={`grid gap-2.5 grid-cols-1 sm:grid-cols-2 ${colsClass(sorted.length)}`}>
+                  {sorted.map(entry => renderCard(entry))}
+                </div>
+              );
+            }
+
             return (
               <>
                 {recommendedRow.length > 0 && (
-                  <div className={`grid gap-2 grid-cols-1 sm:grid-cols-2 ${colsClass(recommendedRow.length)}`}>
+                  <div className={`grid gap-2.5 grid-cols-1 sm:grid-cols-2 ${colsClass(recommendedRow.length)}`}>
                     {recommendedRow.map(entry => renderCard(entry))}
                   </div>
                 )}
                 {otherRow.length > 0 && (
-                  <div className={`grid gap-2 grid-cols-1 sm:grid-cols-2 ${colsClass(otherRow.length)}`}>
+                  <div className={`grid gap-2.5 grid-cols-1 sm:grid-cols-2 ${colsClass(otherRow.length)}`}>
                     {otherRow.map(entry => renderCard(entry))}
                   </div>
                 )}
@@ -547,7 +565,7 @@ export function CodingAssistantSelector({
 
                     {/* Beta callout */}
                     {selected.beta && (
-                      <div className="mt-3 flex items-start gap-2 rounded-md border border-cyan-500/30 bg-cyan-500/5 px-3 py-2 text-ui-xs text-cyan-200/90">
+                      <div className="mt-3 flex items-start gap-2 rounded-md border border-cyan-500/30 bg-cyan-500/5 px-3 py-2 text-ui-xs text-cyan-800 dark:text-cyan-200/90">
                         <Sparkles className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                         <span>
                           {selected.betaNote ?? 'Active beta — expect rough edges. Some workshop steps may not work yet.'}
@@ -557,7 +575,7 @@ export function CodingAssistantSelector({
 
                     {/* Soft caveat — only shown in the expanded detail panel */}
                     {selected.caveat && (
-                      <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-ui-xs text-amber-200/90">
+                      <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-ui-xs text-amber-800 dark:text-amber-200/90">
                         <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                         <span>{selected.caveat}</span>
                       </div>

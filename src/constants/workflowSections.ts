@@ -367,7 +367,7 @@ export const WORKSHOP_LEVELS: Record<WorkshopLevel, LevelConfig> = {
   'agents-accelerator': {
     label: 'Agents Accelerator',
     tooltip: 'Build, evaluate, and deploy a production agent app',
-    description: 'Build a production-ready agent app — Databricks App + Lakebase + Mosaic AI Agent Framework + MLflow for Gen-AI lifecycle.',
+    description: 'Build a production-ready agent app — Databricks App + Lakebase + Agent Bricks & Agents on Apps + MLflow 3 GenAI lifecycle.',
     sectionIds: ['define-usecase', 'databricks-app', 'lakebase', 'agents-on-apps', 'mlflow-genai', 'iterate-enhance', 'cleanup'],
   },
   'reverse-lakehouse': {
@@ -379,7 +379,7 @@ export const WORKSHOP_LEVELS: Record<WorkshopLevel, LevelConfig> = {
   'reverse-lakehouse-di': {
     label: '+ AI and Agents',
     tooltip: 'Add DI outputs on top of your Lakehouse (reverse ETL)',
-    description: 'Build Gold layer analytics and Genie Spaces, then sync into Lakebase.',
+    description: 'Build Gold layer analytics and Genie Agents, then sync into Lakebase.',
     sectionIds: ['define-usecase', 'lakehouse', 'data-intelligence', 'iterate-enhance', 'cleanup'],
   },
   'reverse-lakebase': {

@@ -2,17 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   Compass,
   Copy,
+  Database,
   ExternalLink,
+  FileCode2,
   Loader2,
-  PlayCircle,
+  Play,
   RotateCcw,
+  Sparkles,
+  Upload,
   Workflow,
+  type LucideIcon,
 } from 'lucide-react';
 import { apiClient, type BuildStepGuide, type ImageMetadata } from '../../api/client';
 import {
@@ -41,9 +47,19 @@ import {
   buildVerificationPrompt,
   unresolvedParams,
   videoForStep,
+  type StepModeIconKey,
   type StepModeOption,
 } from './focusBridge';
 import { StepVideoCard } from './StepVideoCard';
+
+const STEP_MODE_ICONS: Record<StepModeIconKey, LucideIcon> = {
+  database: Database,
+  sparkles: Sparkles,
+  upload: Upload,
+  copy: Copy,
+  file: FileCode2,
+  'bar-chart': BarChart3,
+};
 
 export type PromptingMode = 'help' | 'self';
 
@@ -661,31 +677,80 @@ export function FocusStepCard({
 
   return (
     <article className="rounded-2xl border border-border/80 bg-card studio-sheet p-6 sm:p-8 space-y-7">
-      {/* Step Header — quiet inline metadata, crisp Apple typography */}
+      {/* Step Header — quiet inline metadata, crisp Apple typography, anchored video preview */}
       <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">{positionLabel}</span>
-          <span className="opacity-40">·</span>
-          <span>{required ? 'Required' : 'Optional'}</span>
-          <span className="opacity-40">·</span>
-          <span className="tabular-nums">~{effectiveGuide.minutes} min</span>
-          {done && (
-            <>
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-xs text-muted-foreground">
+              <span className="font-medium text-foreground/80">{positionLabel}</span>
               <span className="opacity-40">·</span>
-              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
-                <Check className="w-3.5 h-3.5" />
-                Completed
-              </span>
-            </>
+              <span>{required ? 'Required' : 'Optional'}</span>
+              <span className="opacity-40">·</span>
+              <span className="tabular-nums">~{effectiveGuide.minutes} min</span>
+              {done && (
+                <>
+                  <span className="opacity-40">·</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                    <Check className="w-3.5 h-3.5" />
+                    Completed
+                  </span>
+                </>
+              )}
+            </div>
+
+            <h1 className="text-ui-2xl font-semibold tracking-tight text-foreground">
+              {step.title}
+            </h1>
+            <p className="text-ui-base text-muted-foreground max-w-[64ch] leading-relaxed">
+              {effectiveGuide.goal}
+            </p>
+          </div>
+
+          {/* Single Anchored Quick Video Overview Preview Card (zero overlap with footer controls) */}
+          {stepVideo && (
+            <button
+              type="button"
+              aria-expanded={showVideo}
+              data-testid="step-video-preview-btn"
+              onClick={() => setShowVideo(v => !v)}
+              className={`group flex items-center gap-3 rounded-xl border p-2 pr-3 text-left transition-all duration-150 shrink-0 max-w-full md:max-w-[280px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                showVideo
+                  ? 'border-primary/50 bg-primary/[0.06] ring-1 ring-primary/15 shadow-xs'
+                  : 'border-border/80 bg-secondary/40 hover:border-foreground/30 hover:bg-secondary/70 hover:shadow-xs'
+              }`}
+            >
+              <div className="relative h-12 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-slate-900">
+                <img
+                  src={`https://i.ytimg.com/vi/${stepVideo.id}/mqdefault.jpg`}
+                  alt=""
+                  loading="lazy"
+                  className="h-full w-full object-cover opacity-90 transition-transform duration-200 group-hover:scale-105"
+                />
+                <span
+                  className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/20 transition-colors"
+                  aria-hidden="true"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-sm">
+                    <Play className="w-3 h-3 fill-current ml-0.5" />
+                  </span>
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="block text-ui-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Quick video overview
+                </span>
+                <span className="block text-ui-xs font-semibold text-foreground leading-snug mt-0.5 line-clamp-2">
+                  {stepVideo.overviewLabel}
+                </span>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 flex-shrink-0 text-muted-foreground transition-transform duration-200 ${
+                  showVideo ? 'rotate-180 text-foreground' : ''
+                }`}
+              />
+            </button>
           )}
         </div>
-
-        <h1 className="text-ui-2xl font-semibold tracking-tight text-foreground">
-          {step.title}
-        </h1>
-        <p className="text-ui-base text-muted-foreground max-w-[64ch] leading-relaxed">
-          {effectiveGuide.goal}
-        </p>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-ui-xs text-muted-foreground">
           {effectiveGuide.needs && (
@@ -747,29 +812,6 @@ export function FocusStepCard({
               <ExternalLink className="w-3 h-3 opacity-75" />
             </a>
           )}
-
-          {stepVideo && (
-            <button
-              type="button"
-              aria-expanded={showVideo}
-              onClick={() => setShowVideo(v => !v)}
-              className={`spotlight-pill spotlight-pill--media inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-xs font-semibold ${
-                showVideo ? 'is-open' : ''
-              }`}
-            >
-              {!showVideo && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-current opacity-80"
-                  aria-hidden="true"
-                />
-              )}
-              <PlayCircle className="w-3.5 h-3.5" />
-              <span>Watch: {stepVideo.topic}</span>
-              <ChevronDown
-                className={`w-3 h-3 opacity-75 transition-transform ${showVideo ? 'rotate-180' : ''}`}
-              />
-            </button>
-          )}
         </div>
 
         {/* Inline Skill Blueprint panel (clickable skill cards + Skills Navigator link) */}
@@ -822,25 +864,74 @@ export function FocusStepCard({
         </div>
       )}
 
-      {/* Tabbed Data-Source Mode Switcher (Apple segmented pill) */}
+      {/* Distinct Side-by-Side Option Cards for Data Source / Approach */}
       {modes.length > 1 && (
-        <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Where your data comes from">
-          <span className="text-ui-xs font-medium text-muted-foreground">Data source</span>
-          <div className="inline-flex flex-wrap items-center rounded-full bg-secondary/90 p-1 border border-border/60 gap-0.5">
-            {modes.map(m => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => handleDataModeSwitch(m.id)}
-                className={`rounded-full px-3.5 py-1 text-ui-xs font-medium transition-all ${
-                  m.id === activeMode?.id
-                    ? 'bg-card text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+        <div
+          className="space-y-2.5"
+          role="radiogroup"
+          aria-label={n === 60 || n === 12 ? 'Choose your approach' : 'Choose your data source'}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-ui-xs font-semibold text-foreground tracking-tight">
+              {n === 60 || n === 12 ? 'Choose your approach' : 'Choose your data source'}
+            </span>
+            <span className="text-ui-2xs font-medium text-muted-foreground">
+              Pick one
+            </span>
+          </div>
+          <div
+            className={`grid grid-cols-1 gap-2.5 ${
+              modes.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+            }`}
+          >
+            {modes.map(m => {
+              const selected = m.id === activeMode?.id;
+              const ModeIcon = STEP_MODE_ICONS[m.icon] ?? Database;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => handleDataModeSwitch(m.id)}
+                  style={selected ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
+                  className={`group relative flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    selected
+                      ? 'border-[var(--brand-spark)] ring-1 ring-[var(--brand-spark)]/20 shadow-xs'
+                      : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/35'
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      selected
+                        ? 'text-white'
+                        : 'bg-secondary text-muted-foreground group-hover:text-foreground'
+                    }`}
+                    style={selected ? { backgroundColor: 'var(--brand-spark)' } : undefined}
+                  >
+                    <ModeIcon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 pr-1">
+                    <span className="block text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+                      {m.label}
+                    </span>
+                    <span className="block text-ui-xs text-muted-foreground mt-0.5 leading-snug">
+                      {m.description}
+                    </span>
+                  </div>
+                  <span
+                    className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full transition-all ${
+                      selected
+                        ? 'bg-emerald-600 text-white'
+                        : 'border border-border bg-background/70'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {selected && <Check className="w-3 h-3 stroke-[2.5]" />}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

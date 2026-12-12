@@ -88,73 +88,41 @@ export function parseCodingAssistantsConfig(
 
 /**
  * Default config used as a seed fallback.
- * Order: Cursor, Genie Code, VS Code + Unity AI Gateway, CoDA (all recommended,
- * shown on the top row); then Omnigent, GitHub Copilot, VS Code (bottom row).
- * This mirrors the order admins see in the Workshop Parameters editor on a
- * fresh install. Genie Code is recommended and flagged "New" in the catalog;
- * Omnigent leads the bottom row and is flagged "Beta".
+ * Genie Code is first and marked recommended by default; all other assistants
+ * follow cleanly without competing recommendation badges. Workshop track
+ * selection is unified across all assistants (`genie-accelerator` by default).
  */
 export const DEFAULT_CODING_ASSISTANTS_CONFIG: CodingAssistantConfigEntry[] = [
-  { id: 'cursor', recommended: true, defaultTrack: 'end-to-end' },
-  { id: 'genie-code', recommended: true, defaultTrack: 'genie-accelerator' },
-  { id: 'ai-gateway', recommended: true, defaultTrack: 'end-to-end' },
-  { id: 'coda', recommended: true, defaultTrack: 'end-to-end' },
-  { id: 'omnigent', recommended: false, defaultTrack: 'end-to-end' },
-  { id: 'copilot', recommended: false, defaultTrack: 'end-to-end' },
-  { id: 'vscode', recommended: false, defaultTrack: 'end-to-end' },
+  { id: 'genie-code', recommended: true },
+  { id: 'cursor', recommended: false },
+  { id: 'ai-gateway', recommended: false },
+  { id: 'coda', recommended: false },
+  { id: 'copilot', recommended: false },
+  { id: 'vscode', recommended: false },
+  { id: 'omnigent', recommended: false },
 ];
 
 /**
- * Per-assistant cold-start workshop level.
- *
- * Applied when the user picks an assistant on a fresh session (and when a
- * resumed session has no meaningful persisted `workshop_level` — see
- * `resolveRestoredLevel` in constants/restoreLevel.ts). A real persisted
- * `workshop_level` now
- * wins ABOVE this map on resume; saved explicit selections and use-case locks
- * still win over everything.
- *
- * MCP is exclusively the Genie Code client and walks the `genie-accelerator`
- * track, so Genie Code's cold-start default is `genie-accelerator` — the track
- * whose outline actually contains the genie gates. (It used to be
- * `lakehouse-di`, whose outline strips the genie sections; a resumed genie-code
- * session then mapped its genie gates to absent steps and collapsed to 0/28.)
- * This value also rescues pre-fix genie-code sessions still holding the bare
- * legacy `workshop_level='300'`, which does not normalize to a real track.
- * Other assistants fall through to the system default (end-to-end).
- *
- * Stored as a string literal to keep this module free of cross-imports from
- * workflowSections.ts. Consumers narrow it via `WorkshopLevel` at the call
- * site.
+ * Per-assistant cold-start workshop level fallback (used only when a legacy
+ * resumed session has no valid persisted `workshop_level`).
  */
 export const DEFAULT_LEVEL_BY_ASSISTANT: Partial<Record<AssistantId, string>> = {
   'genie-code': 'genie-accelerator',
 };
 
 /**
- * Resolve the default workshop track for a given coding assistant.
+ * Resolve the default workshop track consistently across all coding assistants.
  *
- * Precedence:
- *   1. Explicit `defaultTrack` configured for `assistantId` in `coding_assistants_config`
- *   2. For `'genie-code'`: `defaults.genieCodeDefaultTrack` (or `DEFAULT_LEVEL_BY_ASSISTANT['genie-code']` = `'genie-accelerator'`)
- *   3. Any other entry in `DEFAULT_LEVEL_BY_ASSISTANT`
- *   4. `defaults.defaultTrack` (which defaults to `'end-to-end'` for all other assistants)
+ * Track selection is independent of which coding assistant the learner picks:
+ * every assistant starts on the same unified workshop default
+ * (`defaults.defaultTrack`, defaulting to `'genie-accelerator'`).
  */
 export function resolveDefaultTrackForAssistant(
   assistantId: string | null | undefined,
   defaults?: { defaultTrack?: string; genieCodeDefaultTrack?: string } | null,
   assistantsConfig?: CodingAssistantConfigEntry[] | null,
 ): string {
-  if (assistantId && assistantsConfig) {
-    const entry = assistantsConfig.find(a => a.id === assistantId);
-    if (entry?.defaultTrack) return entry.defaultTrack;
-  }
-  if (assistantId === 'genie-code') {
-    return defaults?.genieCodeDefaultTrack || DEFAULT_LEVEL_BY_ASSISTANT['genie-code'] || 'genie-accelerator';
-  }
-  if (assistantId && assistantId in DEFAULT_LEVEL_BY_ASSISTANT) {
-    const mapped = DEFAULT_LEVEL_BY_ASSISTANT[assistantId as AssistantId];
-    if (mapped) return mapped;
-  }
-  return defaults?.defaultTrack || 'end-to-end';
+  void assistantId;
+  void assistantsConfig;
+  return defaults?.defaultTrack || 'genie-accelerator';
 }

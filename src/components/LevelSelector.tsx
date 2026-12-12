@@ -63,7 +63,6 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { CHAPTER_BLOCKS, genieAcceleratorServices, type ChapterBlock, type ChapterBlockId, type ChipTone } from '../constants/chapterBlocks';
-import { NewBadge } from './NewBadge';
 import { PathDurationBar } from './PathDurationBar';
 import { ServicePopover } from './ServicePopover';
 import { ModuleBox, ModuleChip, StageCard, StageServiceRow } from './ModuleBox';
@@ -136,6 +135,10 @@ interface LevelSelectorProps {
   disabledWorkshopLevels?: Set<WorkshopLevel>;
   /** Legacy prop preserved for compatibility. */
   view?: TrackView;
+  /** Whether to render the inline Genie path blueprint below the chooser.
+   *  Defaults to true for standalone callers; PathAndArchitecture sets false
+   *  and mounts GeniePathBlueprint inside its Beat 2 review panel. */
+  showBlueprint?: boolean;
 }
 
 /** The track picker's two tabs (preserved for external imports). */
@@ -162,15 +165,15 @@ const LEVEL_DESCRIPTIONS: Record<WorkshopLevel, string> = {
   'app-only': 'Build and deploy a web app with Databricks Apps',
   'app-database': 'Add a PostgreSQL database to your web app',
   'lakehouse': 'Build Bronze/Silver/Gold data pipelines',
-  'lakehouse-di': 'Add Genie Spaces, Agents & AI/BI Dashboards on top of your Lakehouse',
+  'lakehouse-di': 'Add Genie Agents, AI Agents & AI/BI Dashboards on top of your Lakehouse',
   'end-to-end': 'The complete end-to-end workshop covering all chapters',
   'accelerator': 'Start with table metadata and build end-to-end Bronze/Silver/Gold layers that power your AI and agents',
   'genie-accelerator': 'Build a governed Metric View, stand up a Genie Agent, model the ontology, then activate with a dashboard, Lakebase sync, and a bundle',
   'data-engineering-accelerator': 'Build production-ready Bronze, Silver, and Gold data pipelines using Databricks Lakehouse best practices',
   'skills-accelerator': 'Build a Data Contract Governance Skill that tags gold-layer tables and validates compliance for certification',
-  'agents-accelerator': 'Build, evaluate, and deploy a production-ready agent app — Databricks App + Lakebase + Mosaic AI Agent Framework + MLflow for Gen-AI lifecycle.',
+  'agents-accelerator': 'Build, evaluate, and deploy a production-ready agent app — Databricks App + Lakebase + Agent Bricks & Agents on Apps + MLflow 3 GenAI lifecycle.',
   'reverse-lakehouse': 'Start with Lakehouse data engineering, then sync analytics into Lakebase.',
-  'reverse-lakehouse-di': 'Build Gold layer analytics and Genie Spaces, then sync into Lakebase.',
+  'reverse-lakehouse-di': 'Build Gold layer analytics and Genie Agents, then sync into Lakebase.',
   'reverse-lakebase': 'Push curated analytics data into Lakebase PostgreSQL using Databricks Synced Tables.',
   'reverse-app': 'Design and deploy an analytics application powered by synced Lakebase data.',
 };
@@ -191,10 +194,10 @@ const TRACK_LABEL: Record<Track, string> = {
   'accelerator': 'Accelerators',
 };
 
-const TRACK_PERSONA: Record<Exclude<Track, 'accelerator'>, { icon: LucideIcon; label: string; dot: string }> = {
-  'apps-lakebase': { icon: Code2,    label: 'For Application Developers', dot: 'bg-amber-500' },
-  'lakehouse':     { icon: Database, label: 'For Data Engineering',       dot: 'bg-teal-500'  },
-  'ai-agents':     { icon: Brain,    label: 'For Data Science',           dot: 'bg-sky-500'   },
+const TRACK_PERSONA: Record<Exclude<Track, 'accelerator'>, { icon: LucideIcon; label: string; roleTitle: string; dot: string; badgeBg: string; badgeText: string }> = {
+  'apps-lakebase': { icon: Code2,    label: 'For Application Developers', roleTitle: 'Application Developers', dot: 'bg-amber-500', badgeBg: 'bg-amber-500/12 border-amber-500/25', badgeText: 'text-amber-700 dark:text-amber-300' },
+  'lakehouse':     { icon: Database, label: 'For Data Engineering',       roleTitle: 'Data Engineers',         dot: 'bg-teal-500',  badgeBg: 'bg-teal-500/12 border-teal-500/25',   badgeText: 'text-teal-700 dark:text-teal-300' },
+  'ai-agents':     { icon: Brain,    label: 'For Data Science',           roleTitle: 'Data Scientists',        dot: 'bg-sky-500',   badgeBg: 'bg-sky-500/12 border-sky-500/25',     badgeText: 'text-sky-700 dark:text-sky-300' },
 };
 
 export { BUTTON_LABELS, LEVEL_DESCRIPTIONS };
@@ -221,6 +224,7 @@ export function LevelSelectorContent({
   onIncludeGenieOntologyChange,
   disabledWorkshopLevels,
   view,
+  showBlueprint = true,
 }: LevelSelectorProps) {
   return (
     <LevelSelectorGrid
@@ -241,6 +245,7 @@ export function LevelSelectorContent({
       onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
       disabledWorkshopLevels={disabledWorkshopLevels}
       view={view}
+      showBlueprint={showBlueprint}
     />
   );
 }
@@ -447,7 +452,6 @@ export function GenieRecommendedCard({
           <div className="mt-1.5 flex items-center gap-2">
             <MessageSquareText className="w-4 h-4 flex-shrink-0 text-foreground" />
             <span className="text-ui-md font-semibold tracking-tight text-foreground">{BUTTON_LABELS['genie-accelerator']}</span>
-            <NewBadge animated={!selected} />
           </div>
           <div className="mt-1 text-ui-xs text-muted-foreground" data-testid="genie-chapter-line">
             {chapters.join(' → ')}
@@ -499,6 +503,167 @@ const GENIE_STRIP_ORDER: ChapterBlockId[] = [
   'activation',
 ];
 
+export interface GeniePathBlueprintProps {
+  includeLakehouse: boolean;
+  onIncludeLakehouseChange?: (value: boolean) => void;
+  includeGenieOntology: boolean;
+  onIncludeGenieOntologyChange?: (value: boolean) => void;
+  canDeselectGenie?: boolean;
+  onDeselectGenie?: () => void;
+  readOnly?: boolean;
+  /** When embedded inside PathAndArchitecture's Beat 2 sheet, render borderless/flat. */
+  embedded?: boolean;
+}
+
+export function GeniePathBlueprint({
+  includeLakehouse,
+  onIncludeLakehouseChange,
+  includeGenieOntology,
+  onIncludeGenieOntologyChange,
+  canDeselectGenie = false,
+  onDeselectGenie,
+  readOnly = false,
+  embedded = false,
+}: GeniePathBlueprintProps) {
+  const genieChapters = genieChapterLine(includeLakehouse, includeGenieOntology);
+  const geniePathStages: ChapterBlock[] = [];
+  for (const id of GENIE_STRIP_ORDER) {
+    if (id === 'lakehouse' && !includeLakehouse) continue;
+    if (id === 'ontology' && !includeGenieOntology) continue;
+    geniePathStages.push(CHAPTER_BLOCKS[id]);
+  }
+
+  return (
+    <LayoutGroup>
+      <motion.div
+        key="genie-path-blueprint"
+        layout
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
+        data-testid="genie-path-blueprint"
+        className={
+          embedded
+            ? 'space-y-4'
+            : 'rounded-2xl border border-border/80 bg-card p-4 sm:p-5 space-y-4'
+        }
+      >
+        {/* Blueprint Header */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Star className="w-4 h-4 text-amber-500 fill-amber-500/20 flex-shrink-0" aria-hidden="true" />
+              <h3 className="text-ui-lg font-semibold tracking-tight text-foreground">
+                Your Genie Accelerator Path
+              </h3>
+            </div>
+            <p
+              className="text-ui-xs text-muted-foreground"
+              data-testid="genie-chapter-line"
+            >
+              {genieChapters.join(' → ')}
+            </p>
+          </div>
+
+          {canDeselectGenie && onDeselectGenie && (
+            <button
+              type="button"
+              data-testid="see-other-tracks-btn"
+              onClick={onDeselectGenie}
+              title="Switch to Build by Role"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 hover:bg-secondary hover:border-foreground/25 px-3 py-1.5 text-ui-xs font-medium text-foreground transition-all duration-150 cursor-pointer flex-shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>See other tracks</span>
+            </button>
+          )}
+        </div>
+
+        {/* Horizontal Flow Pipeline — uniform height & clean service rows */}
+        <div className="flex flex-col lg:flex-row lg:items-stretch gap-2">
+          {geniePathStages.map((stage, idx) => {
+            const services = genieAcceleratorServices(stage);
+            return (
+              <Fragment key={stage.id}>
+                {idx > 0 && (
+                  <div
+                    className="hidden lg:flex items-center justify-center text-muted-foreground/35 flex-shrink-0"
+                    aria-hidden="true"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                )}
+                <StageCard
+                  layoutId={`genie-stage-${stage.id}`}
+                  stepNumber={idx + 1}
+                  title={stage.title}
+                  dotClass={stage.accent.dot}
+                >
+                  {services.map(ss => {
+                    const tone: ChipTone = ss.chipTone ?? stage.accent.chip;
+                    const ChipIcon = ss.icon ?? stage.icon;
+                    return (
+                      <ServicePopover
+                        key={ss.label}
+                        serviceKey={ss.serviceKey}
+                        position="top"
+                        block
+                        subtle
+                      >
+                        <StageServiceRow
+                          label={ss.label}
+                          icon={ChipIcon}
+                          iconToneClass={tone.icon}
+                        />
+                      </ServicePopover>
+                    );
+                  })}
+                </StageCard>
+              </Fragment>
+            );
+          })}
+        </div>
+
+        {/* Optional Modules Footer Strip */}
+        {(onIncludeGenieOntologyChange || onIncludeLakehouseChange) && (
+          <div className="pt-3.5 border-t border-border/60 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-ui-2xs font-semibold text-muted-foreground tracking-wide">
+                Optional modules
+              </span>
+              <span className="text-ui-2xs text-muted-foreground/80">
+                Click any service above to explore details &amp; ask AI
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {onIncludeGenieOntologyChange && (
+                <OptionSwitchRow
+                  title="Include Genie Ontology (Beta: needs Genie One Pages)"
+                  description="Model the domain, author Pages, and write the routing page."
+                  durationBadge="+25 min"
+                  checked={includeGenieOntology}
+                  disabled={readOnly}
+                  onChange={onIncludeGenieOntologyChange}
+                />
+              )}
+              {onIncludeLakehouseChange && (
+                <OptionSwitchRow
+                  title="Include Lakehouse"
+                  description="Off by default — turn on to build Bronze → Gold medallion layers first."
+                  durationBadge="+90 min"
+                  checked={includeLakehouse}
+                  disabled={readOnly}
+                  onChange={onIncludeLakehouseChange}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </motion.div>
+    </LayoutGroup>
+  );
+}
+
 function LevelSelectorGrid({
   selectedLevel,
   chainContext = null,
@@ -516,6 +681,7 @@ function LevelSelectorGrid({
   includeGenieOntology = false,
   onIncludeGenieOntologyChange,
   disabledWorkshopLevels,
+  showBlueprint = true,
 }: LevelSelectorProps) {
   const highlightedButtons = getHighlightedButtons(selectedLevel, completedSteps, chainContext);
 
@@ -677,17 +843,24 @@ function LevelSelectorGrid({
     const persona = TRACK_PERSONA[track];
     const PersonaIcon = persona.icon;
     return (
-      <div className="mb-3 space-y-1">
-        <div className="flex items-center gap-1.5 text-ui-3xs font-medium text-muted-foreground">
-          <PersonaIcon className="w-3 h-3 flex-shrink-0" />
-          <span className="truncate">{persona.label}</span>
-          {isColumnLocked(track) && <Lock className="w-3 h-3 ml-auto text-muted-foreground/60 flex-shrink-0" />}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full flex-shrink-0 ${persona.dot}`} aria-hidden="true" />
-          <span className="text-ui-sm font-semibold tracking-tight text-foreground">
-            {TRACK_LABEL[track]}
-          </span>
+      <div className="mb-3 flex items-start gap-2.5">
+        <span
+          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border ${persona.badgeBg} ${persona.badgeText}`}
+          aria-hidden="true"
+        >
+          <PersonaIcon className="w-4 h-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-ui-md font-semibold tracking-tight text-foreground leading-snug truncate">
+              {persona.roleTitle}
+            </span>
+            {isColumnLocked(track) && <Lock className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-ui-xs text-muted-foreground">
+            <span className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${persona.dot}`} aria-hidden="true" />
+            <span className="truncate">{TRACK_LABEL[track]}</span>
+          </div>
         </div>
       </div>
     );
@@ -713,15 +886,6 @@ function LevelSelectorGrid({
     includeGenieOntology: cardOntology,
   }).total;
 
-  const geniePathStages: ChapterBlock[] = [];
-  if (isGeniePathView) {
-    for (const id of GENIE_STRIP_ORDER) {
-      if (id === 'lakehouse' && !includeLakehouse) continue;
-      if (id === 'ontology' && !includeGenieOntology) continue;
-      geniePathStages.push(CHAPTER_BLOCKS[id]);
-    }
-  }
-
   const canDeselectGenie = isGeniePathView && !readOnly && !hasStartedWorkflow && !useCaseLockedLevel;
   const genieChapters = genieChapterLine(cardLakehouse, cardOntology);
 
@@ -743,6 +907,15 @@ function LevelSelectorGrid({
     const locked = lockState !== null;
     const disabled = comingSoon || readOnly || locked;
     const isSelected = selectedLevel === level;
+    const cardMinutes = comingSoon
+      ? 0
+      : computeBuildTime({
+          level,
+          direction: 'forward',
+          aiModules: effectiveAIModules,
+          medallionLayers: effectiveMedallionLayers,
+          completedSteps,
+        }).total;
 
     const cardBtn = (
       <button
@@ -752,9 +925,9 @@ function LevelSelectorGrid({
         aria-pressed={isSelected}
         title={comingSoon ? `Coming soon — ${BUTTON_LABELS[level]}` : undefined}
         style={isSelected && !disabled ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
-        className={`group relative flex h-full w-full flex-col justify-between rounded-xl border px-3.5 py-3 text-left transition-all duration-150 ${
+        className={`group relative flex h-full w-full flex-col justify-between rounded-xl border px-3.5 py-3.5 text-left transition-all duration-150 ${
           comingSoon
-            ? 'border-dashed border-border/80 bg-secondary/20 opacity-65 cursor-not-allowed'
+            ? 'border-dashed border-border/80 bg-secondary/20 opacity-70 cursor-not-allowed'
             : disabled
               ? 'border-border/50 bg-secondary/25 opacity-55 cursor-not-allowed'
               : isSelected
@@ -775,7 +948,7 @@ function LevelSelectorGrid({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+              <span className="text-ui-md font-semibold tracking-tight text-foreground leading-snug">
                 {BUTTON_LABELS[level]}
               </span>
               {badge && (
@@ -790,7 +963,7 @@ function LevelSelectorGrid({
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-ui-2xs text-muted-foreground line-clamp-1">
+            <p className="mt-1 text-ui-xs text-muted-foreground leading-snug">
               {subtitle}
             </p>
           </div>
@@ -811,6 +984,14 @@ function LevelSelectorGrid({
             ) : null}
           </span>
         </div>
+
+        <div className="mt-3 pt-2 border-t border-border/50 text-ui-2xs text-muted-foreground tabular-nums">
+          {comingSoon ? (
+            <span>Coming soon</span>
+          ) : (
+            <span>est. {formatHM(cardMinutes)} build time</span>
+          )}
+        </div>
       </button>
     );
 
@@ -828,11 +1009,11 @@ function LevelSelectorGrid({
   return (
     <>
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-3.5">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="text-ui-md font-semibold tracking-tight text-foreground">
+          <h2 className="text-ui-xl font-semibold tracking-tight text-foreground">
             Choose Your Workshop Path
-          </span>
+          </h2>
           {isPathLocked ? (
             <div className={`inline-flex items-center gap-1 text-ui-2xs px-2.5 py-0.5 rounded-full border ${
               activeChain
@@ -873,24 +1054,24 @@ function LevelSelectorGrid({
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-4 items-stretch">
               {/* Option A: Guided Accelerators (2x2 Grid) */}
               <div
-                className={`rounded-2xl border p-4 transition-all duration-150 flex flex-col ${
+                className={`rounded-2xl border p-4 sm:p-5 transition-all duration-150 flex flex-col ${
                   isAcceleratorSelected
                     ? 'border-[var(--brand-spark)]/45 bg-card ring-1 ring-[var(--brand-spark)]/10 shadow-xs'
-                    : 'border-border/75 bg-secondary/25 opacity-75 hover:opacity-100 hover:bg-card/90'
+                    : 'border-border/80 bg-card/90 hover:border-foreground/25 hover:bg-card'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-start justify-between gap-2 mb-3.5">
                   <div className="min-w-0">
-                    <h3 className="text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+                    <h3 className="text-ui-lg font-semibold tracking-tight text-foreground leading-snug">
                       Guided Accelerators
                     </h3>
-                    <p className="text-ui-2xs text-muted-foreground mt-0.5">
+                    <p className="text-ui-xs text-muted-foreground mt-0.5">
                       Ready-made end-to-end tracks
                     </p>
                   </div>
                   {isAcceleratorSelected && (
                     <span
-                      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-ui-3xs font-semibold shrink-0"
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-ui-3xs font-semibold shrink-0"
                       style={{ backgroundColor: 'var(--brand-spark-soft)', color: 'var(--brand-spark)' }}
                     >
                       Active
@@ -898,7 +1079,7 @@ function LevelSelectorGrid({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1 items-stretch">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 items-stretch">
                   {/* Card 1: Genie Accelerator */}
                   {(() => {
                     const lockState = getLockState('genie-accelerator');
@@ -920,7 +1101,7 @@ function LevelSelectorGrid({
                             disabled={disabled}
                             aria-pressed={isSelected}
                             style={isSelected && !disabled ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
-                            className={`group relative flex h-full w-full flex-col justify-between rounded-xl border px-3.5 py-3 text-left transition-all duration-150 ${
+                            className={`group relative flex h-full w-full flex-col justify-between rounded-xl border px-3.5 py-3.5 text-left transition-all duration-150 ${
                               disabled
                                 ? 'border-border/50 bg-secondary/25 opacity-55 cursor-not-allowed'
                                 : isSelected
@@ -940,11 +1121,11 @@ function LevelSelectorGrid({
                                 <MessageSquareText className="w-4 h-4" />
                               </span>
                               <div className="min-w-0 flex-1">
-                                <span className="block text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+                                <span className="block text-ui-md font-semibold tracking-tight text-foreground leading-snug">
                                   {BUTTON_LABELS['genie-accelerator']}
                                 </span>
-                                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                                  {isRecommended && (
+                                {isRecommended && (
+                                  <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                                     <span
                                       data-testid="genie-recommended-badge"
                                       className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-ui-3xs font-semibold leading-none text-amber-700 dark:text-amber-300"
@@ -952,9 +1133,11 @@ function LevelSelectorGrid({
                                       <Star className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
                                       <span>Recommended</span>
                                     </span>
-                                  )}
-                                  <NewBadge tone="emerald" animated={!isSelected} />
-                                </div>
+                                  </div>
+                                )}
+                                <p className="mt-1 text-ui-xs text-muted-foreground leading-snug">
+                                  Metric View, Genie Agent, Dashboard &amp; App
+                                </p>
                               </div>
                               <span className="flex-shrink-0 pt-0.5">
                                 {locked ? (
@@ -974,8 +1157,8 @@ function LevelSelectorGrid({
                               </span>
                             </div>
 
-                            <div className="mt-2.5 pt-2 border-t border-border/50 space-y-0.5">
-                              {!isGeniePathView && (
+                            <div className="mt-3 pt-2 border-t border-border/50 space-y-0.5">
+                              {(!isGeniePathView || !showBlueprint) && (
                                 <div
                                   className="text-ui-3xs text-muted-foreground truncate"
                                   data-testid="genie-chapter-line"
@@ -1003,7 +1186,7 @@ function LevelSelectorGrid({
                   {renderAcceleratorCard({
                     level: 'agents-accelerator',
                     icon: Bot,
-                    subtitle: 'Mosaic AI agent, MCP tools & MLflow',
+                    subtitle: 'Agent Bricks, Agents on Apps, MCP & MLflow 3',
                     badge: { label: 'Beta', tone: 'amber' },
                   })}
 
@@ -1041,7 +1224,7 @@ function LevelSelectorGrid({
                 <div className="h-px flex-1 bg-border/80" />
               </div>
 
-              {/* Option B: Build by Role (2 Progressive 2-Step Tracks) */}
+              {/* Option B: Build by Role (2 Progressive 2-Step Tracks — Role-first hierarchy) */}
               {(() => {
                 const showMedallion =
                   !isAcceleratorSelected && levelSupportsMedallionToggles(selectedLevel) && !!medallionLayers && !!onMedallionLayersChange;
@@ -1052,24 +1235,24 @@ function LevelSelectorGrid({
 
                 return (
                   <div
-                    className={`rounded-2xl border p-4 transition-all duration-150 flex flex-col ${
+                    className={`rounded-2xl border p-4 sm:p-5 transition-all duration-150 flex flex-col ${
                       !isAcceleratorSelected
                         ? 'border-[var(--brand-spark)]/45 bg-card ring-1 ring-[var(--brand-spark)]/10 shadow-xs'
-                        : 'border-border/75 bg-secondary/25 opacity-75 hover:opacity-100 hover:bg-card/90'
+                        : 'border-border/80 bg-card/90 hover:border-foreground/25 hover:bg-card'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-start justify-between gap-2 mb-3.5">
                       <div className="min-w-0">
-                        <h3 className="text-ui-sm font-semibold tracking-tight text-foreground leading-snug">
+                        <h3 className="text-ui-lg font-semibold tracking-tight text-foreground leading-snug">
                           Build by Role
                         </h3>
-                        <p className="text-ui-2xs text-muted-foreground mt-0.5">
-                          Pick a starting role, then layer on capabilities
+                        <p className="text-ui-xs text-muted-foreground mt-0.5">
+                          Start from your role, then layer on capabilities
                         </p>
                       </div>
                       {!isAcceleratorSelected && (
                         <span
-                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-ui-3xs font-semibold shrink-0"
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-ui-3xs font-semibold shrink-0"
                           style={{ backgroundColor: 'var(--brand-spark-soft)', color: 'var(--brand-spark)' }}
                         >
                           Active
@@ -1077,56 +1260,65 @@ function LevelSelectorGrid({
                       )}
                     </div>
 
-                    <div className="flex flex-col gap-2.5 flex-1">
+                    <div className="flex flex-col gap-3 flex-1">
                       {/* Progressive Track 1: Application Developers (Databricks Apps -> + Lakebase) */}
                       <div className={getPersonaCardClass(isAppSelected, appHasHighlight && !isAppSelected, isColumnLocked('apps-lakebase'))}>
-                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className={`h-2 w-2 rounded-full flex-shrink-0 ${TRACK_PERSONA['apps-lakebase'].dot}`} aria-hidden="true" />
-                            <span className="text-ui-sm font-semibold tracking-tight text-foreground truncate">
-                              {TRACK_LABEL['apps-lakebase']}
-                            </span>
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-ui-3xs font-medium text-muted-foreground shrink-0">
-                            <Code2 className="w-3 h-3" aria-hidden="true" />
-                            <span>{TRACK_PERSONA['apps-lakebase'].label}</span>
-                            {isColumnLocked('apps-lakebase') && <Lock className="w-3 h-3 text-muted-foreground/60" />}
+                        <div className="flex items-start gap-2.5 mb-3">
+                          <span
+                            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border ${TRACK_PERSONA['apps-lakebase'].badgeBg} ${TRACK_PERSONA['apps-lakebase'].badgeText}`}
+                            aria-hidden="true"
+                          >
+                            <Code2 className="w-4 h-4" />
                           </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-ui-md font-semibold tracking-tight text-foreground leading-snug">
+                                Application Developers
+                              </span>
+                              {isColumnLocked('apps-lakebase') && (
+                                <Lock className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                              )}
+                            </div>
+                            <p className="mt-0.5 text-ui-xs text-muted-foreground leading-snug">
+                              Build web apps and add operational Postgres state
+                            </p>
+                          </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                           {renderPersonaButton('app-only', <Globe className="w-4 h-4 flex-shrink-0" />)}
-                          <ChevronRight className="hidden sm:block w-4 h-4 text-muted-foreground/40 shrink-0" aria-hidden="true" />
+                          <ChevronRight className="hidden sm:block w-4 h-4 text-muted-foreground/45 shrink-0" aria-hidden="true" />
                           {renderPersonaButton('app-database', <HardDrive className="w-4 h-4 flex-shrink-0" />)}
                         </div>
                       </div>
 
-                      {/* Progressive Track 2: Data Engineering & Data Science (Lakehouse -> + AI and Agents) */}
+                      {/* Progressive Track 2: Data Engineers & Data Scientists (Lakehouse -> + AI and Agents) */}
                       <div className={`${getPersonaCardClass(isDataTrackSelected, dataTrackHighlighted, isColumnLocked('lakehouse') && isColumnLocked('ai-agents'))} flex-1 justify-between`}>
                         <div>
-                          <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className={`h-2 w-2 rounded-full flex-shrink-0 ${TRACK_PERSONA.lakehouse.dot}`} aria-hidden="true" />
-                              <span className="text-ui-sm font-semibold tracking-tight text-foreground">
-                                {TRACK_LABEL.lakehouse}
-                              </span>
-                              <span className="text-ui-2xs text-muted-foreground/50">&amp;</span>
-                              <span className={`h-2 w-2 rounded-full flex-shrink-0 ${TRACK_PERSONA['ai-agents'].dot}`} aria-hidden="true" />
-                              <span className="text-ui-sm font-semibold tracking-tight text-foreground">
-                                {TRACK_LABEL['ai-agents']}
-                              </span>
-                            </div>
-                            <span className="inline-flex items-center gap-1 text-ui-3xs font-medium text-muted-foreground shrink-0">
-                              <Database className="w-3 h-3" aria-hidden="true" />
-                              <span>{TRACK_PERSONA.lakehouse.label}</span>
-                              <span className="opacity-40">·</span>
-                              <Brain className="w-3 h-3" aria-hidden="true" />
-                              <span>{TRACK_PERSONA['ai-agents'].label}</span>
+                          <div className="flex items-start gap-2.5 mb-3">
+                            <span
+                              className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border ${TRACK_PERSONA.lakehouse.badgeBg} ${TRACK_PERSONA.lakehouse.badgeText}`}
+                              aria-hidden="true"
+                            >
+                              <Database className="w-4 h-4" />
                             </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-ui-md font-semibold tracking-tight text-foreground leading-snug">
+                                  Data Engineers &amp; Data Scientists
+                                </span>
+                                {isColumnLocked('lakehouse') && isColumnLocked('ai-agents') && (
+                                  <Lock className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" />
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-ui-xs text-muted-foreground leading-snug">
+                                Build medallion pipelines, then layer on AI &amp; agents
+                              </p>
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                             {renderPersonaButton('lakehouse', <Database className="w-4 h-4 flex-shrink-0" />)}
-                            <ChevronRight className="hidden sm:block w-4 h-4 text-muted-foreground/40 shrink-0" aria-hidden="true" />
+                            <ChevronRight className="hidden sm:block w-4 h-4 text-muted-foreground/45 shrink-0" aria-hidden="true" />
                             {renderPersonaButton('lakehouse-di', <Brain className="w-4 h-4 flex-shrink-0" />)}
                           </div>
                         </div>
@@ -1165,132 +1357,18 @@ function LevelSelectorGrid({
               })()}
             </div>
 
-            {/* Contextual Detail Drawer: Genie Accelerator Path Blueprint (below chooser, never hiding alternatives) */}
-            <LayoutGroup>
-              {isGeniePathView && (
-                <motion.div
-                  key="genie-path-blueprint"
-                  layout
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
-                  data-testid="genie-path-blueprint"
-                  className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 space-y-4"
-                >
-                  {/* Blueprint Header */}
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500/20 flex-shrink-0" aria-hidden="true" />
-                        <h3 className="text-ui-md font-semibold tracking-tight text-foreground">
-                          Your Genie Accelerator Path
-                        </h3>
-                      </div>
-                      <p
-                        className="text-ui-xs text-muted-foreground"
-                        data-testid="genie-chapter-line"
-                      >
-                        {genieChapters.join(' → ')}
-                      </p>
-                    </div>
-
-                    {canDeselectGenie && (
-                      <button
-                        type="button"
-                        data-testid="see-other-tracks-btn"
-                        onClick={() => handleLevelClick('genie-accelerator')}
-                        title="Switch to Build by Role"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-secondary/50 hover:bg-secondary hover:border-foreground/25 px-3 py-1.5 text-ui-xs font-medium text-foreground transition-all duration-150 cursor-pointer flex-shrink-0"
-                      >
-                        <ArrowLeft className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span>See other tracks</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Horizontal Flow Pipeline — uniform height & clean service rows */}
-                  <div className="flex flex-col lg:flex-row lg:items-stretch gap-2">
-                    {geniePathStages.map((stage, idx) => {
-                      const services = genieAcceleratorServices(stage);
-                      return (
-                        <Fragment key={stage.id}>
-                          {idx > 0 && (
-                            <div
-                              className="hidden lg:flex items-center justify-center text-muted-foreground/35 flex-shrink-0"
-                              aria-hidden="true"
-                            >
-                              <ChevronRight className="w-4 h-4" />
-                            </div>
-                          )}
-                          <StageCard
-                            layoutId={`genie-stage-${stage.id}`}
-                            stepNumber={idx + 1}
-                            title={stage.title}
-                            dotClass={stage.accent.dot}
-                          >
-                            {services.map(ss => {
-                              const tone: ChipTone = ss.chipTone ?? stage.accent.chip;
-                              const ChipIcon = ss.icon ?? stage.icon;
-                              return (
-                                <ServicePopover
-                                  key={ss.label}
-                                  serviceKey={ss.serviceKey}
-                                  position="top"
-                                  block
-                                  subtle
-                                >
-                                  <StageServiceRow
-                                    label={ss.label}
-                                    icon={ChipIcon}
-                                    iconToneClass={tone.icon}
-                                  />
-                                </ServicePopover>
-                              );
-                            })}
-                          </StageCard>
-                        </Fragment>
-                      );
-                    })}
-                  </div>
-
-                  {/* Optional Modules Footer Strip */}
-                  {(onIncludeGenieOntologyChange || onIncludeLakehouseChange) && (
-                    <div className="pt-3.5 border-t border-border/60 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-ui-2xs font-semibold text-muted-foreground tracking-wide">
-                          Optional modules
-                        </span>
-                        <span className="text-ui-2xs text-muted-foreground/80">
-                          Click any service above to explore details &amp; ask AI
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                        {onIncludeGenieOntologyChange && (
-                          <OptionSwitchRow
-                            title="Include Genie Ontology (Beta: needs Genie One Pages)"
-                            description="Model the domain, author Pages, and write the routing page."
-                            durationBadge="+25 min"
-                            checked={includeGenieOntology}
-                            disabled={readOnly}
-                            onChange={onIncludeGenieOntologyChange}
-                          />
-                        )}
-                        {onIncludeLakehouseChange && (
-                          <OptionSwitchRow
-                            title="Include Lakehouse"
-                            description="Off by default — turn on to build Bronze → Gold medallion layers first."
-                            durationBadge="+90 min"
-                            checked={includeLakehouse}
-                            disabled={readOnly}
-                            onChange={onIncludeLakehouseChange}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </LayoutGroup>
+            {/* Contextual Detail Drawer: Genie Accelerator Path Blueprint (hidden when PathAndArchitecture mounts it in Beat 2) */}
+            {showBlueprint && isGeniePathView && (
+              <GeniePathBlueprint
+                includeLakehouse={includeLakehouse}
+                onIncludeLakehouseChange={onIncludeLakehouseChange}
+                includeGenieOntology={includeGenieOntology}
+                onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
+                canDeselectGenie={canDeselectGenie}
+                onDeselectGenie={() => handleLevelClick('genie-accelerator')}
+                readOnly={readOnly}
+              />
+            )}
           </>
         ) : (
           /* Reverse ETL Direction: Accelerators are forward-only; show 3-column Build by Role flow */

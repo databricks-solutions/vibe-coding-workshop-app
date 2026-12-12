@@ -85,12 +85,13 @@ const count = (html: string, s: string) => html.split(s).length - 1;
 
 // --- Unified selector view -------------------------------------------------------
 
-test('Genie selected: Genie card is selected with New + Recommended badges in top accelerators row, blueprint shows below', () => {
+test('Genie selected: Genie card is selected with Recommended badge (no New badge) and short description, blueprint shows below', () => {
   const html = render();
   assert.match(html, /data-testid="genie-recommended-card" data-selected="true"/);
   assert.match(card(html), /data-testid="genie-recommended-badge"/);
   assert.match(card(html), />Recommended</);
-  assert.match(card(html), />New</);
+  assert.doesNotMatch(card(html), />New</, 'New badge removed from Genie Accelerator');
+  assert.match(card(html), /Metric View, Genie Agent, Dashboard/);
   assert.match(cardButton(html), /aria-pressed="true"/);
   assert.doesNotMatch(html, /role="tablist"|track-tab-genie|track-tab-other/, 'the two-tab bar is removed');
   assert.match(blueprint(html), /Your Genie Accelerator Path/, 'the Genie path blueprint shows below');
@@ -118,12 +119,13 @@ test('the two toggles render in the Genie blueprint only when Genie Accelerator 
   assert.match(other, /data-testid="genie-recommended-badge"/, 'Recommended badge stays visible when unselected');
 });
 
-test('Standard tracks view: 4 columns with persona captions + Genie Accelerator in Column 4 for non-Genie levels', () => {
+test('Standard tracks view: Build by Role leads with prominent role titles + Genie Accelerator stays visible for non-Genie levels', () => {
   for (const level of ['app-only', 'app-database', 'lakehouse', 'lakehouse-di', 'end-to-end', 'agents-accelerator', 'data-engineering-accelerator', 'skills-accelerator'] as const) {
     const html = render({ selectedLevel: level });
     assert.match(html, /data-testid="other-paths"/, `${level}: unified grid shows`);
-    assert.match(html, /For Application Developers/, `${level}: persona captions show`);
-    assert.match(html, /data-testid="genie-recommended-card" data-selected="false"/, `${level}: Genie Accelerator sits in Column 4`);
+    assert.match(html, /Application Developers/, `${level}: role hero heading shows`);
+    assert.match(html, /Data Engineers &amp; Data Scientists/, `${level}: data role hero heading shows`);
+    assert.match(html, /data-testid="genie-recommended-card" data-selected="false"/, `${level}: Genie Accelerator stays visible`);
   }
 });
 

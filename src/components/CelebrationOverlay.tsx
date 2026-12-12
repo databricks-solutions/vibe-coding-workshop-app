@@ -14,6 +14,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Check,
+  ExternalLink,
   Info,
   Trophy,
   Sparkles,
@@ -416,12 +417,12 @@ function MilestoneCelebration({
         {/* Custom Body Slot (e.g., Idea Studio Scorecard) */}
         {body && <div className="px-6 sm:px-7 pb-5">{body}</div>}
 
-        {/* Inset "What You Learned" Summary Card */}
+        {/* Inset "What You Built & Learned" Summary Card */}
         {learning && (
           <div className="px-6 sm:px-7 pb-5">
             <div className="rounded-2xl border border-border/60 bg-secondary/45 dark:bg-secondary/30 p-4 sm:p-5 space-y-3 text-left">
               <h3 className="text-ui-2xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                What you learned
+                What you built &amp; learned
               </h3>
 
               <p className="text-ui-sm text-foreground leading-relaxed">
@@ -437,7 +438,7 @@ function MilestoneCelebration({
                     transition={{ delay: reduce ? 0 : 0.12 + i * 0.04, duration: 0.25 }}
                     className="flex items-start gap-2.5 text-ui-sm text-foreground/85 leading-relaxed"
                   >
-                    <span className="mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <span className="mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
                       <Check className="w-2.5 h-2.5 stroke-[3]" />
                     </span>
                     <span>{renderTextWithServices(bullet, serviceNameMap)}</span>
@@ -448,14 +449,14 @@ function MilestoneCelebration({
           </div>
         )}
 
-        {/* Compact Interactive Databricks Services Chips */}
+        {/* Compact Interactive Databricks Services & Official Docs */}
         {learning && learning.services.length > 0 && (
           <div className="px-6 sm:px-7 pb-5 text-left space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-ui-2xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                Databricks services used
+                Databricks services &amp; docs
               </h3>
-              <span className="text-ui-3xs text-muted-foreground/80">Click any for details</span>
+              <span className="text-ui-3xs text-muted-foreground/80">Click chip for overview · Docs opens guide</span>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -463,16 +464,34 @@ function MilestoneCelebration({
                 const service = serviceData[key];
                 if (!service) return null;
                 return (
-                  <ServicePopover key={key} serviceKey={key} position="right">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-border/75 bg-card px-3 py-1.5 text-ui-xs font-medium text-foreground/90 shadow-2xs hover:border-foreground/25 hover:bg-secondary/60 transition-all cursor-pointer group">
-                      <ServiceIcon serviceKey={key} />
-                      <span>{service.name}</span>
-                      <Info
-                        className="w-3 h-3 opacity-55 group-hover:opacity-100 transition-opacity"
-                        style={{ color: 'var(--brand-spark)' }}
-                      />
-                    </div>
-                  </ServicePopover>
+                  <div
+                    key={key}
+                    className="inline-flex items-center rounded-full border border-border/75 bg-card shadow-2xs overflow-hidden"
+                  >
+                    <ServicePopover serviceKey={key} position="right">
+                      <div className="inline-flex items-center gap-1.5 pl-3 pr-2.5 py-1.5 text-ui-xs font-medium text-foreground/90 hover:bg-secondary/60 transition-colors cursor-pointer group">
+                        <ServiceIcon serviceKey={key} />
+                        <span>{service.name}</span>
+                        <Info
+                          className="w-3 h-3 opacity-55 group-hover:opacity-100 transition-opacity"
+                          style={{ color: 'var(--brand-spark)' }}
+                        />
+                      </div>
+                    </ServicePopover>
+                    {service.docUrl && (
+                      <a
+                        href={service.docUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open official ${service.name} documentation`}
+                        aria-label={`${service.name} documentation`}
+                        className="inline-flex items-center gap-1 border-l border-border/60 px-2.5 py-1.5 text-ui-3xs font-medium text-muted-foreground hover:bg-secondary/70 hover:text-foreground transition-colors"
+                      >
+                        <span>Docs</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    )}
+                  </div>
                 );
               })}
             </div>

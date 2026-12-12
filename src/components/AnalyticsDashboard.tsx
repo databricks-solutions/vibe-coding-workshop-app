@@ -2,18 +2,23 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
   Users,
   BarChart3,
   ThumbsUp,
   ThumbsDown,
   MessageSquare,
   Search,
+  X,
   Activity,
   TrendingUp,
   Loader2,
   Zap,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   SkipForward,
   Lightbulb,
@@ -34,6 +39,14 @@ import type {
 import { ALL_STEPS } from '../constants/workflowSections';
 import { CHAPTERS } from '../constants/scoring';
 import { stepsFor } from './journeykit/engine/types';
+import {
+  filterAndSortRecentSessions,
+  filterAndSortUserActivity,
+  paginateRows,
+  type RecentSessionSortKey,
+  type UserActivitySortKey,
+  type SortDir,
+} from './analyticsTableUtils';
 
 type Tab = 'overview' | 'feedback' | 'chapter-feedback' | 'users';
 

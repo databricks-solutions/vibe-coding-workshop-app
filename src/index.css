@@ -2425,9 +2425,9 @@ select option {
 .light .text-amber-400\/70 { color: hsla(38, 92%, 42%, 0.7); }
 .light .text-amber-400\/80 { color: hsla(38, 92%, 42%, 0.8); }
 .light .text-amber-400\/90 { color: hsla(38, 92%, 42%, 0.9); }
-.light .text-amber-500\/80 { color: hsla(38, 92%, 45%, 0.8); }
-.light .text-amber-600 { color: hsl(38, 92%, 45%); }
-.light .text-amber-700 { color: hsl(38, 92%, 42%); }
+.light .text-amber-500\/80 { color: hsla(38, 92%, 38%, 0.85); }
+.light .text-amber-600 { color: hsl(32, 95%, 36%); }
+.light .text-amber-700 { color: hsl(28, 90%, 30%); }
 
 /* blue */
 .light .bg-blue-400\/30 { background-color: hsla(210, 100%, 45%, 0.3); }
@@ -2482,8 +2482,8 @@ select option {
 .light .text-cyan-300\/60 { color: hsla(188, 94%, 35%, 0.6); }
 .light .text-cyan-300\/70 { color: hsla(188, 94%, 35%, 0.7); }
 .light .text-cyan-400\/60 { color: hsla(188, 94%, 32%, 0.6); }
-.light .text-cyan-400\/80 { color: hsla(188, 94%, 32%, 0.8); }
-.light .text-cyan-700 { color: hsl(188, 94%, 42%); }
+.light .text-cyan-400\/80 { color: hsla(188, 94%, 30%, 0.85); }
+.light .text-cyan-700 { color: hsl(192, 91%, 28%); }
 
 /* emerald */
 .light .bg-emerald-500\/5 { background-color: hsla(160, 84%, 35%, 0.05); }
@@ -2506,9 +2506,9 @@ select option {
 .light .text-emerald-400\/50 { color: hsla(160, 84%, 32%, 0.5); }
 .light .text-emerald-400\/70 { color: hsla(160, 84%, 32%, 0.7); }
 .light .text-emerald-400\/80 { color: hsla(160, 84%, 32%, 0.8); }
-.light .text-emerald-500 { color: hsl(160, 84%, 35%); }
-.light .text-emerald-600 { color: hsl(160, 84%, 35%); }
-.light .text-emerald-700 { color: hsl(160, 84%, 42%); }
+.light .text-emerald-500 { color: hsl(160, 84%, 32%); }
+.light .text-emerald-600 { color: hsl(161, 94%, 28%); }
+.light .text-emerald-700 { color: hsl(163, 94%, 23%); }
 
 /* indigo */
 .light .bg-indigo-500\/5 { background-color: hsla(234, 89%, 48%, 0.05); }
@@ -2576,8 +2576,8 @@ select option {
 .light .border-rose-500\/30 { border-color: hsla(350, 80%, 50%, 0.3); }
 .light .border-rose-500\/60 { border-color: hsla(350, 80%, 50%, 0.6); }
 .light .text-rose-200 { color: hsl(350, 80%, 42%); }
-.light .text-rose-400 { color: hsl(350, 80%, 48%); }
-.light .text-rose-700 { color: hsl(350, 80%, 42%); }
+.light .text-rose-400 { color: hsl(350, 80%, 42%); }
+.light .text-rose-700 { color: hsl(345, 83%, 34%); }
 
 /* sky */
 .light .bg-sky-500\/5 { background-color: hsla(199, 90%, 40%, 0.05); }
@@ -2590,8 +2590,8 @@ select option {
 .light .border-sky-500\/60 { border-color: hsla(199, 90%, 40%, 0.6); }
 .light .text-sky-200 { color: hsl(199, 90%, 38%); }
 .light .text-sky-400 { color: hsl(199, 90%, 42%); }
-.light .text-sky-500 { color: hsl(199, 90%, 40%); }
-.light .text-sky-700 { color: hsl(199, 90%, 42%); }
+.light .text-sky-500 { color: hsl(200, 90%, 36%); }
+.light .text-sky-700 { color: hsl(201, 96%, 28%); }
 
 /* slate */
 .light .bg-slate-300\/15 { background-color: hsla(217, 19%, 35%, 0.15); }
@@ -2635,8 +2635,8 @@ select option {
 .light .text-violet-400\/70 { color: hsla(263, 70%, 48%, 0.7); }
 .light .text-violet-400\/80 { color: hsla(263, 70%, 48%, 0.8); }
 .light .text-violet-500 { color: hsl(263, 70%, 50%); }
-.light .text-violet-600 { color: hsl(263, 70%, 50%); }
-.light .text-violet-700 { color: hsl(263, 70%, 42%); }
+.light .text-violet-600 { color: hsl(262, 83%, 44%); }
+.light .text-violet-700 { color: hsl(263, 70%, 36%); }
 /* END LIGHT MODE AUTO-COMPLETED ACCENT OVERRIDES */
 
 /* Ideate flip cards */
