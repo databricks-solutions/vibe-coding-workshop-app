@@ -67,10 +67,9 @@ export function BuildStageHeader({
           <button
             type="button"
             onClick={onToggleOverview}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-xs font-medium transition-colors ${
-              showOverview
-                ? 'bg-foreground text-background'
-                : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+            aria-expanded={showOverview}
+            className={`spotlight-pill-static spotlight-pill--media inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-xs font-medium ${
+              showOverview ? 'is-open' : ''
             }`}
           >
             <PlayCircle className="w-3.5 h-3.5" />

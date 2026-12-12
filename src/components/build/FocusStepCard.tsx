@@ -590,16 +590,14 @@ export function FocusStepCard({
             type="button"
             aria-expanded={showHowToApply}
             onClick={() => setShowHowToApply(v => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-ui-xs font-medium transition-colors ${
-              showHowToApply
-                ? 'border-foreground/25 bg-secondary text-foreground'
-                : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+            className={`spotlight-pill-chip inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium ${
+              showHowToApply ? 'is-open' : ''
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5" />
+            <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>How to apply</span>
             <ChevronDown
-              className={`w-3 h-3 transition-transform ${showHowToApply ? 'rotate-180' : ''}`}
+              className={`w-3 h-3 opacity-70 transition-transform ${showHowToApply ? 'rotate-180' : ''}`}
             />
           </button>
         )}
@@ -715,18 +713,22 @@ export function FocusStepCard({
               type="button"
               aria-expanded={showBlueprint}
               onClick={() => setShowBlueprint(v => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-medium transition-colors ${
-                showBlueprint
-                  ? 'border-foreground/25 bg-secondary text-foreground'
-                  : 'border-border/70 bg-secondary/45 text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+              className={`spotlight-pill spotlight-pill--spark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-xs font-semibold ${
+                showBlueprint ? 'is-open' : ''
               }`}
             >
+              {!showBlueprint && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-current opacity-80"
+                  aria-hidden="true"
+                />
+              )}
               <Workflow className="w-3.5 h-3.5" />
               <span>
                 Skill Blueprint{skillCount > 0 ? ` · ${skillCount} skills` : ''}
               </span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform ${showBlueprint ? 'rotate-180' : ''}`}
+                className={`w-3 h-3 opacity-75 transition-transform ${showBlueprint ? 'rotate-180' : ''}`}
               />
             </button>
           ) : (
@@ -734,11 +736,15 @@ export function FocusStepCard({
               href="/skills"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-secondary/45 px-2.5 py-1 text-ui-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/80 transition-colors"
+              className="spotlight-pill spotlight-pill--spark inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-xs font-semibold"
             >
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-current opacity-80"
+                aria-hidden="true"
+              />
               <Compass className="w-3.5 h-3.5" />
               <span>Skills Navigator</span>
-              <ExternalLink className="w-3 h-3 opacity-70" />
+              <ExternalLink className="w-3 h-3 opacity-75" />
             </a>
           )}
 
@@ -747,16 +753,20 @@ export function FocusStepCard({
               type="button"
               aria-expanded={showVideo}
               onClick={() => setShowVideo(v => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-medium transition-colors ${
-                showVideo
-                  ? 'border-foreground/25 bg-secondary text-foreground'
-                  : 'border-border/70 bg-secondary/45 text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+              className={`spotlight-pill spotlight-pill--media inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-xs font-semibold ${
+                showVideo ? 'is-open' : ''
               }`}
             >
+              {!showVideo && (
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-current opacity-80"
+                  aria-hidden="true"
+                />
+              )}
               <PlayCircle className="w-3.5 h-3.5" />
               <span>Watch: {stepVideo.topic}</span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform ${showVideo ? 'rotate-180' : ''}`}
+                className={`w-3 h-3 opacity-75 transition-transform ${showVideo ? 'rotate-180' : ''}`}
               />
             </button>
           )}
@@ -1063,13 +1073,17 @@ export function FocusStepCard({
           <button
             type="button"
             onClick={handleCopyVerifyPrompt}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-ui-xs font-medium text-foreground shadow-2xs hover:bg-secondary/75 transition-colors"
+            className={`${
+              beat === 2 && !done ? 'spotlight-pill' : 'spotlight-pill-static'
+            } spotlight-pill--spark ${
+              copiedVerify ? 'is-open' : ''
+            } inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-semibold`}
             title={`Copy a verification prompt to paste into ${who}`}
           >
             {copiedVerify ? (
               <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             ) : (
-              <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+              <Copy className="w-3.5 h-3.5" />
             )}
             <span>
               {copiedVerify ? `Copied — paste into ${who}` : `Copy verify prompt for ${who}`}
@@ -1133,16 +1147,14 @@ export function FocusStepCard({
                   type="button"
                   aria-expanded={showVerifyGuide}
                   onClick={() => setShowVerifyGuide(v => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-ui-xs font-medium transition-colors ${
-                    showVerifyGuide
-                      ? 'border-foreground/25 bg-secondary text-foreground'
-                      : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                  className={`spotlight-pill-chip inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium ${
+                    showVerifyGuide ? 'is-open' : ''
                   }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Verify results guide</span>
                   <ChevronDown
-                    className={`w-3 h-3 transition-transform ${showVerifyGuide ? 'rotate-180' : ''}`}
+                    className={`w-3 h-3 opacity-70 transition-transform ${showVerifyGuide ? 'rotate-180' : ''}`}
                   />
                 </button>
               )}
@@ -1177,16 +1189,14 @@ export function FocusStepCard({
                   type="button"
                   aria-expanded={showVerifyGuide}
                   onClick={() => setShowVerifyGuide(v => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-ui-xs font-medium transition-colors ${
-                    showVerifyGuide
-                      ? 'border-foreground/25 bg-secondary text-foreground'
-                      : 'border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-secondary/60'
+                  className={`spotlight-pill-chip inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium ${
+                    showVerifyGuide ? 'is-open' : ''
                   }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>Verify results guide</span>
                   <ChevronDown
-                    className={`w-3 h-3 transition-transform ${showVerifyGuide ? 'rotate-180' : ''}`}
+                    className={`w-3 h-3 opacity-70 transition-transform ${showVerifyGuide ? 'rotate-180' : ''}`}
                   />
                 </button>
               )}

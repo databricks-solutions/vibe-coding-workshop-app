@@ -278,3 +278,21 @@ test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verif
   assert.match(promptGenSrc, /youtube\.com\/watch\?v=MUa5kbIV1Lc/);
 });
 
+test('Spotlight Pill attention system defines soft glow tokens, reduced-motion fallback, and wires Focus discovery pills', () => {
+  const cssSrc = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf-8');
+  assert.match(cssSrc, /\.spotlight-pill--spark/);
+  assert.match(cssSrc, /\.spotlight-pill--media/);
+  assert.match(cssSrc, /\.spotlight-pill-chip/);
+  assert.match(cssSrc, /@keyframes spotlight-spark-breathe-light/);
+  assert.match(cssSrc, /@keyframes spotlight-media-breathe-light/);
+  assert.match(cssSrc, /prefers-reduced-motion: reduce[\s\S]*\.spotlight-pill\.spotlight-pill--spark/);
+
+  const stepCardSrc = readFileSync(new URL('../../src/components/build/FocusStepCard.tsx', import.meta.url), 'utf-8');
+  assert.match(stepCardSrc, /spotlight-pill spotlight-pill--spark/);
+  assert.match(stepCardSrc, /spotlight-pill spotlight-pill--media/);
+  assert.match(stepCardSrc, /spotlight-pill-chip/);
+
+  const headerSrc = readFileSync(new URL('../../src/components/build/BuildStageHeader.tsx', import.meta.url), 'utf-8');
+  assert.match(headerSrc, /spotlight-pill-static spotlight-pill--media/);
+});
+
