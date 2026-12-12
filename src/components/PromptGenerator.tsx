@@ -281,17 +281,24 @@ export function PromptGenerator({
     fetchData();
   }, [dataRefreshKey]);
 
-  // Default-open the first visible industry/collection tab on first visit or
-  // new session so the Use Case grid is immediately visible without an extra
-  // click. If that first tab is `sample`, also pre-select Booking App (canonical
-  // sample use case); otherwise leave the use case unselected so the full grid
+  // Default-open the first visible industry/collection tab on first visit,
+  // new session, or when an admin disables the session's previously stored
+  // collection (e.g. Sample) so the Use Case grid is immediately visible
+  // without an extra click. If that first tab is `sample`, also pre-select
+  // Booking App; otherwise leave the use case unselected so the full grid
   // of options for the first industry is displayed.
   useEffect(() => {
-    if (initialIndustry || initialUseCase) return;            // session restore wins
     if (hasStarted) return;                                   // user already moved on
     if (mode !== 'library' || selectedPath !== 'use_case') return;
     const validIndustries = industries.filter(i => i.value !== '');
     if (validIndustries.length === 0) return;
+
+    // Session restore wins when the stored industry is still visible in the catalog.
+    const restoredIndustryValid = Boolean(
+      initialIndustry && validIndustries.some(i => i.value === initialIndustry),
+    );
+    if (restoredIndustryValid) return;
+    if (!initialIndustry && initialUseCase) return;
 
     const currentStillValid = selectedIndustry && validIndustries.some(i => i.value === selectedIndustry);
     const targetIndustry = currentStillValid
@@ -301,6 +308,9 @@ export function PromptGenerator({
 
     if (targetIndustry !== selectedIndustry) {
       setSelectedIndustry(targetIndustry);
+      if (selectedUsecase && !(useCases[targetIndustry] || []).some(u => u.value === selectedUsecase)) {
+        setSelectedUsecase('');
+      }
     }
 
     if (targetIndustry === 'sample' && !selectedUsecase) {
