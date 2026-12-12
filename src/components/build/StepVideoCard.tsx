@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ExternalLink, Play, X } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ExternalLink, Minimize2, Play, X } from 'lucide-react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { StepVideo } from './focusBridge';
 
 interface StepVideoCardProps {
@@ -182,6 +184,158 @@ export function StepVideoCard({ video, variant = 'rail', onClose }: StepVideoCar
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Whisper-light floating Picture-in-Picture walkthrough dock anchored cleanly
+ * in the bottom-right corner on desktop (md+).
+ *
+ * - Resting state: compact frosted pill with mini thumbnail + "Watch · <Topic>"
+ * - Expanded state: 1-click inline youtube-nocookie player right alongside the step
+ * - Tucked state: tiny unobtrusive Play icon pill if the learner minimizes it
+ */
+export function FloatingVideoDock({ video }: { video: StepVideo | null }) {
+  const reduce = useReducedMotion();
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [tucked, setTucked] = useState(false);
+
+  const isExpanded = Boolean(video && expandedId === video.id);
+  useEscapeKey(isExpanded, () => setExpandedId(null));
+
+  if (!video) return null;
+
+  const watchUrl = `https://www.youtube.com/watch?v=${video.id}`;
+  const embedUrl = `https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1&autoplay=1`;
+  const thumbUrl = `https://img.youtube.com/vi/${video.id}/hqdefault.jpg`;
+
+  return (
+    <div className="fixed bottom-5 right-5 z-40 hidden md:block">
+      {isExpanded ? (
+        <motion.div
+          key={`pip-${video.id}`}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.95 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+          className={`rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md shadow-2xl overflow-hidden ${
+            video.short ? 'w-[272px]' : 'w-[356px]'
+          }`}
+          role="dialog"
+          aria-label={`Walkthrough video: ${video.title}`}
+        >
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-border/60 bg-card/90">
+            <div className="min-w-0">
+              <div className="text-ui-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Short walkthrough · {video.topic}
+              </div>
+              <div className="text-ui-xs font-semibold text-foreground truncate mt-0.5">
+                {video.title}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <a
+                href={watchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open on YouTube"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-ui-3xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/75 transition-colors"
+              >
+                <span>YouTube</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setExpandedId(null)}
+                aria-label="Minimize walkthrough player"
+                title="Minimize"
+                className="rounded-full p-1 text-muted-foreground hover:text-foreground hover:bg-secondary/75 transition-colors"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-2.5 bg-slate-950/95">
+            <div
+              className={`w-full overflow-hidden rounded-xl bg-slate-950 ${
+                video.short ? 'aspect-[9/16] max-h-[420px] mx-auto' : 'aspect-video'
+              }`}
+            >
+              <iframe
+                src={embedUrl}
+                title={video.title}
+                loading="lazy"
+                allowFullScreen
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                className="h-full w-full border-0"
+              />
+            </div>
+          </div>
+        </motion.div>
+      ) : tucked ? (
+        <button
+          type="button"
+          onClick={() => setTucked(false)}
+          aria-label={`Show ${video.topic} walkthrough video`}
+          title={`Watch: ${video.topic}`}
+          className="spotlight-pill-static spotlight-pill--media inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-ui-xs font-semibold shadow-lg backdrop-blur-md"
+        >
+          <Play className="w-3.5 h-3.5 fill-current" />
+          <span>{video.topic}</span>
+        </button>
+      ) : (
+        <motion.div
+          key={`dock-${video.id}`}
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className="group flex items-center gap-2 rounded-full border border-border/80 bg-card/95 backdrop-blur-md pl-1.5 pr-2 py-1.5 shadow-lg hover:shadow-xl hover:border-foreground/20 transition-all"
+        >
+          <button
+            type="button"
+            onClick={() => setExpandedId(video.id)}
+            aria-label={`Play short walkthrough: ${video.title}`}
+            className="flex items-center gap-2.5 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/25 rounded-full pr-1"
+          >
+            <span className="relative block h-8 w-12 flex-shrink-0 overflow-hidden rounded-full bg-slate-950 border border-border/60">
+              <img
+                src={thumbUrl}
+                alt=""
+                loading="lazy"
+                className="h-full w-full object-cover opacity-85 transition-transform duration-300 group-hover:scale-105"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center bg-slate-950/25"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-950/80 text-white ring-1 ring-white/40">
+                  <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
+                </span>
+              </span>
+            </span>
+
+            <span className="min-w-0 leading-tight">
+              <span className="block text-ui-xs font-semibold text-foreground whitespace-nowrap">
+                Watch · {video.topic}
+              </span>
+              <span className="block text-ui-3xs text-muted-foreground whitespace-nowrap">
+                Short walkthrough
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTucked(true)}
+            aria-label="Minimize walkthrough pill"
+            title="Minimize"
+            className="rounded-full p-1 text-muted-foreground/70 hover:text-foreground hover:bg-secondary/80 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </motion.div>
+      )}
     </div>
   );
 }

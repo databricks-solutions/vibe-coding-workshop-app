@@ -38,7 +38,7 @@ import {
   type ArchitecturePiece,
 } from './focusBridge';
 import { FocusStepCard, type PromptingMode } from './FocusStepCard';
-import { StepVideoCard } from './StepVideoCard';
+import { FloatingVideoDock } from './StepVideoCard';
 
 const PREREQ_STEP = -1;
 const SETUP_STEP = 2;
@@ -1059,9 +1059,6 @@ export function FocusBuildView({
               </ol>
             </div>
           )}
-
-          {/* Contextual Databricks Topic Walkthrough Video */}
-          {activeVideo && <StepVideoCard video={activeVideo} variant="rail" />}
         </aside>
       </div>
 
@@ -1197,6 +1194,9 @@ export function FocusBuildView({
           })}
         </div>
       </aside>
+
+      {/* Whisper-light bottom-right Picture-in-Picture walkthrough dock */}
+      <FloatingVideoDock video={activeVideo} />
     </div>
   );
 }

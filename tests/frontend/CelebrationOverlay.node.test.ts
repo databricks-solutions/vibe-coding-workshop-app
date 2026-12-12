@@ -11,6 +11,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -46,4 +47,15 @@ test('separate mounts still get their own random layout', () => {
   const a = renderToStaticMarkup(createElement(ConfettiBurst, { count: 35 }));
   const b = renderToStaticMarkup(createElement(ConfettiBurst, { count: 35 }));
   assert.notEqual(a, b);
+});
+
+test('CelebrationOverlay uses editorial spring design, celebrate.webp banner, service chips, and high-contrast palette', () => {
+  const src = readFileSync(new URL('../../src/components/CelebrationOverlay.tsx', import.meta.url), 'utf-8');
+  assert.match(src, /from 'framer-motion'/);
+  assert.match(src, /useReducedMotion/);
+  assert.match(src, /\/ideate\/celebrate\.webp/);
+  assert.match(src, /<ServicePopover/);
+  assert.match(src, /submitChapterFeedback/);
+  assert.doesNotMatch(src, /animate-glow-pulse-gold/);
+  assert.doesNotMatch(src, /animate-glow-pulse-green/);
 });

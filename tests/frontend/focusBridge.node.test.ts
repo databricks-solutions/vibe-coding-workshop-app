@@ -269,7 +269,8 @@ test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verif
 
   const buildViewSrc = readFileSync(new URL('../../src/components/build/FocusBuildView.tsx', import.meta.url), 'utf-8');
   assert.match(buildViewSrc, /videoForStep\(/);
-  assert.match(buildViewSrc, /<StepVideoCard/);
+  assert.match(buildViewSrc, /<FloatingVideoDock/);
+  assert.doesNotMatch(buildViewSrc, /<StepVideoCard\s+video=\{activeVideo\}\s+variant="rail"/);
 
   const headerSrc = readFileSync(new URL('../../src/components/build/BuildStageHeader.tsx', import.meta.url), 'utf-8');
   assert.match(headerSrc, /Watch walkthrough/);
