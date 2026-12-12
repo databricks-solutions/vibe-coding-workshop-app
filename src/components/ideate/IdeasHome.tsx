@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { calculateIdeaScore } from '../../constants/scoring';
 import { apiClient, type SimilarIdeaMatch } from '../../api/client';
-import { ArrowRight, BookOpenCheck, Check, CheckCircle2, Clock, Copy, ExternalLink, Hammer, HelpCircle, History, Inbox, Lightbulb, Loader2, Menu, MoreHorizontal, Pencil, Play, RotateCcw, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, Check, CheckCircle2, Clock, Copy, Hammer, HelpCircle, History, Inbox, Lightbulb, Loader2, Menu, MoreHorizontal, Pencil, RotateCcw, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { IDEA_STUDIO_VIDEO } from '../build/focusBridge';
+import { QuickVideoPreviewButton, StepVideoCard } from '../build/StepVideoCard';
 import { Modal } from '../library/ui';
 import {
   ApprovalTracker, ART, BUILD_TARGET_LABEL, IndustryBadge, MakeItMineButton, PrimaryButton, ReviewDialog, SAMPLES, SimilarIdeasGate, STEP_ART, SubmitDialog, SummitTrail,
@@ -118,6 +120,7 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
 
   const focusParam = searchParams.get('focus');
   const [seenFocus, setSeenFocus] = useState<string | null>(null);
+  const [showOverviewVideo, setShowOverviewVideo] = useState(false);
   if (focusParam !== seenFocus) {
     setSeenFocus(focusParam);
     if (focusParam) {
@@ -258,47 +261,38 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
 
         {/* Full-Width Elevated Studio Sheet — mirrors Build Studio's Define sheet */}
         <div className="rounded-2xl border border-border/80 bg-card studio-sheet overflow-hidden animate-fade-in">
-          <div className="grid items-center gap-6 px-6 sm:px-8 pt-6 pb-5 border-b border-border/60 md:grid-cols-[1fr_minmax(0,300px)]">
-            <div className="min-w-0">
-              <h1 className="text-ui-2xl sm:text-ui-3xl font-semibold tracking-tight text-foreground leading-tight">
-                Say the messy version.<br />I'll ask the questions.
-              </h1>
-              <p className="text-ui-base text-muted-foreground leading-relaxed mt-2.5 max-w-2xl">
-                A few short steps turn a rough idea into a one-page brief and a business case you can submit. You pick, the AI does the heavy lifting.
-              </p>
-              {ideaStudioVersion === 'v2' && (
-                <p className="text-ui-xs text-muted-foreground mt-2 max-w-2xl">
-                  V2 connects the decision grain and lead time to action-ready Genie questions and measurable Key Results.
+          <div className="px-6 sm:px-8 pt-6 pb-5 border-b border-border/60">
+            <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <h1 className="text-ui-2xl sm:text-ui-3xl font-semibold tracking-tight text-foreground leading-tight">
+                  Say the messy version.<br />I'll ask the questions.
+                </h1>
+                <p className="text-ui-base text-muted-foreground leading-relaxed mt-2.5 max-w-2xl">
+                  A few short steps turn a rough idea into a one-page brief and a business case you can submit. You pick, the AI does the heavy lifting.
                 </p>
-              )}
-            </div>
-            <a
-              href="https://www.youtube.com/watch?v=x9AqatyrCJw"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Watch Idea Studio overview video on YouTube"
-              title="Watch overview video on YouTube"
-              className="group relative hidden md:block w-full overflow-hidden rounded-2xl border border-border/70 shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
-            >
-              <img
-                src={ART.hero}
-                alt="Idea Studio overview video"
-                width={320}
-                height={213}
-                className="block w-full transition-transform duration-300 group-hover:scale-[1.02]"
+                {ideaStudioVersion === 'v2' && (
+                  <p className="text-ui-xs text-muted-foreground mt-2 max-w-2xl">
+                    V2 connects the decision grain and lead time to action-ready Genie questions and measurable Key Results.
+                  </p>
+                )}
+              </div>
+              <QuickVideoPreviewButton
+                video={IDEA_STUDIO_VIDEO}
+                open={showOverviewVideo}
+                onToggle={() => setShowOverviewVideo(v => !v)}
+                testId="ideate-video-preview-btn"
               />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center"
-              >
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-950/65 text-white ring-1 ring-white/45 shadow-lg backdrop-blur-sm transition-transform duration-200 group-hover:scale-110 group-hover:bg-slate-950/80">
-                  <Play className="h-4 w-4 fill-current ml-0.5" />
-                </span>
-              </span>
-              <span className="pointer-events-none absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/65 px-2.5 py-1 text-ui-2xs font-medium text-white ring-1 ring-white/25 backdrop-blur-sm">
-                Watch overview <ExternalLink className="h-3 w-3 opacity-80" />
-              </span>
-            </a>
+            </div>
+
+            {showOverviewVideo && (
+              <div className="mt-4">
+                <StepVideoCard
+                  video={IDEA_STUDIO_VIDEO}
+                  variant="inline"
+                  onClose={() => setShowOverviewVideo(false)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="px-6 sm:px-8 py-5 sm:py-6 animate-slide-up-fade">

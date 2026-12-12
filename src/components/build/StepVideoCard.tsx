@@ -1,8 +1,70 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ExternalLink, Minimize2, Play, X } from 'lucide-react';
+import { ChevronDown, ExternalLink, Minimize2, Play, X } from 'lucide-react';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import type { StepVideo } from './focusBridge';
+
+interface QuickVideoPreviewButtonProps {
+  video: StepVideo;
+  open: boolean;
+  onToggle: () => void;
+  testId?: string;
+}
+
+/**
+ * Compact anchored "Quick video overview" trigger card used across Build Studio
+ * and Idea Studio. Pairs with `<StepVideoCard variant="inline" />` below the header.
+ */
+export function QuickVideoPreviewButton({
+  video,
+  open,
+  onToggle,
+  testId,
+}: QuickVideoPreviewButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      data-testid={testId}
+      onClick={onToggle}
+      className={`group flex items-center gap-3 rounded-xl border p-2 pr-3 text-left transition-all duration-150 shrink-0 max-w-full md:max-w-[280px] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        open
+          ? 'border-primary/50 bg-primary/[0.06] ring-1 ring-primary/15 shadow-xs'
+          : 'border-border/80 bg-secondary/40 hover:border-foreground/30 hover:bg-secondary/70 hover:shadow-xs'
+      }`}
+    >
+      <div className="relative h-12 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-slate-900">
+        <img
+          src={`https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover opacity-90 transition-transform duration-200 group-hover:scale-105"
+        />
+        <span
+          className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/20 transition-colors"
+          aria-hidden="true"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-sm">
+            <Play className="w-3 h-3 fill-current ml-0.5" />
+          </span>
+        </span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <span className="block text-ui-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Quick video overview
+        </span>
+        <span className="block text-ui-xs font-semibold text-foreground leading-snug mt-0.5 line-clamp-2">
+          {video.overviewLabel}
+        </span>
+      </div>
+      <ChevronDown
+        className={`w-4 h-4 flex-shrink-0 text-muted-foreground transition-transform duration-200 ${
+          open ? 'rotate-180 text-foreground' : ''
+        }`}
+      />
+    </button>
+  );
+}
 
 interface StepVideoCardProps {
   video: StepVideo;

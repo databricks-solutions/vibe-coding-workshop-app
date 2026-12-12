@@ -385,6 +385,22 @@ export interface StepVideo {
   short?: boolean;
 }
 
+export const WORKSHOP_WALKTHROUGH_VIDEO: StepVideo = {
+  id: 'MUa5kbIV1Lc',
+  topic: 'Build Studio',
+  overviewLabel: 'Workshop walkthrough',
+  title: 'Vibe Coding Workshop Walkthrough',
+  subtitle: 'See the full workshop flow from intent to deployed app.',
+};
+
+export const IDEA_STUDIO_VIDEO: StepVideo = {
+  id: 'x9AqatyrCJw',
+  topic: 'Idea Studio',
+  overviewLabel: 'How Idea Studio works',
+  title: 'Idea Studio Overview',
+  subtitle: 'Turn a rough idea into a structured brief and business case.',
+};
+
 const TOPIC_VIDEOS = {
   apps: {
     id: '_nMgCvsCcns',

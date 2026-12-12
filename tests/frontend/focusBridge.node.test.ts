@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   BUILD_STAGES,
+  IDEA_STUDIO_VIDEO,
+  WORKSHOP_WALKTHROUGH_VIDEO,
   assistantDisplayName,
   buildVerificationPrompt,
   flattenSectionSteps,
@@ -254,9 +256,15 @@ test('videoForStep maps workshop section tags to verified Databricks YouTube wal
   assert.equal(videoForStep('agent_framework')?.id, 'OpMMcxcRr_I');
   assert.equal(videoForStep('prd_generation'), null);
   assert.equal(videoForStep(undefined), null);
+  assert.equal(WORKSHOP_WALKTHROUGH_VIDEO.id, 'MUa5kbIV1Lc');
+  assert.equal(IDEA_STUDIO_VIDEO.id, 'x9AqatyrCJw');
 });
 
-test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verify Results, and anchored YouTube walkthroughs without floating overlap', () => {
+test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verify Results, and unified Quick video overview cards without floating overlap', () => {
+  const stepVideoSrc = readFileSync(new URL('../../src/components/build/StepVideoCard.tsx', import.meta.url), 'utf-8');
+  assert.match(stepVideoSrc, /export function QuickVideoPreviewButton/);
+  assert.match(stepVideoSrc, /Quick video overview/);
+
   const stepCardSrc = readFileSync(new URL('../../src/components/build/FocusStepCard.tsx', import.meta.url), 'utf-8');
   assert.match(stepCardSrc, /useSkillBlueprint\(activeTag\)/);
   assert.match(stepCardSrc, /<SkillBlueprintTab/);
@@ -267,9 +275,9 @@ test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verif
   assert.match(stepCardSrc, /Copy verify prompt for/);
   assert.match(stepCardSrc, /How to apply/);
   assert.match(stepCardSrc, /Verify results guide/);
+  assert.match(stepCardSrc, /<QuickVideoPreviewButton/);
   assert.match(stepCardSrc, /<StepVideoCard/);
-  assert.match(stepCardSrc, /data-testid="step-video-preview-btn"/);
-  assert.match(stepCardSrc, /Quick video overview/);
+  assert.match(stepCardSrc, /testId="step-video-preview-btn"/);
 
   const buildViewSrc = readFileSync(new URL('../../src/components/build/FocusBuildView.tsx', import.meta.url), 'utf-8');
   assert.doesNotMatch(buildViewSrc, /<FloatingVideoDock/, 'floating dock removed to prevent overlap with Skip step');
@@ -279,7 +287,18 @@ test('Focus mode surfaces Skill Blueprint, Skills Navigator, How to Apply, Verif
   assert.match(headerSrc, /Watch walkthrough/);
 
   const promptGenSrc = readFileSync(new URL('../../src/components/PromptGenerator.tsx', import.meta.url), 'utf-8');
-  assert.match(promptGenSrc, /youtube\.com\/watch\?v=MUa5kbIV1Lc/);
+  assert.match(promptGenSrc, /WORKSHOP_WALKTHROUGH_VIDEO/);
+  assert.match(promptGenSrc, /<QuickVideoPreviewButton/);
+  assert.match(promptGenSrc, /<StepVideoCard/);
+
+  const ideasHomeSrc = readFileSync(new URL('../../src/components/ideate/IdeasHome.tsx', import.meta.url), 'utf-8');
+  assert.match(ideasHomeSrc, /IDEA_STUDIO_VIDEO/);
+  assert.match(ideasHomeSrc, /<QuickVideoPreviewButton/);
+  assert.match(ideasHomeSrc, /<StepVideoCard/);
+
+  const introSrc = readFileSync(new URL('../../src/components/WorkshopIntro.tsx', import.meta.url), 'utf-8');
+  assert.match(introSrc, /WORKSHOP_WALKTHROUGH_VIDEO/);
+  assert.match(introSrc, /<StepVideoCard/);
 });
 
 test('Spotlight Pill attention system defines soft glow tokens, reduced-motion fallback, and wires Focus discovery pills', () => {
