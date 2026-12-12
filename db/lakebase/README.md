@@ -31,7 +31,9 @@ db/lakebase/
 │   ├── 15_seed_bulk_pending.sql
 │   ├── 16_widen_workshop_level.sql
 │   ├── 17_add_user_trigger_prompt.sql
-│   └── 18_insights_cache.sql
+│   ├── 18_insights_cache.sql
+│   ├── 19_contributed_usecase_overrides.sql
+│   └── 20_hackathon_ga_fields.sql
 └── dml_seed/              # Initial seed data (DML)
     ├── 01_seed_usecase_descriptions.sql
     ├── 02_seed_section_input_prompts.sql
@@ -165,10 +167,11 @@ These parameters can be configured via the UI (Configuration → Workshop Parame
 - `lakebase_instance_name` - Lakebase project/instance name (used in Steps 6 and 7)
 - `lakebase_host_name` - Lakebase PostgreSQL endpoint DNS
 
-### 6. Hackathon tables (`10_hackathons.sql`, `11_hackathon_teams_submissions.sql`)
-Backs the Hackathons feature (reachable from the bottom of the front page). Per-hackathon
-self-serve roles — no global RBAC. When Lakebase is not configured the backend uses an
-in-memory store instead, so the feature is demoable locally.
+### 6. Hackathon tables (`10_hackathons.sql`, `11_hackathon_teams_submissions.sql`, `20_hackathon_ga_fields.sql`)
+Backs the Hackathons feature (reachable from the sidebar). Per-hackathon self-serve roles
+with optional `APP_ADMINS` facilitator moderation. When Lakebase is not configured the
+backend uses an in-memory store instead, so the feature is demoable locally. The backend
+also bootstraps missing tables and columns at runtime via `_ensure_tables()`.
 
 | Table | Purpose |
 |-------|---------|

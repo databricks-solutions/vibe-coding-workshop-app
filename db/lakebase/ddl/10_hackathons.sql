@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS ${schema}.hackathons (
     has_team_matching BOOLEAN DEFAULT TRUE,
     has_chat BOOLEAN DEFAULT TRUE,
     has_voting BOOLEAN DEFAULT TRUE,
+    hide_results_until_completed BOOLEAN DEFAULT FALSE,
     created_by VARCHAR(255) NOT NULL,                 -- organizer email
     created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP

@@ -1,7 +1,7 @@
 /**
  * Submissions tab — gallery of team submissions.
- * - Team leaders see a "Submit / Edit project" affordance for their team.
- * - Everyone can cast a community vote (if voting is enabled).
+ * - Team leaders see a "Submit / Edit project" affordance while submissions are open.
+ * - Everyone can cast a community vote when voting is enabled and open.
  */
 
 import { useState } from 'react';
@@ -17,6 +17,7 @@ import {
   X,
   Loader2,
   AlertCircle,
+  Lock,
 } from 'lucide-react';
 import {
   apiClient,
@@ -25,7 +26,14 @@ import {
   type HackathonTeam,
 } from '../../../api/client';
 import { PrimaryButton, GhostButton } from '../hackathonShared';
-import { inputClass } from '../hackathonStyles';
+import {
+  inputClass,
+  safeHttpUrl,
+  isDeadlinePassed,
+  SUBMISSION_ACTIVE_STATUSES,
+  VOTING_ACTIVE_STATUSES,
+  STATUS_META,
+} from '../hackathonStyles';
 import { AIGenerateButton } from '../AIGenerateButton';
 
 export function SubmissionsTab({
@@ -39,10 +47,12 @@ export function SubmissionsTab({
   const [voteBusy, setVoteBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Team(s) I lead, so I can submit for them.
-  const myLedTeams = detail.teams.filter(
-    (t) => t.leader_email === detail.your_email,
-  );
+  const me = detail.your_email.toLowerCase();
+  const myLedTeams = detail.teams.filter((t) => t.leader_email.toLowerCase() === me);
+
+  const deadlinePassed = isDeadlinePassed(detail.submission_deadline);
+  const submissionsOpen = SUBMISSION_ACTIVE_STATUSES.has(detail.status) && !deadlinePassed;
+  const votingOpen = detail.has_voting && VOTING_ACTIVE_STATUSES.has(detail.status);
 
   const vote = async (sub: HackathonSubmission) => {
     setVoteBusy(sub.submission_id);
@@ -59,18 +69,39 @@ export function SubmissionsTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-ui-sm text-muted-foreground">
           {detail.submissions.length}{' '}
           {detail.submissions.length === 1 ? 'submission' : 'submissions'}
         </p>
-        {myLedTeams.map((t) => (
-          <PrimaryButton key={t.team_id} onClick={() => setEditTeam(t)}>
-            {t.has_submission ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-            {t.has_submission ? `Edit ${t.name}'s submission` : `Submit for ${t.name}`}
-          </PrimaryButton>
-        ))}
+        {submissionsOpen &&
+          myLedTeams.map((t) => {
+            const underMin = t.member_count < detail.min_team_size;
+            return (
+              <PrimaryButton
+                key={t.team_id}
+                onClick={() => setEditTeam(t)}
+                disabled={underMin}
+              >
+                {t.has_submission ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                {underMin
+                  ? `Need ${detail.min_team_size}+ members to submit`
+                  : t.has_submission
+                    ? `Edit ${t.name}'s submission`
+                    : `Submit for ${t.name}`}
+              </PrimaryButton>
+            );
+          })}
       </div>
+
+      {!submissionsOpen && (
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary/40 px-3.5 py-2.5 text-ui-xs text-muted-foreground">
+          <Lock className="w-4 h-4 flex-shrink-0" />
+          {deadlinePassed
+            ? 'The submission deadline has passed — submissions are now read-only.'
+            : `Submissions are closed while this hackathon is in “${STATUS_META[detail.status]?.label ?? detail.status}”.`}
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-ui-xs text-rose-400">
@@ -95,9 +126,16 @@ export function SubmissionsTab({
                 </div>
                 {detail.has_voting && (
                   <button
-                    onClick={() => vote(sub)}
-                    disabled={voteBusy === sub.submission_id}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-ui-2xs font-medium border transition-all ${
+                    onClick={() => void vote(sub)}
+                    disabled={!votingOpen || voteBusy === sub.submission_id}
+                    title={
+                      votingOpen
+                        ? sub.voted_by_me
+                          ? 'Remove vote'
+                          : 'Upvote submission'
+                        : 'Community voting is open during In Progress and Judging'
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-ui-2xs font-medium border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                       sub.voted_by_me
                         ? 'text-rose-400 bg-rose-500/15 border-rose-500/30'
                         : 'text-muted-foreground border-border hover:text-rose-400 hover:border-rose-500/30'
@@ -153,10 +191,11 @@ function LinkChip({
   url: string;
   label: string;
 }) {
-  if (!url) return null;
+  const safe = safeHttpUrl(url);
+  if (!safe) return null;
   return (
     <a
-      href={url}
+      href={safe}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background/40 px-2.5 py-1 text-ui-2xs text-foreground hover:border-primary/40 hover:text-primary transition-all"
@@ -194,6 +233,19 @@ function SubmitModal({
       setError('A project title is required.');
       return;
     }
+    const urlChecks: [string, string][] = [
+      ['Repo URL', repoUrl],
+      ['Demo URL', demoUrl],
+      ['Video URL', videoUrl],
+      ['Slides URL', slidesUrl],
+    ];
+    for (const [label, value] of urlChecks) {
+      if (value.trim() && !safeHttpUrl(value)) {
+        setError(`${label} must start with http:// or https://`);
+        return;
+      }
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -221,6 +273,7 @@ function SubmitModal({
           </h2>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
           >
             <X className="w-4 h-4" />
@@ -253,7 +306,7 @@ function SubmitModal({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <LabeledInput label="Repo URL" value={repoUrl} onChange={setRepoUrl} placeholder="https://github.com/…" />
             <LabeledInput label="Demo URL" value={demoUrl} onChange={setDemoUrl} placeholder="https://…" />
             <LabeledInput label="Video URL" value={videoUrl} onChange={setVideoUrl} placeholder="https://…" />

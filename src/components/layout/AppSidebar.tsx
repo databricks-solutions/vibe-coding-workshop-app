@@ -231,7 +231,6 @@ export function AppSidebar({
             icon: <Award />,
             label: 'Hackathons',
             active: isHackathons,
-            badge: <BetaChip />,
             trailing: isMobile ? undefined : (
               <button
                 type="button"

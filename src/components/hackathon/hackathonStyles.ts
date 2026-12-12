@@ -46,7 +46,7 @@ export const STATUS_META: Record<
   },
 };
 
-/** Ordered statuses — used by the organizer's "advance status" control. */
+/** Ordered statuses — used by the organizer's lifecycle controls. */
 export const STATUS_ORDER: HackathonStatus[] = [
   'draft',
   'registration_open',
@@ -54,6 +54,26 @@ export const STATUS_ORDER: HackathonStatus[] = [
   'judging',
   'completed',
 ];
+
+export const TEAM_ACTIVE_STATUSES: ReadonlySet<HackathonStatus> = new Set([
+  'registration_open',
+  'in_progress',
+]);
+
+export const SUBMISSION_ACTIVE_STATUSES: ReadonlySet<HackathonStatus> = new Set([
+  'registration_open',
+  'in_progress',
+]);
+
+export const JUDGING_ACTIVE_STATUSES: ReadonlySet<HackathonStatus> = new Set([
+  'in_progress',
+  'judging',
+]);
+
+export const VOTING_ACTIVE_STATUSES: ReadonlySet<HackathonStatus> = new Set([
+  'in_progress',
+  'judging',
+]);
 
 export const ROLE_META: Record<HackathonRole, { label: string; text: string; bg: string }> = {
   organizer: { label: 'Organizer', text: 'text-rose-400', bg: 'bg-rose-500/15' },
@@ -71,6 +91,27 @@ export function displayName(email: string): string {
   return email || 'Unknown';
 }
 
-/** Tailwind input class used by the create form and editors. */
+/** Return the URL if it uses http(s)://, otherwise null (guards against javascript: XSS). */
+export function safeHttpUrl(url: string | null | undefined): string | null {
+  const trimmed = (url ?? '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isDeadlinePassed(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  return !isNaN(d.getTime()) && Date.now() > d.getTime();
+}
+
+/** Tailwind input class used by the create/edit form and editors. */
 export const inputClass =
   'w-full rounded-md border border-border bg-background px-3 py-2 text-ui-base text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/50 transition-all';

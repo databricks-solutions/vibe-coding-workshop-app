@@ -49,8 +49,16 @@ export const RELEASES: Release[] = [
   {
     version: '3.0.0',
     date: '2026-12-12',
-    title: 'Build Studio Focus redesign, sharper progress tracking, Autoscaling Lakebase prompts, and admin upgrades',
+    title: 'Build Studio Focus redesign, Hackathons GA, sharper progress tracking, Autoscaling Lakebase prompts, and admin upgrades',
     items: [
+      {
+        title: 'Hackathons is now Generally Available (out of Beta)',
+        description:
+          'Hardened Hackathons for production workshops and removed the Beta badge: Lakebase tables and columns auto-bootstrap at runtime with fail-closed write handling and batched queries, case-insensitive SSO identity matching, validated http(s) submission links, and production lockdown on dev persona switching. Added enforced lifecycle phases (private Drafts, phase/deadline/capacity gates, conflict-of-interest checks between judges and teams), full organizer CRUD (edit details, step status forward or back, delete event, optional hide-results-until-Completed reveal, and APP_ADMINS facilitator moderation), team leave/remove/delete controls, expandable judge feedback with AI-assisted transparency labels on Results, and list search and status filters.',
+        category: 'new',
+        audience: 'attendee',
+        icon: 'rocket',
+      },
       {
         title: 'Redesigned Build Studio Focus flow',
         description:

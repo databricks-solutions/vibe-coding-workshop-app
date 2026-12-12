@@ -842,9 +842,12 @@ export interface HackathonSummary {
   hackathon_type: string;
   prize_description: string;
   has_voting: boolean;
+  hide_results_until_completed: boolean;
   team_count: number;
   submission_count: number;
   your_role: HackathonRole;
+  can_manage: boolean;
+  is_admin: boolean;
   created_by: string;
   created_at: string | null;
 }
@@ -929,10 +932,14 @@ export interface HackathonDetail {
   has_team_matching: boolean;
   has_chat: boolean;
   has_voting: boolean;
+  hide_results_until_completed: boolean;
   created_by: string;
   organizer_name: string;
   your_role: HackathonRole;
   your_email: string;
+  can_manage: boolean;
+  is_admin: boolean;
+  participant_count: number;
   my_team_ids: string[];
   teams: HackathonTeam[];
   submissions: HackathonSubmission[];
@@ -962,6 +969,15 @@ export interface HackathonCreateRequest {
   has_team_matching?: boolean;
   has_chat?: boolean;
   has_voting?: boolean;
+  hide_results_until_completed?: boolean;
+}
+
+export interface HackathonFeedbackItem {
+  judge_name: string;
+  overall: number;
+  feedback: string;
+  ai_assisted: boolean;
+  criteria: Record<string, number>;
 }
 
 export interface HackathonResultRow {
@@ -974,6 +990,8 @@ export interface HackathonResultRow {
   vote_count: number;
   repo_url: string;
   demo_url: string;
+  ai_assisted_count: number;
+  feedback_items: HackathonFeedbackItem[];
 }
 
 export interface HackathonResults {
@@ -981,7 +999,9 @@ export interface HackathonResults {
   title: string;
   status: HackathonStatus;
   your_role: HackathonRole;
+  can_manage: boolean;
   has_voting: boolean;
+  results_hidden: boolean;
   results: HackathonResultRow[];
 }
 
@@ -1923,7 +1943,7 @@ class ApiClient {
     return this.hkFetch<HackathonDetail>(`/hackathons/${encodeURIComponent(hid)}`);
   }
 
-  /** Organizer-only: edit config / advance status. */
+  /** Organizer or admin: edit config / advance or roll back status. */
   async updateHackathon(
     hid: string,
     body: Partial<HackathonCreateRequest> & { status?: HackathonStatus },
@@ -1931,6 +1951,13 @@ class ApiClient {
     return this.hkFetch(`/hackathons/${encodeURIComponent(hid)}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
+    });
+  }
+
+  /** Organizer or admin: delete a hackathon and all its teams/submissions/scores/votes. */
+  async deleteHackathon(hid: string): Promise<{ success: boolean }> {
+    return this.hkFetch(`/hackathons/${encodeURIComponent(hid)}`, {
+      method: 'DELETE',
     });
   }
 
@@ -1976,6 +2003,37 @@ class ApiClient {
     return this.hkFetch(
       `/hackathons/${encodeURIComponent(hid)}/teams/${encodeURIComponent(teamId)}/join`,
       { method: 'POST' },
+    );
+  }
+
+  /** Participant: leave a team (auto-promotes next member or deletes empty team). */
+  async leaveTeam(
+    hid: string,
+    teamId: string,
+  ): Promise<{ success: boolean; team_deleted?: boolean; new_leader?: string }> {
+    return this.hkFetch(
+      `/hackathons/${encodeURIComponent(hid)}/teams/${encodeURIComponent(teamId)}/leave`,
+      { method: 'POST' },
+    );
+  }
+
+  /** Team leader or organizer/admin: delete a team and its submission/scores/votes. */
+  async deleteTeam(hid: string, teamId: string): Promise<{ success: boolean }> {
+    return this.hkFetch(
+      `/hackathons/${encodeURIComponent(hid)}/teams/${encodeURIComponent(teamId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  /** Team leader or organizer/admin: remove a member from a team. */
+  async removeTeamMember(
+    hid: string,
+    teamId: string,
+    email: string,
+  ): Promise<{ success: boolean }> {
+    return this.hkFetch(
+      `/hackathons/${encodeURIComponent(hid)}/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(email)}`,
+      { method: 'DELETE' },
     );
   }
 
