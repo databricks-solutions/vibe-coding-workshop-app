@@ -47,6 +47,53 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '3.0.0',
+    date: '2026-12-12',
+    title: 'Build Studio Focus redesign, sharper progress tracking, Autoscaling Lakebase prompts, and admin upgrades',
+    items: [
+      {
+        title: 'Redesigned Build Studio Focus flow',
+        description:
+          'A streamlined 4-stage journey (Define, Assistant, Plan, Build) with a dedicated Coding Assistant step defaulting to Genie Code, a side-by-side Guided Accelerators or Build by Role track picker, a 2-beat Plan blueprint and architecture preview, and a blended Build workspace with Skill Blueprint, How to Apply, verification prompts, Spotlight discovery cues, floating walkthrough video dock, and milestone celebration popups.',
+        category: 'new',
+        audience: 'attendee',
+        icon: 'route',
+      },
+      {
+        title: 'Unified progress tracking, Required/Optional steps, and consistent app naming',
+        description:
+          'Header and sidebar now share one completion count with a one-click Next incomplete jump link, web UI and MCP show explicit Required and Optional step badges, every track derives a consistent 26-character per-user app name, and visible warnings alert you if a progress save fails or a generated plan is truncated.',
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'sparkles',
+      },
+      {
+        title: 'Autoscaling Lakebase and Dec 2026 workshop prompts',
+        description:
+          'Retired Provisioned Lakebase references across learner steps in favor of Autoscaling Lakebase (project and endpoint), updated Unity Catalog registration, cleanup, Genie v2, OBO scopes, and Databricks service popovers, grounded Iterate & Enhance in your app and PRD without hitting token limits, and updated Genie Code setup to recommend Ask first approvals.',
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'database',
+      },
+      {
+        title: 'Upgraded Analytics, Use Case Library, and Idea Review',
+        description:
+          'Added sortable and paginated Analytics tables, a streamlined Review Decision modal and dossier workflow, smarter collection navigation that auto-opens the first visible industry tab even when Sample is disabled, and unified Idea-to-Build workflow labeling.',
+        category: 'improved',
+        audience: 'installer',
+        icon: 'shield',
+      },
+      {
+        title: 'Other improvements and fixes',
+        description:
+          'Safer installs and deploys with app and Lakebase ownership checks, --force-recreate guardrails, empty-host checks, lakebase.create_catalog defaulting to false, mcp- app naming and real workspace URL guidance, and Windows PowerShell 5.1 / Git Bash fixes; plus light-mode contrast polish, scroll-to-top on stage and step transitions, Ideate layout alignment, and removal of the redundant Hackathons footer banner.',
+        category: 'fix',
+        audience: 'installer',
+        icon: 'wrench',
+      },
+    ],
+  },
+  {
     version: '2.9.1',
     date: '2026-11-15',
     title: 'AI-DLC alignment, faster Idea Studio steps, and sidebar quick feedback',
