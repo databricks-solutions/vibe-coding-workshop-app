@@ -1002,8 +1002,8 @@ async def review_ideate_idea(idea_id: str, body: ReviewActionRequest, request: R
     if body.action not in REVIEW_ACTIONS:
         return JSONResponse({"error": "Action must be approve, request_changes, or reject."}, status_code=400)
     note = (body.note or "").strip() or None
-    if body.action in {"request_changes", "changes_requested", "reject"} and not note:
-        return JSONResponse({"error": "A review note is required for this action."}, status_code=400)
+    if not note:
+        return JSONResponse({"error": "A review note is required for every review decision."}, status_code=400)
     row = _find_review_row(idea_id)
     if not row or row.get("deleted_at"):
         return JSONResponse({"error": "This submitted idea isn't available."}, status_code=404)

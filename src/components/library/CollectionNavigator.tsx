@@ -7,6 +7,7 @@ import { KINDS, collectionTint, tintStyle } from './theme';
 import { CollectionGlyph, Kbd, RowMenu, Switch } from './ui';
 import { cx } from './cx';
 import { isRepositoryManagedCollection } from './curation';
+import { defaultCollapsedGroups } from './collectionHelpers';
 
 export type LibraryView = { name: 'home' } | { name: 'all' } | { name: 'contributed' } | { name: 'review' } | { name: 'skills' } | { name: 'collection'; id: string };
 
@@ -19,18 +20,6 @@ interface Props {
   onCreateCollection: (kind: CollectionKind) => void;
   onEditCollection: (c: LibraryCollection) => void;
   onDeleteCollection: (c: LibraryCollection) => void;
-}
-
-const COLLAPSE_KEY = 'library.nav.collapsed';
-
-function initialCollapsedGroups(): Record<string, boolean> {
-  const defaults = Object.fromEntries(KINDS.map(kind => [kind.id, true]));
-  try {
-    const stored = localStorage.getItem(COLLAPSE_KEY);
-    return stored === null ? defaults : JSON.parse(stored);
-  } catch {
-    return defaults;
-  }
 }
 
 function NavItem({ icon, label, active, onClick, trailing }: { icon: ReactNode; label: string; active: boolean; onClick: () => void; trailing?: ReactNode }) {
@@ -51,16 +40,23 @@ function NavItem({ icon, label, active, onClick, trailing }: { icon: ReactNode; 
 }
 
 export function CollectionNavigator({ model, view, actions, onNavigate, onSearch, onCreateCollection, onEditCollection, onDeleteCollection }: Props) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(initialCollapsedGroups);
+  const activeKind: CollectionKind | undefined =
+    view.name === 'collection' ? model.byId[view.id]?.kind : undefined;
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
+    defaultCollapsedGroups(activeKind),
+  );
+  const [prevActiveKind, setPrevActiveKind] = useState<CollectionKind | undefined>(activeKind);
+  if (activeKind !== prevActiveKind) {
+    setPrevActiveKind(activeKind);
+    if (activeKind && collapsed[activeKind]) {
+      setCollapsed(prev => ({ ...prev, [activeKind]: false }));
+    }
+  }
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
   const toggleGroup = (kind: string) => {
-    setCollapsed(prev => {
-      const next = { ...prev, [kind]: !prev[kind] };
-      localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next));
-      return next;
-    });
+    setCollapsed(prev => ({ ...prev, [kind]: !prev[kind] }));
   };
 
   const onDrop = (kind: CollectionKind, targetId: string) => (e: DragEvent) => {

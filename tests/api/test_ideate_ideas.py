@@ -421,11 +421,15 @@ class TestReviewLifecycle(Base):
     def test_notes_required_for_changes_and_rejection(self):
         self.save(idea())
         self.submit()
-        for action in ("request_changes", "reject"):
+        for action in ("approve", "request_changes", "changes_requested", "reject"):
             out = run(ii.review_ideate_idea(
                 "idea-0001", ii.ReviewActionRequest(action=action), req(BOB),
             ))
             self.assertEqual(out.status_code, 400)
+            blank = run(ii.review_ideate_idea(
+                "idea-0001", ii.ReviewActionRequest(action=action, note="   "), req(BOB),
+            ))
+            self.assertEqual(blank.status_code, 400)
         changed = run(ii.review_ideate_idea(
             "idea-0001",
             ii.ReviewActionRequest(action="request_changes", note="Add a kill criterion"),
@@ -471,7 +475,7 @@ class TestReviewLifecycle(Base):
         self.submit()
         self.save(idea(revision=2))
         stale = run(ii.review_ideate_idea(
-            "idea-0001", ii.ReviewActionRequest(action="approve"), req(BOB),
+            "idea-0001", ii.ReviewActionRequest(action="approve", note="Looks good"), req(BOB),
         ))
         self.assertEqual(stale.status_code, 409)
         self.assertTrue(self.submit(revision=2))
@@ -484,7 +488,7 @@ class TestReviewLifecycle(Base):
         self.assertEqual(run(ii.authorize_build("idea-0001", req(BOB))).status_code, 403)
         self.assertEqual(run(ii.authorize_build("idea-0001", req(ALICE))).status_code, 409)
         run(ii.review_ideate_idea(
-            "idea-0001", ii.ReviewActionRequest(action="approve"), req(BOB),
+            "idea-0001", ii.ReviewActionRequest(action="approve", note="Approved for build"), req(BOB),
         ))
         allowed = run(ii.authorize_build("idea-0001", req(ALICE)))
         self.assertTrue(allowed["authorized"])
@@ -499,7 +503,7 @@ class TestReviewLifecycle(Base):
         self.assertEqual(blocked.status_code, 409)
         self.submit()
         run(ii.review_ideate_idea(
-            "idea-0001", ii.ReviewActionRequest(action="approve"), req(BOB),
+            "idea-0001", ii.ReviewActionRequest(action="approve", note="Approved for build"), req(BOB),
         ))
         linked = self.save(idea(sessionId="session-1", lockedAt="now"))
         self.assertNotIsInstance(linked, ii.JSONResponse)

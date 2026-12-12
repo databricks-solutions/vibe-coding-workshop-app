@@ -11,6 +11,7 @@ import { caseFigures, chosenShape } from '../journeykit/engine/ideaContext';
 import { money } from '../journeykit/engine/businessCase';
 import { normalizeIdea } from '../journeykit/engine/useIdeas';
 import { Avatar } from '../library/ui';
+import { ReviewDecisionModal } from './ReviewDecisionModal';
 
 interface Props {
   detail: IdeaReviewDetail;
@@ -26,14 +27,6 @@ const REASON_LABEL: Record<string, string> = {
   existing_cannot_absorb: 'Existing initiative cannot take this scope',
   other: 'Other distinct scope',
 };
-
-const DOSSIER_FEEDBACK_CHIPS = [
-  'Tighten PII / auth constraints',
-  'Clarify success metric & baseline',
-  'Scope pilot smaller',
-  'Verify data source',
-  'Strengthen kill criterion',
-];
 
 function recommendation(overlaps: SimilarIdeaMatch[]) {
   const strong = overlaps.find(m => m.proximity === 'strong');
@@ -57,7 +50,10 @@ function recommendation(overlaps: SimilarIdeaMatch[]) {
 /** Full-screen, evidence-first review surface shared by queue and compact review entry points. */
 export function ReviewDossier({ detail, onClose, onDecision, acting = null }: Props) {
   const idea = normalizeIdea(detail.idea);
-  const [note, setNote] = useState('');
+  const [pendingDecision, setPendingDecision] = useState<{
+    action: IdeaReviewDecision;
+    initialNote?: string;
+  } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const overlaps = detail.overlappingIdeas ?? [];
@@ -67,13 +63,15 @@ export function ReviewDossier({ detail, onClose, onDecision, acting = null }: Pr
     const priorOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !pendingDecision) onClose();
+    };
     window.addEventListener('keydown', onKey, true);
     return () => {
       document.body.style.overflow = priorOverflow;
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [onClose]);
+  }, [onClose, pendingDecision]);
 
   const figures = idea ? caseFigures(idea) : null;
   const shape = idea ? chosenShape(idea) : null;
@@ -87,12 +85,13 @@ export function ReviewDossier({ detail, onClose, onDecision, acting = null }: Pr
   );
   const strongOverlap = overlaps.some(m => m.proximity === 'strong');
   const canDecide = detail.review.status === 'pending' && !acting;
-  const canApprove = canDecide && (!strongOverlap || !!note.trim());
   const owner = detail.owner;
 
   const prefillCollaboration = (match: SimilarIdeaMatch) => {
-    setNote(`Close overlap with "${match.title}", owned by ${match.owner.displayName}${match.owner.email ? ` (${match.owner.email})` : ''} and currently ${match.status}. Please connect with that team, compare scope, and either collaborate on the existing initiative or document the distinct decision, users, and data that require separate work.`);
-    requestAnimationFrame(() => document.getElementById('dossier-review-note')?.focus());
+    setPendingDecision({
+      action: 'changes_requested',
+      initialNote: `Close overlap with "${match.title}", owned by ${match.owner.displayName}${match.owner.email ? ` (${match.owner.email})` : ''} and currently ${match.status}. Please connect with that team, compare scope, and either collaborate on the existing initiative or document the distinct decision, users, and data that require separate work.`,
+    });
   };
 
   const nav = useMemo(() => [
@@ -280,44 +279,64 @@ export function ReviewDossier({ detail, onClose, onDecision, acting = null }: Pr
 
             {detail.review.status === 'pending' && (
               <section className="rounded-2xl border border-primary/25 bg-card p-4 shadow-sm">
-                <p className="flex items-center gap-2 text-ui-sm font-semibold text-foreground"><ShieldCheck className="w-4 h-4 text-primary" /> Review decision</p>
-                <div className="flex flex-wrap gap-1.5 mt-2.5">
-                  {DOSSIER_FEEDBACK_CHIPS.map(chip => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setNote(prev => (prev.trim() ? `${prev.trim()}\n- ${chip}` : `${chip}: `))}
-                      className="px-2 py-0.5 rounded-full border border-border bg-secondary/40 text-ui-2xs text-muted-foreground hover:text-foreground hover:border-primary/40"
-                    >
-                      + {chip}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  id="dossier-review-note"
-                  value={note}
-                  onChange={e => setNote(e.target.value)}
-                  rows={5}
-                  placeholder={strongOverlap ? 'Required to approve despite high overlap, return, or reject…' : 'Add context for approval, return, or rejection…'}
-                  className="mt-3 w-full rounded-xl border border-border bg-secondary/40 px-3 py-2 text-ui-sm outline-none focus:border-primary/50"
-                />
+                <p className="flex items-center gap-2 text-ui-sm font-semibold text-foreground">
+                  <ShieldCheck className="w-4 h-4 text-primary" /> Review decision
+                </p>
+                <p className="text-ui-xs text-muted-foreground mt-1">
+                  Pick an action to add your required reviewer note.
+                </p>
                 <div className="grid gap-2 mt-3">
-                  <button disabled={!canApprove} onClick={() => void onDecision('approve', note.trim())} className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-600 text-white text-ui-sm font-semibold disabled:opacity-40">
+                  <button
+                    disabled={!canDecide}
+                    onClick={() => setPendingDecision({ action: 'approve' })}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-ui-sm font-semibold transition-colors disabled:opacity-40"
+                  >
                     <Check className="w-4 h-4" /> {acting === 'approve' ? 'Approving…' : 'Approve & publish'}
                   </button>
-                  <button disabled={!canDecide || !note.trim()} onClick={() => void onDecision('changes_requested', note.trim())} className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-sky-500/12 text-sky-700 dark:text-sky-300 text-ui-sm font-semibold disabled:opacity-40">
+                  <button
+                    disabled={!canDecide}
+                    onClick={() => setPendingDecision({ action: 'changes_requested' })}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-sky-500/12 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-ui-sm font-semibold transition-colors disabled:opacity-40"
+                  >
                     <RotateCcw className="w-4 h-4" /> Return for changes
                   </button>
-                  <button disabled={!canDecide || !note.trim()} onClick={() => void onDecision('reject', note.trim())} className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl text-rose-600 dark:text-rose-400 text-ui-sm font-medium hover:bg-rose-500/10 disabled:opacity-40">
+                  <button
+                    disabled={!canDecide}
+                    onClick={() => setPendingDecision({ action: 'reject' })}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl text-rose-600 dark:text-rose-400 text-ui-sm font-medium hover:bg-rose-500/10 transition-colors disabled:opacity-40"
+                  >
                     <X className="w-4 h-4" /> Reject
                   </button>
                 </div>
-                {strongOverlap && !note.trim() && <p className="text-ui-2xs text-amber-600 dark:text-amber-300 mt-2">Add a rationale to approve despite high overlap.</p>}
+                {strongOverlap && (
+                  <p className="text-ui-2xs text-amber-600 dark:text-amber-300 mt-2.5">
+                    High overlap detected — explain why approving independently makes sense, or recommend collaboration.
+                  </p>
+                )}
               </section>
             )}
           </aside>
         </div>
       </div>
+      {pendingDecision && (
+        <ReviewDecisionModal
+          action={pendingDecision.action}
+          ideaTitle={idea.title}
+          revision={detail.review.revision}
+          initialNote={pendingDecision.initialNote}
+          warningBanner={
+            pendingDecision.action === 'approve' && strongOverlap
+              ? 'This submission has high overlap with an existing idea. Explain why approving it independently makes sense.'
+              : null
+          }
+          submitting={acting === pendingDecision.action}
+          onCancel={() => { if (!acting) setPendingDecision(null); }}
+          onConfirm={async (decisionNote) => {
+            await onDecision(pendingDecision.action, decisionNote);
+            setPendingDecision(null);
+          }}
+        />
+      )}
     </div>,
     document.body,
   );

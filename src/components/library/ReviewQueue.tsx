@@ -38,6 +38,7 @@ import type { LibraryActions } from './useLibrary';
 import { Avatar, EmptyState } from './ui';
 import { cx } from './cx';
 import { ReviewDossier } from '../review/ReviewDossier';
+import { ReviewDecisionModal } from '../review/ReviewDecisionModal';
 
 interface Props {
   notify: (notice: { tone: 'success' | 'error' | 'info'; message: string }) => void;
@@ -109,7 +110,8 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<IdeaReviewStatus | 'all'>('all');
   const [overlapOnly, setOverlapOnly] = useState(false);
-  const [note, setNote] = useState('');
+  const [pendingAction, setPendingAction] = useState<IdeaReviewDecision | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [acting, setActing] = useState<IdeaReviewDecision | null>(null);
   const [dossierOpen, setDossierOpen] = useState(false);
 
@@ -174,7 +176,7 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
     let cancelled = false;
     setDetailLoading(true);
     apiClient.ideaReviewDetail(selectedId)
-      .then(d => { if (!cancelled) { setDetail(d); setNote(''); } })
+      .then(d => { if (!cancelled) { setDetail(d); setPendingAction(null); setModalError(null); } })
       .catch(e => { if (!cancelled) notify({ tone: 'error', message: (e as Error).message || 'Couldn’t load that idea' }); })
       .finally(() => { if (!cancelled) setDetailLoading(false); });
     return () => { cancelled = true; };
@@ -303,18 +305,22 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
     if (!ideaId.startsWith('catalog:')) navigate(`/ideate/view/${encodeURIComponent(ideaId)}`);
   };
 
-  const decide = async (action: IdeaReviewDecision, decisionNote = note) => {
-    if (!detail || !canReview) return;
-    if (action !== 'approve' && !decisionNote.trim()) {
-      notify({ tone: 'info', message: 'Add a reviewer note before returning or rejecting the idea.' });
-      return;
+  const decide = async (action: IdeaReviewDecision, decisionNote: string): Promise<boolean> => {
+    if (!detail || !canReview) return false;
+    const trimmed = decisionNote.trim();
+    if (!trimmed) {
+      const msg = 'Add a reviewer comment before completing your decision.';
+      setModalError(msg);
+      notify({ tone: 'info', message: msg });
+      return false;
     }
     setActing(action);
+    setModalError(null);
     try {
-      const result = await apiClient.ideaReviewAction(detail.id, action, decisionNote);
+      const result = await apiClient.ideaReviewAction(detail.id, action, trimmed);
       setDetail({ ...detail, review: result.review });
       setItems(list => list.map(i => i.id === detail.id ? { ...i, review: result.review } : i));
-      setNote(decisionNote);
+      setPendingAction(null);
       if (actions) {
         await actions.reload();
       }
@@ -326,8 +332,12 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
             ? 'Returned to owner for changes'
             : 'Use case rejected',
       });
+      return true;
     } catch (e) {
-      notify({ tone: 'error', message: (e as Error).message || 'Couldn’t save the review decision' });
+      const msg = (e as Error).message || 'Couldn’t save the review decision';
+      setModalError(msg);
+      notify({ tone: 'error', message: msg });
+      return false;
     } finally {
       setActing(null);
     }
@@ -737,45 +747,37 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
                   <div className="p-5 sm:p-6 space-y-6">
                     {/* Prominent Review Decision / Status Bar at Top of Inspector */}
                     {activeStatus === 'pending' ? (
-                      <div className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.05] p-4 sm:p-5">
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <label htmlFor="reviewer-note-input" className="text-ui-sm font-semibold text-foreground flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-amber-500" />
+                      <div className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.05] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-ui-sm font-semibold text-foreground flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                             Review decision for revision {activeDetail.review.revision}
-                          </label>
-                          <span className="text-ui-2xs text-muted-foreground">
-                            Note required when requesting changes or rejecting
-                          </span>
+                          </p>
+                          <p className="text-ui-xs text-muted-foreground mt-0.5">
+                            Choose an action to add a brief comment for the owner.
+                          </p>
                         </div>
-                        <textarea
-                          id="reviewer-note-input"
-                          value={note}
-                          onChange={e => setNote(e.target.value)}
-                          rows={2}
-                          placeholder="Add reviewer feedback or approval notes for the owner…"
-                          className="mt-1 w-full rounded-xl bg-background/80 px-3.5 py-2.5 text-ui-sm text-foreground outline-none border border-border focus:border-primary/50"
-                        />
-                        <div className="flex flex-wrap items-center gap-2.5 mt-3">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             disabled={!canReview || !!acting}
-                            onClick={() => void decide('approve')}
+                            onClick={() => { setModalError(null); setPendingAction('approve'); }}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-ui-sm font-semibold shadow-sm transition-colors disabled:opacity-40"
                           >
                             {acting === 'approve' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                             Approve & publish
                           </button>
                           <button
-                            disabled={!canReview || !!acting || !note.trim()}
-                            onClick={() => void decide('changes_requested')}
+                            disabled={!canReview || !!acting}
+                            onClick={() => { setModalError(null); setPendingAction('changes_requested'); }}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-ui-sm font-semibold transition-colors disabled:opacity-40"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             Return for changes
                           </button>
                           <button
-                            disabled={!canReview || !!acting || !note.trim()}
-                            onClick={() => void decide('reject')}
-                            className="ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-ui-sm font-semibold transition-colors disabled:opacity-40"
+                            disabled={!canReview || !!acting}
+                            onClick={() => { setModalError(null); setPendingAction('reject'); }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-ui-sm font-semibold transition-colors disabled:opacity-40"
                           >
                             <X className="w-4 h-4" />
                             Reject
@@ -883,7 +885,27 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
           detail={detail}
           acting={acting}
           onClose={() => setDossierOpen(false)}
-          onDecision={(action, decisionNote) => decide(action, decisionNote)}
+          onDecision={async (action, decisionNote) => {
+            await decide(action, decisionNote);
+          }}
+        />
+      )}
+      {pendingAction && detail && selectedIdea && (
+        <ReviewDecisionModal
+          action={pendingAction}
+          ideaTitle={selectedIdea.title}
+          revision={detail.review.revision}
+          warningBanner={
+            pendingAction === 'approve' && (detail.overlappingIdeas ?? []).some(m => m.proximity === 'strong')
+              ? 'This submission has high overlap with an existing idea. Explain why approving it independently makes sense.'
+              : null
+          }
+          submitting={acting === pendingAction}
+          error={modalError}
+          onCancel={() => { if (!acting) { setPendingAction(null); setModalError(null); } }}
+          onConfirm={async (decisionNote) => {
+            await decide(pendingAction, decisionNote);
+          }}
         />
       )}
     </div>

@@ -8,6 +8,7 @@ import { UseCaseBuilderPanel } from './UseCaseBuilderPanel';
 import { getLevelUIOverrides, type WorkshopLevel } from '../constants/workflowSections';
 import { IntentPathSelector, type IntentPath } from './IntentPathSelector';
 import { IndustryChips } from './IndustryChips';
+import { firstVisibleCollection } from './library/collectionHelpers';
 import { UseCaseCardGrid } from './UseCaseCardGrid';
 import { OutcomeMapGrid } from './OutcomeMapGrid';
 import { SkillPathPanel } from './SkillPathPanel';
@@ -280,39 +281,45 @@ export function PromptGenerator({
     fetchData();
   }, [dataRefreshKey]);
 
-  // Auto-select single industry
-  useEffect(() => {
-    if (hasStarted || selectedIndustry || mode !== 'library' || selectedPath !== 'use_case') return;
-    const filtered = industries.filter(i => i.value !== '');
-    if (filtered.length === 1) {
-      setSelectedIndustry(filtered[0].value);
-    }
-  }, [industries, hasStarted, selectedIndustry, mode, selectedPath]);
-
-  // Default to Sample / Booking App on first visit so the Library lands with
-  // the canonical use case pre-selected. Only fires when there's no
-  // session-restored selection AND the user hasn't started yet AND the data
-  // confirms the row exists.
+  // Default-open the first visible industry/collection tab on first visit or
+  // new session so the Use Case grid is immediately visible without an extra
+  // click. If that first tab is `sample`, also pre-select Booking App (canonical
+  // sample use case); otherwise leave the use case unselected so the full grid
+  // of options for the first industry is displayed.
   useEffect(() => {
     if (initialIndustry || initialUseCase) return;            // session restore wins
     if (hasStarted) return;                                   // user already moved on
-    if (selectedIndustry || selectedUsecase) return;          // something else already set
     if (mode !== 'library' || selectedPath !== 'use_case') return;
-    const sampleUsecases = useCases['sample'] || [];
-    const bookingOption = sampleUsecases.find(u => u.value === 'booking') ?? sampleUsecases[0];
-    if (!bookingOption) return;
-    setSelectedIndustry('sample');
-    setSelectedUsecase(bookingOption.value);
-    const template = promptTemplates['sample']?.[bookingOption.value] || '';
-    const label = bookingOption.label || bookingOption.value;
-    setDefaultUseCaseLabel(label);
-    setDefaultDescription(template);
-    setEditedUseCaseLabel(label);
-    setEditedDescription(template);
-  }, [useCases, promptTemplates, initialIndustry, initialUseCase, hasStarted, selectedIndustry, selectedUsecase, mode, selectedPath]);
+    const validIndustries = industries.filter(i => i.value !== '');
+    if (validIndustries.length === 0) return;
+
+    const currentStillValid = selectedIndustry && validIndustries.some(i => i.value === selectedIndustry);
+    const targetIndustry = currentStillValid
+      ? selectedIndustry
+      : firstVisibleCollection(validIndustries)?.value;
+    if (!targetIndustry) return;
+
+    if (targetIndustry !== selectedIndustry) {
+      setSelectedIndustry(targetIndustry);
+    }
+
+    if (targetIndustry === 'sample' && !selectedUsecase) {
+      const sampleUsecases = useCases['sample'] || [];
+      const bookingOption = sampleUsecases.find(u => u.value === 'booking') ?? sampleUsecases[0];
+      if (!bookingOption) return;
+      setSelectedUsecase(bookingOption.value);
+      const template = promptTemplates['sample']?.[bookingOption.value] || '';
+      const label = bookingOption.label || bookingOption.value;
+      setDefaultUseCaseLabel(label);
+      setDefaultDescription(template);
+      setEditedUseCaseLabel(label);
+      setEditedDescription(template);
+    }
+  }, [industries, useCases, promptTemplates, initialIndustry, initialUseCase, hasStarted, selectedIndustry, selectedUsecase, mode, selectedPath]);
 
   const handleIndustryChange = (value: string) => {
-    setSelectedIndustry(value === selectedIndustry ? '' : value);
+    if (value === selectedIndustry) return;
+    setSelectedIndustry(value);
     setSelectedUsecase('');
     setIsEditMode(false);
     setEditedUseCaseLabel('');

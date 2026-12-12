@@ -446,6 +446,115 @@ function TopContributors({ users }: { users: AnalyticsUserActivity[] }) {
   );
 }
 
+function SortableHeader<K extends string>({
+  label,
+  sortKey,
+  activeKey,
+  sortDir,
+  onSort,
+  align = 'left',
+  size = 'sm',
+}: {
+  label: string;
+  sortKey: K;
+  activeKey: K;
+  sortDir: SortDir;
+  onSort: (key: K) => void;
+  align?: 'left' | 'center';
+  size?: 'sm' | 'md';
+}) {
+  const isActive = activeKey === sortKey;
+  const ariaSort: 'ascending' | 'descending' | 'none' = isActive
+    ? sortDir === 'asc'
+      ? 'ascending'
+      : 'descending'
+    : 'none';
+  const Icon = isActive ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+  return (
+    <th
+      aria-sort={ariaSort}
+      className={`px-5 ${size === 'md' ? 'py-3 text-ui-xs' : 'py-2.5 text-ui-2xs'} font-bold uppercase tracking-[0.06em] ${
+        align === 'center' ? 'text-center' : 'text-left'
+      } ${isActive ? 'text-foreground' : 'text-muted-foreground'}`}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={`inline-flex items-center gap-1.5 hover:text-foreground transition-colors ${
+          align === 'center' ? 'justify-center' : ''
+        }`}
+      >
+        <span>{label}</span>
+        <Icon className={`h-3 w-3 ${isActive ? 'text-primary' : 'opacity-45'}`} />
+      </button>
+    </th>
+  );
+}
+
+function TablePagination({
+  page,
+  totalPages,
+  start,
+  end,
+  total,
+  label,
+  onPageChange,
+}: {
+  page: number;
+  totalPages: number;
+  start: number;
+  end: number;
+  total: number;
+  label: string;
+  onPageChange: (next: number) => void;
+}) {
+  if (total === 0) return null;
+  return (
+    <div className="px-5 py-2.5 border-t border-border bg-secondary/20 flex flex-wrap items-center justify-between gap-2 text-ui-xs text-muted-foreground">
+      <span className="tabular-nums">
+        Showing <span className="font-semibold text-foreground">{start}–{end}</span> of{' '}
+        <span className="font-semibold text-foreground">{total}</span> {label}
+      </span>
+      {totalPages > 1 && (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-foreground hover:bg-secondary disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            Prev
+          </button>
+          <span className="px-2 tabular-nums">
+            Page {page} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => onPageChange(page + 1)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-foreground hover:bg-secondary disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          >
+            Next
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const RECENT_DEFAULT_DIR: Record<RecentSessionSortKey, SortDir> = {
+  user: 'asc',
+  industry: 'asc',
+  use_case: 'asc',
+  path: 'asc',
+  steps: 'desc',
+  created: 'desc',
+};
+
+const RECENT_PAGE_SIZE = 10;
+
 function RecentActivityTable({
   sessions,
   levelFilter,
@@ -457,11 +566,40 @@ function RecentActivityTable({
   levelLabel: string | null;
   onClearFilter: () => void;
 }) {
+  const [query, setQuery] = useState('');
+  const [sortKey, setSortKey] = useState<RecentSessionSortKey>('created');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [page, setPage] = useState(1);
+  const [prevLevelFilter, setPrevLevelFilter] = useState(levelFilter);
+  if (prevLevelFilter !== levelFilter) {
+    setPrevLevelFilter(levelFilter);
+    setPage(1);
+  }
+
   const visible = useMemo(
-    () =>
-      levelFilter ? sessions.filter((s) => s.workshop_level === levelFilter) : sessions,
-    [sessions, levelFilter],
+    () => filterAndSortRecentSessions(sessions, { levelFilter, query, sortKey, sortDir }),
+    [sessions, levelFilter, query, sortKey, sortDir],
   );
+
+  const { items: pageRows, page: currentPage, totalPages, start, end } = useMemo(
+    () => paginateRows(visible, page, RECENT_PAGE_SIZE),
+    [visible, page],
+  );
+
+  const handleSort = (key: RecentSessionSortKey) => {
+    setPage(1);
+    if (key === sortKey) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(RECENT_DEFAULT_DIR[key]);
+    }
+  };
+
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    setPage(1);
+  };
 
   if (sessions.length === 0) {
     return (
@@ -471,11 +609,40 @@ function RecentActivityTable({
     );
   }
 
+  const hasFilters = Boolean(levelFilter || query.trim());
+
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
-      <div className="px-5 py-3 border-b border-border bg-secondary/30">
-        <h3 className="text-ui-base font-bold text-foreground">Recent Activity</h3>
-        <p className="text-ui-xs text-muted-foreground">Last 10 sessions created</p>
+      <div className="px-5 py-3 border-b border-border bg-secondary/30 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-ui-base font-bold text-foreground">Recent Activity</h3>
+          <p className="text-ui-xs text-muted-foreground">
+            {hasFilters
+              ? `${visible.length} matching of ${sessions.length} recent sessions`
+              : `${sessions.length} most recent sessions`}
+          </p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => handleQueryChange(e.target.value)}
+            placeholder="Search user, industry, use case, path..."
+            aria-label="Search recent activity"
+            className="w-full rounded-lg border border-border bg-background pl-8 pr-7 py-1.5 text-ui-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => handleQueryChange('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
       {levelFilter && (
         <div className="px-5 py-2 border-b border-border bg-primary/5 flex items-center justify-between text-ui-xs">
@@ -483,7 +650,7 @@ function RecentActivityTable({
             Filtered:{' '}
             <span className="font-semibold text-foreground">{levelLabel ?? levelFilter}</span>
             <span className="ml-1">
-              — showing {visible.length} of last {sessions.length} recent sessions
+              — showing {visible.length} of {sessions.length} recent sessions
             </span>
           </span>
           <button
@@ -495,70 +662,112 @@ function RecentActivityTable({
           </button>
         </div>
       )}
-      {visible.length === 0 && levelFilter ? (
+      {visible.length === 0 ? (
         <div className="px-5 py-6 text-center text-ui-sm text-muted-foreground">
-          No recent sessions match <span className="font-semibold">{levelLabel ?? levelFilter}</span>.
-          <br />
-          <span className="text-ui-xs">
-            (Recent Activity only covers the last 10 sessions; the pill counts above span all sessions.)
-          </span>
+          {query.trim() ? (
+            <>
+              No recent sessions match <span className="font-semibold">"{query.trim()}"</span>
+              {levelFilter ? ` in ${levelLabel ?? levelFilter}` : ''}.
+            </>
+          ) : (
+            <>
+              No recent sessions match{' '}
+              <span className="font-semibold">{levelLabel ?? levelFilter}</span>.
+            </>
+          )}
         </div>
       ) : (
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="px-5 py-2.5 text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.06em]">
-                User
-              </th>
-              <th className="px-5 py-2.5 text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.06em]">
-                Industry
-              </th>
-              <th className="px-5 py-2.5 text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.06em]">
-                Use Case
-              </th>
-              <th className="px-5 py-2.5 text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.06em]">
-                Path
-              </th>
-              <th className="px-5 py-2.5 text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.06em] text-center">
-                Steps
-              </th>
-              <th className="px-5 py-2.5 text-ui-2xs font-bold text-muted-foreground uppercase tracking-[0.06em]">
-                Created
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {visible.map((s) => (
-              <tr
-                key={s.session_id}
-                className="hover:bg-secondary/30 transition-colors duration-150"
-              >
-                <td className="px-5 py-2.5 text-ui-sm font-medium text-foreground">
-                  {s.display_name}
-                </td>
-                <td className="px-5 py-2.5 text-ui-sm text-muted-foreground">
-                  {s.industry_label || '—'}
-                </td>
-                <td className="px-5 py-2.5 text-ui-sm text-muted-foreground max-w-[10rem] truncate">
-                  {s.use_case_label || '—'}
-                </td>
-                <td className="px-5 py-2.5">
-                  <span className="text-ui-2xs font-medium text-muted-foreground px-1.5 py-0.5 rounded bg-secondary">
-                    {s.workshop_level_label}
-                  </span>
-                </td>
-                <td className="px-5 py-2.5 text-center text-ui-sm font-medium text-muted-foreground tabular-nums">
-                  {s.completed_count}
-                </td>
-                <td className="px-5 py-2.5 text-ui-xs text-muted-foreground">
-                  {s.created_at ? new Date(s.created_at).toLocaleDateString() : ''}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-border">
+                  <SortableHeader
+                    label="User"
+                    sortKey="user"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                  <SortableHeader
+                    label="Industry"
+                    sortKey="industry"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                  <SortableHeader
+                    label="Use Case"
+                    sortKey="use_case"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                  <SortableHeader
+                    label="Path"
+                    sortKey="path"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                  <SortableHeader
+                    label="Steps"
+                    sortKey="steps"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    align="center"
+                  />
+                  <SortableHeader
+                    label="Created"
+                    sortKey="created"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                  />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pageRows.map((s) => (
+                  <tr
+                    key={s.session_id}
+                    className="hover:bg-secondary/30 transition-colors duration-150"
+                  >
+                    <td className="px-5 py-2.5 text-ui-sm font-medium text-foreground">
+                      {s.display_name}
+                    </td>
+                    <td className="px-5 py-2.5 text-ui-sm text-muted-foreground">
+                      {s.industry_label || '—'}
+                    </td>
+                    <td className="px-5 py-2.5 text-ui-sm text-muted-foreground max-w-[10rem] truncate">
+                      {s.use_case_label || '—'}
+                    </td>
+                    <td className="px-5 py-2.5">
+                      <span className="text-ui-2xs font-medium text-muted-foreground px-1.5 py-0.5 rounded bg-secondary">
+                        {s.workshop_level_label}
+                      </span>
+                    </td>
+                    <td className="px-5 py-2.5 text-center text-ui-sm font-medium text-muted-foreground tabular-nums">
+                      {s.completed_count}
+                    </td>
+                    <td className="px-5 py-2.5 text-ui-xs text-muted-foreground">
+                      {s.created_at ? new Date(s.created_at).toLocaleDateString() : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination
+            page={currentPage}
+            totalPages={totalPages}
+            start={start}
+            end={end}
+            total={visible.length}
+            label="sessions"
+            onPageChange={setPage}
+          />
+        </>
       )}
     </div>
   );
@@ -645,7 +854,47 @@ function FeedbackList({
   );
 }
 
+const USER_ACTIVITY_DEFAULT_DIR: Record<UserActivitySortKey, SortDir> = {
+  user: 'asc',
+  sessions: 'desc',
+  steps: 'desc',
+  best_score: 'desc',
+  feedback: 'desc',
+};
+
+const USER_ACTIVITY_PAGE_SIZE = 20;
+
 function UserActivityTable({ users }: { users: AnalyticsUserActivity[] }) {
+  const [query, setQuery] = useState('');
+  const [sortKey, setSortKey] = useState<UserActivitySortKey>('best_score');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [page, setPage] = useState(1);
+
+  const visible = useMemo(
+    () => filterAndSortUserActivity(users, { query, sortKey, sortDir }),
+    [users, query, sortKey, sortDir],
+  );
+
+  const { items: pageRows, page: currentPage, totalPages, start, end } = useMemo(
+    () => paginateRows(visible, page, USER_ACTIVITY_PAGE_SIZE),
+    [visible, page],
+  );
+
+  const handleSort = (key: UserActivitySortKey) => {
+    setPage(1);
+    if (key === sortKey) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(USER_ACTIVITY_DEFAULT_DIR[key]);
+    }
+  };
+
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    setPage(1);
+  };
+
   if (users.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
@@ -656,56 +905,133 @@ function UserActivityTable({ users }: { users: AnalyticsUserActivity[] }) {
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-border bg-secondary/50">
-              <th className="px-5 py-3 text-ui-xs font-bold text-muted-foreground uppercase tracking-[0.06em]">
-                User
-              </th>
-              <th className="px-5 py-3 text-ui-xs font-bold text-muted-foreground uppercase tracking-[0.06em] text-center">
-                Sessions
-              </th>
-              <th className="px-5 py-3 text-ui-xs font-bold text-muted-foreground uppercase tracking-[0.06em] text-center">
-                Steps
-              </th>
-              <th className="px-5 py-3 text-ui-xs font-bold text-muted-foreground uppercase tracking-[0.06em] text-center">
-                Best Score
-              </th>
-              <th className="px-5 py-3 text-ui-xs font-bold text-muted-foreground uppercase tracking-[0.06em] text-center">
-                Feedback
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {users.map((u) => (
-              <tr
-                key={u.email}
-                className="hover:bg-secondary/30 transition-colors duration-150"
-              >
-                <td className="px-5 py-3">
-                  <div className="text-ui-base font-semibold text-foreground">
-                    {u.display_name}
-                  </div>
-                  <div className="text-ui-xs text-muted-foreground">{u.email}</div>
-                </td>
-                <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
-                  {u.session_count}
-                </td>
-                <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
-                  {u.total_steps}
-                </td>
-                <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
-                  {u.best_score}
-                </td>
-                <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
-                  {u.feedback_given}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="px-5 py-3 border-b border-border bg-secondary/30 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-ui-base font-bold text-foreground">User Activity</h3>
+          <p className="text-ui-xs text-muted-foreground">
+            {query.trim()
+              ? `${visible.length} matching of ${users.length} users`
+              : `${users.length} active users`}
+          </p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => handleQueryChange(e.target.value)}
+            placeholder="Search by name or email..."
+            aria-label="Search users"
+            className="w-full rounded-lg border border-border bg-background pl-8 pr-7 py-1.5 text-ui-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => handleQueryChange('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
+      {visible.length === 0 ? (
+        <div className="px-5 py-8 text-center text-ui-sm text-muted-foreground">
+          No users match <span className="font-semibold">"{query.trim()}"</span>.
+        </div>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-border bg-secondary/50">
+                  <SortableHeader
+                    label="User"
+                    sortKey="user"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    size="md"
+                  />
+                  <SortableHeader
+                    label="Sessions"
+                    sortKey="sessions"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    align="center"
+                    size="md"
+                  />
+                  <SortableHeader
+                    label="Steps"
+                    sortKey="steps"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    align="center"
+                    size="md"
+                  />
+                  <SortableHeader
+                    label="Best Score"
+                    sortKey="best_score"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    align="center"
+                    size="md"
+                  />
+                  <SortableHeader
+                    label="Feedback"
+                    sortKey="feedback"
+                    activeKey={sortKey}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    align="center"
+                    size="md"
+                  />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pageRows.map((u) => (
+                  <tr
+                    key={u.email}
+                    className="hover:bg-secondary/30 transition-colors duration-150"
+                  >
+                    <td className="px-5 py-3">
+                      <div className="text-ui-base font-semibold text-foreground">
+                        {u.display_name}
+                      </div>
+                      <div className="text-ui-xs text-muted-foreground">{u.email}</div>
+                    </td>
+                    <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
+                      {u.session_count}
+                    </td>
+                    <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
+                      {u.total_steps}
+                    </td>
+                    <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
+                      {u.best_score}
+                    </td>
+                    <td className="px-5 py-3 text-center text-ui-base font-medium text-muted-foreground tabular-nums">
+                      {u.feedback_given}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination
+            page={currentPage}
+            totalPages={totalPages}
+            start={start}
+            end={end}
+            total={visible.length}
+            label="users"
+            onPageChange={setPage}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -11,18 +11,7 @@ import type { Idea, IdeaReview } from '../engine/types';
 import { submitterOf, useReviewer } from '../engine/approval';
 import { ApprovalTracker } from './ApprovalTracker';
 import { ReviewDossier } from '../../review/ReviewDossier';
-const NOTE_HINT: Record<Exclude<IdeaReviewDecision, 'approve'>, string> = {
-  changes_requested: 'What should the owner change before you approve? For example: tighten the value estimate, name the data source…',
-  reject: 'Why is this not moving forward? The owner sees this and can revise and resubmit.',
-};
-
-const FEEDBACK_CHIPS = [
-  'Tighten PII / auth constraints',
-  'Clarify success metric & baseline',
-  'Scope pilot smaller',
-  'Verify data source in Unity Catalog',
-  'Strengthen Stop / kill criterion',
-];
+import { REVIEW_DECISION_META } from '../../review/reviewDecisionMeta';
 
 interface Props {
   idea: Idea;
@@ -37,7 +26,7 @@ interface Props {
 export function ReviewDialog({ idea, onClose, onStartBuild, onDecided }: Props) {
   const navigate = useNavigate();
   const me = useReviewer();
-  const [choice, setChoice] = useState<Exclude<IdeaReviewDecision, 'approve'> | null>(null);
+  const [choice, setChoice] = useState<IdeaReviewDecision | null>(null);
   const [note, setNote] = useState('');
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,11 +54,12 @@ export function ReviewDialog({ idea, onClose, onStartBuild, onDecided }: Props) 
   }, [acting, choice, done, onClose]);
 
   const decide = async (action: IdeaReviewDecision, decisionNote = note) => {
-    if (action !== 'approve' && !decisionNote.trim()) return;
+    const trimmed = decisionNote.trim();
+    if (!trimmed) return;
     setActing(true);
     setError(null);
     try {
-      const r = await apiClient.ideaReviewAction(idea.id, action, action === 'approve' ? decisionNote : decisionNote.trim());
+      const r = await apiClient.ideaReviewAction(idea.id, action, trimmed);
       setIdeaReview(idea.id, r.review as IdeaReview);
       setDossier(d => d ? { ...d, review: r.review } : d);
       setDone(action);
@@ -158,63 +148,76 @@ export function ReviewDialog({ idea, onClose, onStartBuild, onDecided }: Props) 
                   You're reviewing your own idea.{me.everyone ? ' Everyone is an approver right now, so you can approve it yourself.' : ''}
                 </p>
               )}
-              {choice ? (
-                <div className="space-y-3 animate-slide-up-fade">
-                  <label htmlFor="review-note" className="block text-ui-sm font-semibold text-foreground">
-                    {choice === 'reject' ? 'Why not?' : 'What needs to change?'}
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {FEEDBACK_CHIPS.map(chip => (
+              {choice ? (() => {
+                const meta = REVIEW_DECISION_META[choice];
+                const ActionIcon = choice === 'approve' ? Check : choice === 'changes_requested' ? RotateCcw : X;
+                return (
+                  <div className="space-y-3 animate-slide-up-fade">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="review-note" className="block text-ui-sm font-semibold text-foreground">
+                        {meta.prompt}
+                      </label>
+                      <span className="text-ui-2xs font-medium text-muted-foreground">Required</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {meta.chips.map(chip => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => setNote(prev => (prev.trim() ? `${prev.trim()}\n- ${chip}` : `${chip}: `))}
+                          className="px-2.5 py-1 rounded-full border border-border bg-secondary/50 text-ui-2xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/40"
+                        >
+                          + {chip}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      id="review-note"
+                      ref={noteRef}
+                      value={note}
+                      onChange={e => setNote(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void decide(choice); }}
+                      rows={3}
+                      placeholder={meta.placeholder}
+                      className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-ui-sm outline-none border border-transparent focus:border-primary/40"
+                    />
+                    {error && <p className="text-ui-sm text-red-400">{error}</p>}
+                    <div className="flex items-center gap-2">
                       <button
-                        key={chip}
-                        type="button"
-                        onClick={() => setNote(prev => (prev.trim() ? `${prev.trim()}\n- ${chip}` : `${chip}: `))}
-                        className="px-2.5 py-1 rounded-full border border-border bg-secondary/50 text-ui-2xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/40"
+                        disabled={acting || !note.trim()}
+                        onClick={() => void decide(choice)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-ui-sm font-semibold disabled:opacity-40 ${meta.confirmButton}`}
                       >
-                        + {chip}
+                        {acting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ActionIcon className="w-4 h-4" />}
+                        {acting ? meta.submittingLabel : meta.confirmLabel}
                       </button>
-                    ))}
+                      <button
+                        disabled={acting}
+                        onClick={() => { setChoice(null); setNote(''); setError(null); }}
+                        className="px-3 py-2 rounded-lg text-ui-sm text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                      >
+                        Back
+                      </button>
+                      <span className="ml-auto text-ui-2xs text-muted-foreground hidden sm:inline">⌘↵ to send</span>
+                    </div>
                   </div>
-                  <textarea
-                    id="review-note"
-                    ref={noteRef}
-                    value={note}
-                    onChange={e => setNote(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void decide(choice); }}
-                    rows={3}
-                    placeholder={NOTE_HINT[choice]}
-                    className="w-full rounded-xl bg-secondary/50 px-3 py-2 text-ui-sm outline-none border border-transparent focus:border-primary/40"
-                  />
-                  {error && <p className="text-ui-sm text-red-400">{error}</p>}
-                  <div className="flex items-center gap-2">
-                    <button
-                      disabled={acting || !note.trim()}
-                      onClick={() => void decide(choice)}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-ui-sm font-semibold disabled:opacity-40 ${choice === 'reject' ? 'bg-red-500 hover:bg-red-400' : 'bg-sky-600 hover:bg-sky-500'}`}
-                    >
-                      {acting ? <Loader2 className="w-4 h-4 animate-spin" /> : choice === 'reject' ? <X className="w-4 h-4" /> : <RotateCcw className="w-4 h-4" />}
-                      {choice === 'reject' ? 'Reject with note' : 'Send back with note'}
-                    </button>
-                    <button disabled={acting} onClick={() => setChoice(null)} className="px-3 py-2 rounded-lg text-ui-sm text-muted-foreground hover:text-foreground hover:bg-secondary/60">Back</button>
-                    <span className="ml-auto text-ui-2xs text-muted-foreground hidden sm:inline">⌘↵ to send</span>
-                  </div>
-                </div>
-              ) : (
+                );
+              })() : (
                 <>
                   {error && <p className="text-ui-sm text-red-400">{error}</p>}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       ref={approveRef}
                       disabled={acting}
-                      onClick={() => void decide('approve')}
+                      onClick={() => { setError(null); setNote(''); setChoice('approve'); }}
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-ui-base font-semibold shadow-sm hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                     >
-                      {acting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Approve
+                      <Check className="w-4 h-4" /> Approve
                     </button>
-                    <button disabled={acting} onClick={() => setChoice('changes_requested')} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sky-600 dark:text-sky-400 text-ui-sm font-semibold hover:bg-sky-500/10 disabled:opacity-40">
+                    <button disabled={acting} onClick={() => { setError(null); setNote(''); setChoice('changes_requested'); }} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sky-600 dark:text-sky-400 text-ui-sm font-semibold hover:bg-sky-500/10 disabled:opacity-40">
                       <RotateCcw className="w-4 h-4" /> Request changes
                     </button>
-                    <button disabled={acting} onClick={() => setChoice('reject')} className="ml-auto inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-red-500 text-ui-sm font-medium hover:bg-red-500/10 disabled:opacity-40">
+                    <button disabled={acting} onClick={() => { setError(null); setNote(''); setChoice('reject'); }} className="ml-auto inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-red-500 text-ui-sm font-medium hover:bg-red-500/10 disabled:opacity-40">
                       <X className="w-4 h-4" /> Reject
                     </button>
                   </div>
