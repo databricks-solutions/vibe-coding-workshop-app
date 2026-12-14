@@ -180,6 +180,17 @@ class TestRead(Base):
 
 
 class TestSimilarity(Base):
+    def test_people_match_only_uses_owner_or_personas(self):
+        from src.backend.api.idea_similarity import canonical_groups
+
+        payload = {
+            "questions": [{"id": key, "dimension": key} for key in ("cost", "user", "scope")],
+            "answers": {"cost": "thousands", "user": "Not sure yet", "scope": "purchasing"},
+        }
+        self.assertEqual(canonical_groups(payload)["people"], set())
+        payload["answers"]["user"] = "Store manager"
+        self.assertEqual(canonical_groups(payload)["people"], {"store", "manager"})
+
     def test_same_raw_seed_matches_a_richer_existing_idea_before_creation(self):
         seed = "Store managers keep asking which promotions lifted sales and it takes a week to pull the numbers"
         existing = idea(

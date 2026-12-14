@@ -129,6 +129,7 @@ UNITS = {"minutes", "events", "people", "days", "$/hour", "$", "%", "units"}
 REFRESH = {"daily", "hourly", "frequent", "streaming"}
 TRANSFORMS = {"light", "medium", "heavy"}
 MAX_GENIE_QUESTIONS = 6
+MAX_PROVIDED_QUESTIONS = 10
 MAX_GENIE_ALTERNATES = 4
 MAX_IMPACT_QUESTIONS = 5
 MAX_CLARIFY_QUESTIONS = 6
@@ -200,7 +201,8 @@ def _normalize_questions(data: Dict[str, Any], provided: Any) -> Optional[Dict[s
         if not verbatim and not text.endswith("?"):
             text = text.rstrip(".") + "?"
         key = _q_key(text)
-        if not key or key in seen or len(out) >= MAX_GENIE_QUESTIONS:
+        limit = MAX_PROVIDED_QUESTIONS if verbatim else MAX_GENIE_QUESTIONS
+        if not key or key in seen or len(out) >= limit:
             return key_to_text.get(key)
         seen.add(key)
         out.append(text)
@@ -834,6 +836,11 @@ def _normalize(step: str, data: Dict[str, Any], idea: Optional[Dict[str, Any]] =
             if cadence:
                 opt_entry["cadence"] = cadence
             options.append(opt_entry)
+        # Do not endorse a conflicting choice when a compatible alternative exists.
+        if any(not opt.get("policyConflicts") for opt in options):
+            for opt in options:
+                if opt.get("policyConflicts") and opt["recommended"]:
+                    opt.update(recommended=False, recommendedWhy="")
         return {"options": options, "assumptions": _as_str_list(data.get("assumptions"))} if options else None
     if step == "challenge":
         pushbacks = _as_str_list(data.get("pushbacks"), 3)
@@ -997,10 +1004,46 @@ def _key(text: str, limit: int = 60) -> str:
     return re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")[:limit] or "use_case"
 
 
+def _catalog_context(idea: Dict[str, Any]) -> Dict[str, Any]:
+    """Project only selected outputs from the saved revision, never the draft history."""
+    approved = idea.get("approved") or []
+    context = {key: idea[key] for key in ("title", "industry", "revision") if key in idea}
+    if "spark" in approved:
+        context["confirmedIntent"] = idea.get("spark")
+    if "clarify" in approved:
+        answers = idea.get("answers") or {}
+        context["answers"] = [
+            {"dimension": q.get("dimension"), "question": q.get("question"), "answer": answers[q["id"]]}
+            for q in idea.get("questions") or []
+            if isinstance(q, dict) and answers.get(q.get("id")) not in (None, "", "Not sure yet")
+        ]
+    if "shape" in approved and idea.get("chosenShapeId"):
+        context["chosenShape"] = next((
+            s for s in idea.get("shapes") or []
+            if isinstance(s, dict) and s.get("id") == idea["chosenShapeId"]
+        ), None)
+    if "questions" in approved:
+        questions = [q for q in idea.get("genieQuestions") or [] if isinstance(q, str)]
+        details = idea.get("questionDetails") or {}
+        context["genieQuestions"] = questions
+        context["questionDetails"] = {
+            q: {key: details[q][key] for key in ("kind", "drivesAction", "metrics", "dimensions") if key in details[q]}
+            for q in questions if isinstance(details.get(q), dict)
+        }
+    for status, key in (("accepted", "acceptedAssumptions"), ("question", "openQuestions"), ("open", "unconfirmedAssumptions")):
+        items = [a.get("text") for a in idea.get("assumptions") or []
+                 if isinstance(a, dict) and a.get("status") == status and a.get("step") in approved]
+        if items:
+            context[key] = items
+    return context
+
+
 async def _catalog_template(body: IdeateSubmitRequest) -> str:
     """Use case description in the catalog's format; falls back to the brief if the model is unavailable."""
-    parts = [f"APPROVED IDEA CONTEXT:\n{json.dumps(body.idea, ensure_ascii=False, indent=1)[:MAX_CONTEXT_CHARS]}"]
-    if body.business_case:
+    context = json.dumps(_catalog_context(body.idea), ensure_ascii=False)
+    # For oversized revisions prefer the approved brief to incomplete JSON.
+    parts = [f"APPROVED IDEA CONTEXT:\n{context}"] if len(context) <= MAX_CONTEXT_CHARS else []
+    if body.business_case and "impact" in (body.idea.get("approved") or []):
         parts.append(f"BUSINESS CASE FIGURES:\n{json.dumps(body.business_case, ensure_ascii=False, indent=1)}")
     if body.brief:
         parts.append(f"BRIEF:\n{body.brief[:MAX_CONTEXT_CHARS]}")

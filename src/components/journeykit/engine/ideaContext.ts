@@ -13,9 +13,11 @@ export function nextStep(idea: Pick<Idea, 'mode'>, s: StepKey): StepKey {
   return steps[Math.min(stepIndex(s, idea.mode) + 1, steps.length - 1)].key;
 }
 
-/** Answer given to the first Clarify question on `dimension`, ignoring "Not sure yet". */
+/** Prefer the clarifying follow-up over an earlier ambiguous answer. */
 export function answerFor(idea: Idea, dimension: string) {
-  return answeredPairs(idea).find(a => a.dimension === dimension && a.answer !== NOT_SURE)?.answer;
+  const answers = answeredPairs(idea).filter(a => a.dimension === dimension && a.answer !== NOT_SURE);
+  if (dimension === 'scope' || dimension === 'nfr') return answers.map(a => a.answer).join('; ') || undefined;
+  return answers.at(-1)?.answer;
 }
 
 /** Business case figures, or null when the Impact step was skipped or not done yet. */
@@ -49,6 +51,20 @@ export function answeredPairs(idea: Idea) {
   return (idea.questions ?? [])
     .filter(q => idea.answers[q.id])
     .map(q => ({ dimension: q.dimension, question: q.question, answer: idea.answers[q.id] }));
+}
+
+/** Use the same question order in the data scan and the build brief. */
+export function questionRequirements(idea: Idea): string[] {
+  return (idea.genieQuestions ?? []).flatMap((q, index) => {
+    const detail = idea.questionDetails?.[q];
+    if (!detail) return [];
+    const fields = [
+      detail.drivesAction && `Action: ${detail.drivesAction}`,
+      detail.metrics?.length && `Required metrics: ${detail.metrics.join(', ')}`,
+      detail.dimensions?.length && `Required dimensions: ${detail.dimensions.join(', ')}`,
+    ].filter(Boolean);
+    return fields.length ? [`Q${index + 1} (${q}) — ${fields.join('; ')}`] : [];
+  });
 }
 
 /**
@@ -110,7 +126,7 @@ export function buildContext(idea: Idea, includeDraftsFor?: StepKey): Record<str
   if (figures) ctx.businessImpact = { scope: idea.impact!.scope, ...figuresAsContext(figures) };
   if (ok('brief') && idea.brief) ctx.brief = idea.brief;
   const accepted = idea.assumptions.filter(a => a.status === 'accepted').map(a => a.text);
-  const openQs = idea.assumptions.filter(a => a.status === 'question').map(a => a.text);
+  const openQs = idea.assumptions.filter(a => a.status !== 'accepted' && ok(a.step)).map(a => a.text);
   if (accepted.length) ctx.acceptedAssumptions = accepted;
   if (openQs.length) ctx.openQuestions = openQs;
   return ctx;
@@ -123,9 +139,7 @@ export function matchingContext(idea: Idea | null | undefined): string {
   if (!idea) return '';
   const uc = idea.useCaseContext;
   const shape = chosenShape(idea);
-  const activeDetails = (idea.genieQuestions ?? []).flatMap(q => (idea.questionDetails?.[q] ? [idea.questionDetails[q]] : []));
-  const metrics = [...new Set(activeDetails.flatMap(d => d.metrics ?? []))];
-  const dimensions = [...new Set(activeDetails.flatMap(d => d.dimensions ?? []))];
+  const owner = answerFor(idea, 'user');
   const systems = idea.spark?.affectedSystems ?? [];
   const constraints = idea.spark?.constraints ?? [];
   const notDoing = answerFor(idea, 'scope');
@@ -142,11 +156,10 @@ export function matchingContext(idea: Idea | null | undefined): string {
     notDoing && `Out of scope: ${notDoing}`,
     idea.sourceUseCase && `Use case: ${idea.sourceUseCase.label}`,
     uc?.summary,
-    uc?.personas?.length && `Personas: ${uc.personas.map(p => `${p.name} (${p.role})`).join(', ')}`,
+    owner ? `Decision owner: ${owner}` : uc?.personas?.length && `Personas: ${uc.personas.map(p => `${p.name} (${p.role})`).join(', ')}`,
     uc?.entities?.length && `Data it uses: ${uc.entities.join(', ')}`,
-    metrics.length && `Required metrics: ${metrics.join(', ')}`,
-    dimensions.length && `Required dimensions: ${dimensions.join(', ')}`,
-    ...answeredPairs(idea).filter(a => a.answer !== NOT_SURE).map(a => `${a.question} ${a.answer}`),
+    ...questionRequirements(idea),
+    ...answeredPairs(idea).filter(a => a.answer !== NOT_SURE && !['user', 'nfr', 'scope'].includes(a.dimension)).map(a => `${a.question} ${a.answer}`),
     shape && `Chosen approach: ${shape.title}. ${shape.value}`,
     idea.brief?.slice(0, MATCHING_BRIEF_CHARS),
   ].filter(Boolean).join('\n');

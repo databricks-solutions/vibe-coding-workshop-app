@@ -102,7 +102,8 @@ function setupDataLines(idea: Idea): string[] {
 export function generateIntentMd(idea: Idea): string {
   const leaf = placedLeaf(idea);
   const also = alsoLeaves(idea);
-  const personas = [...new Set([
+  const selectedUsers = splitListAnswer(answerFor(idea, 'user'));
+  const personas = selectedUsers.length ? selectedUsers : [...new Set([
     ...(leaf?.personas ?? []),
     ...also.flatMap(l => l.personas),
     ...(idea.useCaseContext?.personas.map(p => `${p.name} (${p.role})`) ?? []),
@@ -134,7 +135,7 @@ export function generateIntentMd(idea: Idea): string {
     ...(leaf ? [`- Primary capability: ${leaf.branch} -> ${leaf.name}`] : []),
     '',
     '## Constraints',
-    ...(constraints.length ? constraints.map(c => `- ${c}`) : ['- Enforce governed data access and confirm PII/auth boundaries before build.']),
+    ...(constraints.length ? constraints.map(c => `- ${c}`) : ['- No additional constraints confirmed. Verify access and privacy needs before build.']),
     ...(accepted.length ? ['', '## Accepted assumptions', ...accepted.map(a => `- ${a}`)] : []),
     '',
     '## Open questions',
@@ -149,7 +150,7 @@ export function generateSpecMd(idea: Idea): string {
   const constraints = collectConstraints(idea);
   const notDoing = splitListAnswer(answerFor(idea, 'scope'));
   const systems = collectAffectedSystems(idea);
-  const openAssumptions = idea.assumptions.filter(a => a.status !== 'accepted').map(a => a.text);
+  const openQuestions = collectOpenQuestions(idea);
   const conflicts = shape?.policyConflicts ?? [];
   const dataLines = setupDataLines(idea);
   const activeDetails = (idea.genieQuestions ?? []).flatMap(q => (idea.questionDetails?.[q] ? [{ q, detail: idea.questionDetails[q] }] : []));
@@ -165,9 +166,7 @@ export function generateSpecMd(idea: Idea): string {
     ...(conflicts.length
       ? conflicts.map(c => `- [Policy conflict] ${c}`)
       : ['- No policy conflicts flagged on the chosen approach.']),
-    ...(openAssumptions.length
-      ? openAssumptions.map(a => `- [Open assumption] ${a}`)
-      : []),
+    ...openQuestions.map(q => `- [To confirm] ${q}`),
     '',
     '## Chosen approach & surfaces',
     ...(shape ? [
@@ -190,7 +189,7 @@ export function generateSpecMd(idea: Idea): string {
     ...(notDoing.length ? notDoing.map(n => `- ${n}`) : ['- Anything outside the pilot scope until pilot success criteria are met.']),
     '',
     '**Hard constraints:**',
-    ...(constraints.length ? constraints.map(c => `- ${c}`) : ['- Follow workspace Unity Catalog governance and existing authentication.']),
+    ...(constraints.length ? constraints.map(c => `- ${c}`) : ['- Platform default: follow workspace Unity Catalog governance and existing authentication.']),
     '',
     '## Data & governed metrics',
     ...(systems.length ? [`- Systems & entities: ${systems.join(', ')}`] : []),
@@ -229,7 +228,7 @@ export function generateAgentsMd(idea: Idea): string {
     ...(notDoing.length ? [`- Out of scope for v1: ${notDoing.join('; ')}`] : []),
     '',
     '## Hard Constraints (Always Enforce)',
-    ...(constraints.length ? constraints.map(c => `- ${c}`) : ['- Only read governed/certified Unity Catalog assets unless explicitly approved otherwise.']),
+    ...(constraints.length ? constraints.map(c => `- ${c}`) : ['- Platform default: only read governed/certified Unity Catalog assets unless explicitly approved otherwise.']),
     ...(shape?.policyConflicts?.length
       ? shape.policyConflicts.map(c => `- Resolve before shipping: ${c}`)
       : []),

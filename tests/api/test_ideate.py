@@ -397,6 +397,32 @@ class TestSubmit(unittest.TestCase):
         body = ideate.IdeateSubmitRequest(**values)
         return asyncio.run(ideate.ideate_submit(body, _Req()))
 
+    def test_catalog_uses_selected_saved_content_only(self):
+        prompts = []
+
+        async def capture(**kwargs):
+            prompts.append(kwargs["prompt"])
+            return {"response": "## Business Context\nSelected."}
+
+        ideate.call_databricks_serving_endpoint = capture
+        ideas._memory["idea-submit-1"]["payload"].update({
+            "approved": ["spark", "clarify", "shape", "questions", "brief"],
+            "spark": {"constraints": ["Manual approval only"]},
+            "shapes": [{"id": "bad", "title": "Auto-purchase"}, {"id": "ok", "title": "Transfer list"}],
+            "chosenShapeId": "ok",
+            "questions": [{"id": "owner", "dimension": "user", "question": "Who?"}],
+            "answers": {"owner": "Store manager", "removed": "Old owner"},
+            "genieQuestions": ["Which stores are short?"],
+            "questionDetails": {"Which stores are short?": {"drivesAction": "Transfer goods"},
+                                "Removed?": {"metrics": ["Stale metric"]}},
+            "decisions": [{"text": "x" * 20000}],
+        })
+        self._submit(business_case={"estimate": "Skipped ROI"})
+        for expected in ("Manual approval only", "Transfer list", "Store manager", "Transfer goods", "Crew timeout risk."):
+            self.assertIn(expected, prompts[0])
+        for omitted in ("Auto-purchase", "Old owner", "Stale metric", "Skipped ROI", "decisions"):
+            self.assertNotIn(omitted, prompts[0])
+
     def test_inserts_inactive_with_unique_key(self):
         out = self._submit(industry="travel", category="Operations")
         self.assertEqual(out["useCase"], "crew_timeout_risk_2")
@@ -564,6 +590,27 @@ class TestIdeaStudioVersion2(unittest.TestCase):
 
 
 class TestAiDlcAlignment(unittest.TestCase):
+    def test_sparse_intent_and_decision_based_clarification(self):
+        result = ideate._normalize("spark", {
+            "statement": "Reduce empty shelves.", "affected_systems": [], "constraints": [],
+            "open_questions": ["Who can approve a transfer?"],
+        })
+        self.assertFalse(result.get("affectedSystems"))
+        self.assertFalse(result.get("constraints"))
+        self.assertEqual(result["openQuestions"], ["Who can approve a transfer?"])
+        for mode in ("insights", "ideate"):
+            for version in ("v1", "v2"):
+                self.assertIn("empty arrays", ideate.build_step_system_prompt("spark", mode, version))
+                clarify = ideate.build_step_system_prompt("clarify", mode, version)
+                self.assertIn("1 to 6 questions", clarify)
+                self.assertIn("approvedUseCase", clarify)
+                self.assertNotIn("question 5", clarify)
+
+    def test_preserve_ten_provided_questions_without_adding_more(self):
+        supplied = [f"Store {i} transfers" for i in range(10)]
+        result = ideate._normalize("questions", {"questions": ["Unrequested?"]}, {"providedQuestions": supplied})
+        self.assertEqual(result["questions"], supplied)
+
     def test_spark_normalizes_systems_constraints_and_open_questions(self):
         spark = ideate._normalize("spark", {
             "title": "Claims Status Self-Service",
@@ -588,10 +635,11 @@ class TestAiDlcAlignment(unittest.TestCase):
 
         shape = ideate._normalize("shape", {"options": [
             {"kind": "copilot", "title": "Claim Copilot", "policy_conflicts": []},
-            {"kind": "automation", "title": "Auto-Approve Bot",
+            {"kind": "automation", "title": "Auto-Approve Bot", "recommended": True,
              "policy_conflicts": ["Autonomous action conflicts with human-approval constraint"]},
         ]})
         self.assertNotIn("policyConflicts", shape["options"][0])
+        self.assertFalse(shape["options"][1]["recommended"])
         self.assertEqual(shape["options"][1]["policyConflicts"], [
             "Autonomous action conflicts with human-approval constraint",
         ])

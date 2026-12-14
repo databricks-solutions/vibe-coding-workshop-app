@@ -1432,12 +1432,14 @@ export default function App() {
     }
 
     let questions = idea.genieQuestions ?? [];
+    let questionDetails = idea.questionDetails;
     let sources: Record<string, QuestionSource> = idea.genieQuestionSources ?? {};
     let alternates = idea.genieAlternates;
     if (target === 'insights' && !questions.length) {
       try {
-        const r = await apiClient.ideateStep<{ questions: string[]; alternates?: string[] }>('questions', { ...buildContext(idea), providedQuestions: [] });
+        const r = await apiClient.ideateStep<{ questions: string[]; alternates?: string[]; questionDetails?: Idea['questionDetails'] }>('questions', { ...buildContext(idea), providedQuestions: [] });
         questions = r.questions.slice(0, 6);
+        questionDetails = r.questionDetails;
         sources = Object.fromEntries(questions.map(q => [q, 'ai' as const]));
         alternates = r.alternates;
       } catch {
@@ -1455,7 +1457,7 @@ export default function App() {
       buildStatus: 'building',
       status: 'committed',
       approved,
-      ...(target === 'insights' ? { lockedAt: idea.lockedAt ?? now, genieQuestions: questions, genieQuestionSources: sources, genieAlternates: alternates } : {}),
+      ...(target === 'insights' ? { lockedAt: idea.lockedAt ?? now, genieQuestions: questions, questionDetails, genieQuestionSources: sources, genieAlternates: alternates } : {}),
       decisions: [...idea.decisions, { at: now, text: `Started building in ${target === 'insights' ? 'Idea-to-Build' : 'the Technical workflow'}` }],
     }), target);
     finishSessionLoading();

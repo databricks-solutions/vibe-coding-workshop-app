@@ -296,7 +296,10 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
           </div>
 
           <div className="px-6 sm:px-8 py-5 sm:py-6 animate-slide-up-fade">
-            <div className="flex justify-end -mt-1 mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 -mt-1 mb-2">
+              <p className="text-ui-sm text-muted-foreground">
+                Who’s stuck, what decision do they need to make, and what would improve? Include any limits you know.
+              </p>
               <button
                 type="button"
                 onClick={() => setExamplesOpen(true)}

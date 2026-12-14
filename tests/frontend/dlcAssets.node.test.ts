@@ -36,7 +36,7 @@ type BriefModule = typeof import('../../src/components/insights/brief.ts');
 const { buildDlcAssets, buildStakeholderReviewRequest, collectConstraints, collectAffectedSystems } =
   await load<DlcAssetsModule>('src/components/journeykit/engine/dlcAssets.ts');
 const { buildZipBytes } = await load<ZipModule>('src/components/journeykit/engine/zip.ts');
-const { clarityByDimension, matchingContext } = await load<IdeaContextModule>('src/components/journeykit/engine/ideaContext.ts');
+const { buildContext, clarityByDimension, matchingContext, questionRequirements } = await load<IdeaContextModule>('src/components/journeykit/engine/ideaContext.ts');
 const { buildDescription } = await load<HandoffModule>('src/components/journeykit/engine/handoff.ts');
 const { composeBrief, parseBrief } = await load<BriefModule>('src/components/insights/brief.ts');
 
@@ -168,6 +168,38 @@ test('buildDlcAssets produces the 4 AI-DLC files with intent, constraints, confl
   assert.equal(evals.genieBenchmarks[0].requiredMetrics[0], 'Status call count');
   assert.equal(evals.testScenarios.length, 1);
   assert.equal(evals.testScenarios[0].name, 'Happy path');
+});
+
+test('selected owner and active question details survive setup, matching and export', () => {
+  const question = 'Which SKUs will run out within 48 hours?';
+  const idea: Idea = {
+    ...sampleIdea,
+    questions: [{ id: 'owner', dimension: 'user', question: 'Who?', options: [] }],
+    answers: { owner: 'Store manager' },
+    genieQuestions: [question],
+    questionDetails: {
+      ...sampleIdea.questionDetails,
+      [question]: { drivesAction: 'Transfer stock', metrics: ['Inventory'], dimensions: ['SKU'] },
+    },
+  };
+  const context = buildContext(idea);
+  assert.deepEqual(Object.keys(context.questionDetails as object), [question]);
+  assert.deepEqual(context.openQuestions, ['Claims-core API supports 50 rps.']);
+  const scan = matchingContext(idea);
+  assert.match(scan, /Decision owner: Store manager/);
+  const brief = composeBrief({
+    name: 'Stockouts', industryLabel: 'Retail', dataSource: 'existing', dataLocation: '',
+    questions: [question], idea: { headline: 'Stockouts', questionRequirements: questionRequirements(idea) },
+  });
+  assert.deepEqual(parseBrief(brief).questions, [question]);
+  const [intent, spec, , evals] = buildDlcAssets(idea).map(a => a.content);
+  assert.match(intent, /Users: Store manager/);
+  assert.match(spec, /Do third-party loss adjusters need access/);
+  for (const output of [scan, brief, evals]) {
+    assert.match(output, /Transfer stock/);
+    assert.match(output, /Inventory/);
+    assert.doesNotMatch(output, /Status call count|Prioritize top call drivers/);
+  }
 });
 
 test('buildZipBytes emits valid PKZIP local headers, central directory, and EOCD', () => {

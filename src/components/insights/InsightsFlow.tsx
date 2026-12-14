@@ -7,7 +7,7 @@ import { ASSISTANT_CATALOG } from '../../constants/codingAssistants';
 import { WORKSHOP_LEVELS } from '../../constants/workflowSections';
 import {
   BusinessCaseSheet, JourneyProgress, JourneyScreen, REVIEW_IDEA_EVENT, SHAPE_KINDS, answerFor, buildLines, caseFigures, chosenShape,
-  collectAffectedSystems, collectConstraints, matchingContext, money,
+  collectAffectedSystems, collectConstraints, matchingContext, money, questionRequirements,
   PageLoader, needsBuildUpdate, placedLeaf, seedFromUseCase, useEnabledAddOns, useIdeaCelebrations, useIdeas,
   type Idea, type ReviewIdeaDetail, type StepKey,
 } from '../journeykit';
@@ -125,7 +125,10 @@ function ideaBriefOf(idea: Idea): IdeaBrief {
   return {
     headline: idea.title,
     problem: idea.spark?.statement,
-    who: who.join(', '),
+    who: answerFor(idea, 'user') ?? who.join(', '),
+    action: answerFor(idea, 'functional'),
+    trigger: answerFor(idea, 'trigger'),
+    questionRequirements: questionRequirements(idea),
     decisionGrain: idea.spark?.primaryEntity,
     affectedSystems: affectedSystems.length ? affectedSystems : undefined,
     constraints: constraints.length ? constraints : undefined,

@@ -10,7 +10,7 @@ import re
 import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Set
 
-MATCHER_VERSION = "lexical-v1"
+MATCHER_VERSION = "lexical-v2"
 MAX_MATCHES = 3
 STOP = {
     "a", "an", "and", "are", "as", "at", "be", "build", "by", "can", "data",
@@ -56,6 +56,11 @@ def canonical_groups(idea: Dict[str, Any]) -> Dict[str, Set[str]]:
     details = idea.get("questionDetails") if isinstance(idea.get("questionDetails"), dict) else {}
     active_details = [details.get(q) for q in active_questions if isinstance(details.get(q), dict)]
     answers = idea.get("answers") if isinstance(idea.get("answers"), dict) else {}
+    owners = [
+        answers[q["id"]] for q in idea.get("questions") or []
+        if isinstance(q, dict) and q.get("dimension") == "user"
+        and answers.get(q.get("id")) and answers[q["id"]] != "Not sure yet"
+    ]
     return {
         "intent": _tokens(
             idea.get("title"), idea.get("seed"), spark.get("statement"),
@@ -68,7 +73,7 @@ def canonical_groups(idea: Dict[str, Any]) -> Dict[str, Set[str]]:
             *(m for d in active_details for m in d.get("metrics") or []),
             *(d for detail in active_details for d in detail.get("dimensions") or []),
         ),
-        "people": _tokens(*(leaf.get("personas") or []), *answers.values()),
+        "people": _tokens(owners[-1]) if owners else _tokens(*(leaf.get("personas") or [])),
         "approach": _tokens(
             shape.get("kind"), shape.get("title"), shape.get("value"),
             shape.get("decisionStyle"), shape.get("cadence"), *(shape.get("surfaces") or []),
