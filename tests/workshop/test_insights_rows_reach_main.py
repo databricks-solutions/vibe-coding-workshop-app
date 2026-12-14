@@ -206,6 +206,8 @@ def resolver_on(monkeypatch):
         monkeypatch.setattr(routes, "is_lakebase_configured", lambda: True)
         monkeypatch.setattr(routes, "get_schema", lambda: SCHEMA)
         monkeypatch.setattr(routes, "execute_query", execute_query)
+        # The 2.6.0 install predates Library tables and optional resource columns.
+        monkeypatch.setattr(routes, "library_capabilities", lambda schema: {"tables": False, "source": False, "resources": False})
         monkeypatch.setattr(routes, "_load_library_collections", lambda schema: (None, None))
         routes.clear_lakebase_cache()
 

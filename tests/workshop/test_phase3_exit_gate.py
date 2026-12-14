@@ -246,8 +246,9 @@ NUMERIC_READ_ALLOWLIST = {
     # skippedSteps and hands changes to the same handleCompletedStepsChange /
     # handleSkippedStepsChange the workflow diagram uses, which write stepNumbersToGates.
     "src/components/insights/InsightsFlow.tsx": (
-        2,
-        "Insights readiness: step 1 (intent) done and whether a Genie step was built elsewhere",
+        4,
+        "Step 1 readiness and replacement checks, plus the display-only sidebar count "
+        "of completed or skipped build moments from App's gate-derived sets",
     ),
     "src/components/insights/studio/InsightsStudio.tsx": (
         9,
