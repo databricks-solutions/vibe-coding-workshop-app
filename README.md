@@ -1,103 +1,56 @@
-> [!TIP]
-> **This app deploys on [Databricks Free Edition](https://www.databricks.com/learn/free-edition)** — no paid workspace required.
->
-> [How do you get started with Databricks Free Edition?](https://docs.databricks.com/aws/en/getting-started/free-edition)
+# Vibe to Value
 
-<div align="center">
-  <h1>Vibe to Value</h1>
-  <h3>Vibe Coding Workshop</h3>
-  <p>An interactive workshop where participants can define their intent and build production-ready data applications grounded by <a href="https://agentskills.io/home">agent skills</a>, deployed using Vibe coding best practices.</p>
-</div>
+Turn a rough idea into a working app, data pipeline or AI agent in the **Databricks Vibe Coding Workshop**.
 
-### 3 Key Learnings
+[Join a workshop](#join-a-workshop) · [Host a workshop](#host-a-workshop) · [What’s new](https://github.com/databricks-solutions/vibe-coding-workshop-app/releases/latest)
 
-1. **How to vibe code with intent** — fast, structured, and repeatable
-2. **Take an idea through the full lifecycle in a gamified, engaging experience** — from defining the concept to building, deploying, and iterating on a real solution.
-3. **How to apply Databricks best practices through embedded [agent skills](https://agentskills.io/home),** ensuring that AI-generated code stays governed, trusted, and production-ready.
+## Where should I start?
 
-<div align="center">
-  <p>
-    <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white" alt="React" />
-    <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white" alt="Databricks" />
-    <img src="https://img.shields.io/badge/Vite-7-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
-  </p>
-</div>
+<img align="right" src="public/ideate/hero.webp" width="26%" alt="">
 
-<div align="center">
-  <a href="https://www.youtube.com/watch?v=MUa5kbIV1Lc">
-    <img src="https://img.youtube.com/vi/MUa5kbIV1Lc/maxresdefault.jpg" alt="Workshop Walkthrough" width="70%" />
-  </a>
-  <br/><br/>
-  <a href="https://www.youtube.com/watch?v=MUa5kbIV1Lc">
-    <img src="https://img.shields.io/badge/▶_Watch_Walkthrough-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch on YouTube" />
-  </a>
-</div>
+**Idea Studio (Beta)** helps you turn a question like *“Which products will run out in the next 48 hours?”* into a one-page brief and business case. [Watch Idea Studio](https://www.youtube.com/watch?v=x9AqatyrCJw)
 
-<h2 align="center">Choose Your Path</h2>
+**Build Studio** guides you from an approved brief to a working demo, like a prioritized restock list for store managers. You can also start with a sample or your own idea. [Watch Build Studio](https://www.youtube.com/watch?v=MUa5kbIV1Lc)
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <h3>Build a Sample Booking App</h3>
-      <p><em>Follow the guided workshop with a pre-built use case</em></p>
-      <img src="docs/images/workshop-overview.gif" alt="Workshop Overview" width="100%"/>
-    </td>
-    <td align="center" width="50%">
-      <h3>Define Your Own Use Case</h3>
-      <p><em>Bring your own idea and let AI generate the prompts</em></p>
-      <img src="docs/images/Creating%20your%20own%20custom%20usecase.gif" alt="Custom Use Case" width="100%"/>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <h3>Build a New Agent Skill</h3>
-      <p><em>Extend the platform with custom AI agent capabilities</em></p>
-      <img src="docs/images/Building%20a%20new%20Agent%20Skill.gif" alt="Agent Skill" width="100%"/>
-    </td>
-    <td align="center" width="50%">
-      <h3>Use a Specific Accelerator</h3>
-      <p><em>Jump-start development with pre-built solution patterns</em></p>
-      <img src="docs/images/Using%20specific%20accelerators.gif" alt="Accelerators" width="100%"/>
-    </td>
-  </tr>
-</table>
+## Choose a guided accelerator
 
----
+Choose what to build with your AI coding assistant:
 
-## What It Does
+- **Genie Accelerator** — Ask questions about your data in plain language with a Genie agent.
+- **Agents Accelerator (Beta)** — Build an agent that uses tools and evaluate it with MLflow.
+- **Data Engineering Accelerator** — Turn raw data into tables ready for analysis.
+- **Agent Skills Accelerator** — Teach your coding assistant a repeatable task with a custom [agent skill](https://agentskills.io/home).
 
-- **AI-Generated Prompts** — Customized, copy-ready prompts for every development step, tailored to your industry and use case
-- **Guided Workflow** — 30+ steps covering Foundation, Databricks App, Lakebase, Lakehouse, AI and Agents, Refinement, Agent Skills, and Workspace Clean Up
-- **Real-Time Streaming** — LLM responses rendered live with markdown formatting
-- **Voice Input** — Describe your use case by speaking; speech-to-text captures your intent
-- **Gamified Experience** — Progress tracking, leaderboard, and completion badges
-- **Analytics Dashboard** — Read-only view of workshop usage metrics and session activity
-- **One-Command Install** — Clone, run the installer, and you're live
+## Learn and build together
 
-### Starting in Build Studio
+**Learning Academy** offers short modules, guided tours and quizzes on Databricks Apps, Lakebase and AI agents.
 
-In **Define your intent → Choose from Library**, select a use case to see **What you’ll build** below its card. If a collection or source filter leaves just one option, its preview opens automatically. For example, if **Booking App** is the only option in **Sample**, you can go straight to **Get Started**. Previewing a use case does not start the workshop.
+**[Hackathons](docs/hackathon_feature_rundown.md)** let teams submit demos and get feedback from judges. Organizers set deadlines and publish results.
 
-To check which version you’re running, look at the top of the sidebar or mobile menu. When the sidebar is collapsed, the version appears beneath the logo.
+## Join a workshop
 
----
+Open your host’s link. No installation needed. Try **Build Studio → Choose from Library → Sample → Booking App**, then select **Get Started**.
 
-## Quick Start
+## Host a workshop
 
-### Prerequisites
+Install in your workspace or [Databricks Free Edition](https://www.databricks.com/learn/free-edition), then share the app link.
 
-- **Node.js 18+** and **Python 3.9+**
-- **Databricks CLI**
-  - macOS: `brew install databricks`
-  - Linux: `curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh`
-  - Windows: `winget install Databricks.DatabricksCLI`
-- **Windows only:** **Git for Windows** (provides `bash.exe`, used by the deployer to run the bundled `.sh` scripts). Install with `winget install Git.Git`, or run `scripts\install-prerequisites.ps1` to install everything (Git, Python, Node, Databricks CLI) in one shot.
-- A **Databricks workspace** with Unity Catalog and Lakebase access (autoscaling mode is default and recommended)
+Certified partners are available to help teams run a workshop or hackathon.
+
+<details>
+<summary><strong>Install on macOS, Linux or Windows</strong></summary>
+
+### Before you install
+
+- Use a Databricks workspace with Databricks Apps, Unity Catalog, Lakebase and a model serving endpoint you can query. You can also [get started with Databricks Free Edition](https://docs.databricks.com/aws/en/getting-started/free-edition).
+- Choose a dedicated workshop catalog with your administrator. The deployer requests `ALL_PRIVILEGES` on that catalog for the app's service principal. Workshop state is stored in Lakebase.
+- Install Git, Python (3.12 recommended), Node.js with npm (20.19+ on the 20.x line, or 22.12+) and the [current Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install). On Windows, the script below can install or update these tools.
 
 ### Install
 
-**macOS / Linux**
+Run the installer on a computer where you can sign in through a browser. Use the workspace’s own URL, not a vanity domain. On Azure, copy the **URL** from the workspace resource’s **Overview** page, for example `https://adb-1234567890123456.7.azuredatabricks.net`.
+
+#### macOS or Linux
 
 ```bash
 git clone https://github.com/databricks-solutions/vibe-coding-workshop-app.git
@@ -105,39 +58,58 @@ cd vibe-coding-workshop-app
 ./vibe2value install
 ```
 
-**Windows (PowerShell, run as Administrator the first time)**
+#### Windows
+
+Use PowerShell. Install Git for Windows first (`winget install Git.Git`) if needed, then reopen PowerShell. Git for Windows includes Git Bash, which the deployment scripts require.
 
 ```powershell
 git clone https://github.com/databricks-solutions/vibe-coding-workshop-app.git
 cd vibe-coding-workshop-app
+```
+
+If you need the other prerequisites, run this once as Administrator from the repository root, then reopen PowerShell in the same directory:
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-prerequisites.ps1
+```
+
+Run the installer:
+
+```powershell
 .\vibe2value install
 ```
 
-The installer walks you through everything interactively — workspace URL, authentication, resource naming, build, deploy, and verification. When it finishes, you'll have a live app URL.
+For the remaining commands on Windows, replace `./vibe2value` with `.\vibe2value`.
 
-### Keep the `mcp-` at the start of the app name
+### Choose your settings
 
-Genie Code's **Add MCP Servers → Custom MCP Server** list only shows Databricks Apps whose names start with `mcp-`. Keep the default name (`mcp-vibe-coding-workshop-app`), or pick another name that starts with `mcp-`. An app can't be renamed later, so a name without the prefix means deploying a new app.
+1. **Workspace:** Enter the workspace's own URL, sign in and confirm the account and CLI profile match that workspace.
+2. **App name:** Keep `mcp-vibe-coding-workshop-app` or choose another unused name starting with `mcp-`. Genie Code only lists apps with that prefix under **Add MCP Servers → Custom MCP Server**. You cannot rename an app later.
+3. **Lakebase:** Choose an unused project name. Autoscaling is the default and can scale to zero when idle. Provisioned mode is also available.
+4. **Catalog and model:** Enter your workshop catalog and a ready model endpoint available in this workspace. Branding is optional.
 
-### Use your workspace's real URL, not a vanity URL
+Check each setting as you enter it. Deployment starts automatically after configuration. The installer builds the frontend, provisions resources and verifies the app.
 
-When the installer asks for the workspace URL, give it the workspace's **own** address, not a custom or "vanity" domain. On Azure, for example:
+### Verify and share
 
-| Real URL (use this) | Vanity URL (don't use) |
-|---------------------|------------------------|
-| `https://adb-1234567890123456.7.azuredatabricks.net` | `https://yourcompany.azuredatabricks.net` |
+Open the app URL printed by the installer. In **Build Studio**, preview a sample and select **Get Started**. Confirm that a participant can open the app before sending invitations.
 
-If people in your company open Databricks from a friendly name that redirects or aliases to the workspace, that friendly name is a vanity URL.
+If using **Interactive MCP (Beta)**, open Genie Code from the same workspace URL. Select **Add MCP Servers → Custom MCP Server**, choose the `mcp-` app and verify that one workshop step runs. Follow the in-app instructions for setting approvals to **Ask first**. Copy and paste is the default alternative.
 
-**Why it matters:** learners connect Genie Code to this app as an MCP server. That connection only works from the workspace address the app trusts, and the app trusts the URL you give the installer. With the wrong one, "Add MCP server" fails.
+Share the **app URL** for the workshop and the **workspace URL** for Genie Code. For team events, see the [Hackathons guide](docs/hackathon_feature_rundown.md).
 
-**How to find the real URL on Azure:** in the Azure portal, open the Databricks workspace resource. The **URL** on its Overview page is the one you want. The number after `adb-` is the workspace ID, and the number after it (`.7` above) can't be guessed, so copy it from the portal.
-
-**Tell learners to open the workspace from that same real URL** when they set up Genie Code.
+</details>
 
 <details>
-<summary>Learners will also use the vanity URL? Add it as a second trusted address.</summary>
+<summary><strong>Configure workspace URLs and troubleshoot setup</strong></summary>
+
+### Workspace URLs
+
+Use the workspace's own address, not a vanity domain. For example, on Azure use `https://adb-1234567890123456.7.azuredatabricks.net`, not `https://yourcompany.azuredatabricks.net`. Copy the **URL** from the workspace resource's **Overview** page in the Azure portal. Don't guess the number after the workspace ID.
+
+Genie Code connects from the browser. The installer adds the supplied URL to the app's trusted origins, so using a different address can prevent the connection.
+
+#### Optional: trust a second address
 
 After the installer has written `app.yaml`, add the vanity URL to `ALLOWED_ORIGINS`, separated by a comma, then redeploy:
 
@@ -152,9 +124,30 @@ After the installer has written `app.yaml`, add the vanity URL to `ALLOWED_ORIGI
 
 `./vibe2value deploy` keeps this edit. `./vibe2value configure` and `./vibe2value install` rebuild `app.yaml` from the template and remove it, so add it again after either one. Even with this edit, the real URL is the one to give learners: the app's login still happens on the real URL.
 
+### Troubleshooting
+
+Start with `./vibe2value doctor`. It checks prerequisites, configuration and authentication.
+
+| Symptom | What to check |
+| --- | --- |
+| Authentication fails or multiple profiles match | Run `databricks auth login --host <workspace-url> --profile <profile>` and check `workspace.profile` in `user-config.yaml`. |
+| `workspace_id` does not match | Check the profile in `~/.databrickscfg` and unset an incorrect `DATABRICKS_WORKSPACE_ID` before signing in again. |
+| App missing from Genie Code | Check the `mcp-` prefix. If missing, choose a new `app.name` in `user-config.yaml`, run `./vibe2value configure`, then `./vibe2value deploy --full`. This changes the app URL. Keep the existing Lakebase configuration to retain data. |
+| Add MCP server fails or shows a CORS error | Use the [real workspace URL](#workspace-urls) and check `ALLOWED_ORIGINS`. |
+| Deployment already in progress | Wait for the newest deployment in `databricks apps list-deployments <app-name> --profile <profile>` to finish. If it succeeds, verify the app instead of deploying again. |
+| App already exists | Check ownership and the configured names. For a separate install, choose unused names. Do not delete another workshop's resources. |
+| App stays unavailable or the Lakebase endpoint is missing | Check deployment logs and wait for Lakebase to become ready. If no deployment is running, retry `./vibe2value deploy --full`. |
+| Slow first request or Lakebase connection error | Allow about 30 seconds for autoscaling to wake up. If errors persist, check the endpoint and permissions. For missing tables, use `./vibe2value deploy --tables` after reviewing [seed behavior](#updating-lakebase). |
+| Windows cannot find npm or Bash | Check that Node.js and Git for Windows are installed, reopen PowerShell and retry. Set `VIBE_BASH` to the full path of `bash.exe` if Git is installed in a nonstandard location. |
+
 </details>
 
+<details>
+<summary><strong>Manage deployments, Lakebase and costs</strong></summary>
+
 ### Commands
+
+Run these from the repository root after installation. Check the workspace and resource names in `user-config.yaml` before deploying.
 
 | Command | Description |
 |---------|-------------|
@@ -169,130 +162,70 @@ After the installer has written `app.yaml`, add the vanity URL to `ALLOWED_ORIGI
 
 > On Windows, replace `./vibe2value` with `.\vibe2value` (the repo ships both a bash launcher and a `.cmd` wrapper).
 
----
+Preview removal with `./vibe2value uninstall --dry-run` before uninstalling.
 
-## How It Works
+### How deployment works
 
-The installer uses a **template + config** model. Templates with `__PLACEHOLDER__` tokens are checked into Git; your local `user-config.yaml` (gitignored) stores workspace-specific values. Running `./vibe2value configure` renders the templates into deployment-ready files.
+The [installer](scripts/vibe2value.py) saves your workspace settings in `user-config.yaml`. See the [example configuration](user-config.yaml.example) for the available settings. After changing them, run `./vibe2value configure` to regenerate:
 
-```
-Templates (in Git)                    Generated files (gitignored)
-──────────────────                    ────────────────────────────
-databricks.yml.template          →   databricks.yml
-app.yaml.template                →   app.yaml
-03_seed_workshop_parameters      →   03_seed_workshop_parameters.sql
-  .sql.template
-user-config.yaml.example         →   user-config.yaml
-```
+- `databricks.yml` from [the bundle template](databricks.yml.template)
+- `app.yaml` from [the app template](app.yaml.template)
+- `db/lakebase/dml_seed/03_seed_workshop_parameters.sql` from [the seed template](db/lakebase/dml_seed/03_seed_workshop_parameters.sql.template)
+- `public/brand-config.json` from the branding settings
 
-A full deploy (`./vibe2value deploy --full`) runs these steps:
+Keep the local settings and generated files out of Git. Change the templates for updates that should reach all installs. Reapply any [additional trusted workspace URL](#workspace-urls) after `configure` or `install`.
 
-1. Deploy infrastructure via Databricks Asset Bundle (Lakebase project + App)
-2. Sync application source code and discover Lakebase endpoint
-3. Configure permissions (Unity Catalog, Lakebase database roles, App access)
-4. Create and seed Lakebase tables
-5. Final forced app deploy — stop, redeploy, start, verify RUNNING
+A full deployment runs [deploy.sh](scripts/deploy.sh) to provision the Databricks App and Lakebase resources, sync the code, discover the database endpoint, configure permissions and seed the tables. It then restarts the app and verifies that it is running.
 
-**Reseed safety:** the tables step (step 4, and `./vibe2value deploy --tables`) is additive: it creates missing tables and seeds with `ON CONFLICT DO NOTHING`, so existing rows and admin edits are kept. A destructive drop + recreate + reseed runs only with the explicit `--tables-recreate` flag on `scripts/deploy.sh` **and** `VIBE_CONFIRM_DESTRUCTIVE_RESEED=<target schema>`; otherwise it refuses before connecting.
+### Updating Lakebase
 
-**New seed rows on an existing install:** in the default create mode, `01_seed_usecase_descriptions.sql` / `02_seed_section_input_prompts.sql` bulk-run only when their own table is empty. On a populated install, only rows added after the committed baseline (`scripts/seed_baseline.json`) are inserted, with `ON CONFLICT DO NOTHING`. Each one is recorded in `seed_rows_applied`, so a row an admin deletes stays deleted after a redeploy. A seed row whose ID an admin-created row already uses is skipped with a WARNING and never overwritten. Seed edits to existing rows still reach fresh installs only (see `scripts/seed_new_rows.py`, D-37).
+Full deployment and `./vibe2value deploy --tables` create missing tables and insert seed rows with `ON CONFLICT DO NOTHING`. Existing rows and admin edits are preserved.
 
-The installer prompts for Lakebase mode (autoscaling or provisioned). Autoscaling is the default; it uses a Lakebase project that scales to zero when idle and auto-discovers its endpoint during deploy.
+The [seed loader](scripts/seed_new_rows.py) bulk-loads use cases and prompts only into empty tables. For populated tables, it adds rows introduced after the [baseline](scripts/seed_baseline.json). It records them in `seed_rows_applied` so deleted rows stay deleted. It skips conflicting IDs with a warning. Edits to existing seed rows apply only to fresh installs.
 
----
+**Destructive reseeding** drops and recreates tables. It requires both `--tables-recreate` on `scripts/deploy.sh` and `VIBE_CONFIRM_DESTRUCTIVE_RESEED=<target schema>`.
 
-## Project Structure
+### Cost to run
 
-```
-├── vibe2value                  # CLI entry point (bash wrapper, macOS/Linux)
-├── vibe2value.cmd              # CLI entry point (Windows wrapper for cmd.exe / PowerShell)
-├── app.py                      # FastAPI backend entry point
-├── app.yaml.template           # App config template
-├── databricks.yml.template     # Asset Bundle template
-├── user-config.yaml.example    # Example user configuration
-│
-├── scripts/
-│   ├── vibe2value.py           # CLI logic (install, deploy, doctor, uninstall)
-│   ├── deploy.sh               # Deployment orchestration
-│   ├── setup-lakebase.sh       # Lakebase table management (DDL/DML)
-│   └── lakebase_manager.py     # Lakebase/app management helpers
-│
-├── db/lakebase/                # DDL and seed data for Lakebase tables
-│   ├── ddl/                    # Table definitions (6 files)
-│   └── dml_seed/               # Seed data + template for workshop params
-│
-├── src/
-│   ├── App.tsx                 # Main React component
-│   ├── api/client.ts           # Frontend API client
-│   ├── components/             # React UI components
-│   ├── constants/              # Scoring, workflow sections, verification links
-│   ├── hooks/                  # Custom hooks (speech-to-text, keyboard)
-│   └── backend/
-│       ├── api/routes.py       # FastAPI routes
-│       └── services/lakebase.py # Lakebase connection layer (autoscaling + provisioned)
-│
-└── docs/                       # Design documentation and images
+On paid workspaces, budget for app compute while the app is running, Lakebase compute and storage, and model calls for features such as prompts and idea generation. The installer defaults to 0.5–2 compute units for autoscaling Lakebase. Actual charges vary by usage, cloud and contract. See [Databricks pricing](https://www.databricks.com/product/pricing).
+
+Between workshops, stop the app in the workspace or use `databricks apps stop <app-name> --profile <profile>`. This does not delete your database.
+
+</details>
+
+<details>
+<summary><strong>Develop locally and publish a release</strong></summary>
+
+### Project layout
+
+| Area | Where to start |
+| --- | --- |
+| Frontend | [React entry point](src/App.tsx), [components](src/components), [API client](src/api/client.ts), [workflow definitions](src/constants) |
+| Backend | [FastAPI entry point](app.py), [routes](src/backend/api/routes.py), [Lakebase service](src/backend/services/lakebase.py) |
+| Data | [Lakebase schema and seed data](db/lakebase/README.md), [contributed use cases](contrib/README.md) |
+| Deployment | [macOS/Linux launcher](vibe2value), [Windows launcher](vibe2value.cmd), [Lakebase setup](scripts/setup-lakebase.sh) |
+
+### Local development
+
+Run the backend and frontend in separate terminals from the project root. Use an activated Python virtual environment and a development workspace for features that use Databricks Model Serving or Lakebase.
+
+**Backend** (port 8000):
+
+```sh
+python -m pip install -r requirements.txt
+python app.py
 ```
 
----
+**Frontend** (open the URL printed by Vite):
 
-## Tech Stack
-
-- **Frontend**: React, TypeScript, Tailwind CSS, Vite
-- **Backend**: FastAPI (Python)
-- **LLM**: Databricks Model Serving
-- **Database**: Lakebase (PostgreSQL) with autoscaling and Unity Catalog integration
-- **Infrastructure**: Databricks Asset Bundles
-- **Deployment**: Databricks Apps
-
----
-
-## Troubleshooting
-
-| Issue | Fix |
-|-------|-----|
-| Authentication failure | `databricks auth login --host <url>` then `./vibe2value doctor` |
-| The app is missing from Genie Code's **Custom MCP Server** list | The app name must start with `mcp-`. Set `app.name` in `user-config.yaml` to an `mcp-` name, run `./vibe2value configure`, then `./vibe2value deploy --full`. This replaces the app; Lakebase data is kept. |
-| Genie Code "Add MCP server" fails (often a CORS error in the browser console) | The workspace was opened from a URL the app doesn't trust, usually a vanity URL. Open the workspace from its real URL (see [Use your workspace's real URL](#use-your-workspaces-real-url-not-a-vanity-url)), or add that URL to `ALLOWED_ORIGINS` in `app.yaml` and run `./vibe2value deploy`. |
-| `workspace_id … does not match the connected workspace` | The CLI profile has the wrong `workspace_id`. Fix or remove that line in `~/.databrickscfg` for your profile, and check that `DATABRICKS_WORKSPACE_ID` isn't set in your shell. Then re-run `./vibe2value deploy --full`. |
-| `Cannot deploy app … pending deployment in progress` | An earlier deploy is still building. Wait until `databricks apps list-deployments <app-name>` shows it finished, then re-run `./vibe2value deploy`. |
-| `FileNotFoundError` running `npm` or `deploy.sh` on Windows | Install Git for Windows (`winget install Git.Git`) and reopen the terminal so `bash.exe` is on `PATH`. Then re-run `.\vibe2value doctor`. |
-| App stuck UNAVAILABLE | `./vibe2value deploy --full` (includes forced restart) |
-| "App already exists" | Installer handles this automatically; if persistent: `databricks apps delete <name>` then retry |
-| "Multiple profiles matched" | Set `profile` in `user-config.yaml` or re-run `./vibe2value install` |
-| Lakebase connection error | `./scripts/setup-lakebase.sh --check-instance` then `./vibe2value deploy --tables` |
-| Slow first query after idle | Lakebase autoscaling may need ~30s to wake from zero; the app retries automatically |
-| "Endpoint not found" during deploy | Re-run `./vibe2value deploy --full` — endpoint discovery runs after Lakebase project is ready |
-
----
-
-## Local Development
-
-**macOS / Linux**
-
-```bash
-# Frontend
-npm install && npm run dev
-
-# Backend
-pip install -r requirements.txt && python app.py
+```sh
+npm ci
+npm run dev
 ```
 
-**Windows (PowerShell)**
+Vite proxies `/api` and `/health` to the backend. Run `npm run lint` and `npm run build` before publishing frontend changes. For backend tests, follow the [offline test instructions](AGENTS.md#working-on-the-code).
 
-```powershell
-# Frontend
-npm install; npm run dev
-
-# Backend
-pip install -r requirements.txt; python app.py
-```
-
-Deploy changes: `./vibe2value deploy` (macOS/Linux) or `.\vibe2value deploy` (Windows).
-
----
-
-## Cutting a Release
+### Cutting a Release
 
 Release notes are shown in the app at `/release-notes` and live in [`src/constants/releaseNotes.ts`](src/constants/releaseNotes.ts) (newest first).
 
@@ -303,32 +236,16 @@ Release notes are shown in the app at `/release-notes` and live in [`src/constan
 5. Run `python3 -m unittest tests.test_release_notes_version` to confirm the versions match.
 6. After merging, tag the release: `git tag -a vX.Y.Z -m "vX.Y.Z: <title>" && git push origin vX.Y.Z`
 
----
-
-## Cost to Run
-
-Running the workshop costs **under $300/month** with the app up 24/7 — and significantly less with default settings and typical usage.
-
-| Component | What It Uses | Approximate Cost |
-|-----------|-------------|-----------------|
-| **Databricks App** | Medium compute (0.5 DBU/hr), always-on | Largest steady-state cost |
-| **Lakebase** (Autoscaling) | 0.5–2 CU default; scales to zero on idle | Minimal at default 0.5 CU min |
-| **Foundation Model API** | Pay-per-token (Claude Sonnet); only charged when generating prompts | A few dollars for typical workshop usage |
-
-Actual dollar costs depend on your cloud provider, pricing tier, and DBU rate. See [Databricks Pricing](https://www.databricks.com/product/pricing) for current rates.
-
-> **Tip:** To minimize cost, stop the app when not in use (`databricks apps stop <app-name>`) and keep the default Lakebase autoscaling minimum at 0.5 CU.
+</details>
 
 ---
 
-## License
+[Contribute a use case](contrib/README.md) · [Support](NOTICE.md)
 
-(c) 2026 Databricks, Inc. All rights reserved.
-
-The source in this project is provided subject to the [Databricks License](https://databricks.com/db-license-source). See [LICENSE.md](LICENSE.md) for details.
+© 2026 Databricks, Inc. All rights reserved. The source is subject to the [Databricks License](LICENSE.md).
 
 <details>
-<summary>Third-Party Licenses</summary>
+<summary><strong>Third-party licenses</strong></summary>
 
 | Package | Version | License | Project URL |
 |---------|---------|---------|-------------|
