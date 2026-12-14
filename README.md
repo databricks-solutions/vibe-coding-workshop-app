@@ -1,41 +1,50 @@
-# Vibe to Value
+# Vibe to Value (V2V)
 
-Turn a rough idea into a working app, data pipeline or AI agent in the **Databricks Vibe Coding Workshop**.
+Build and deploy a working app, data pipeline or AI agent in the **Databricks Vibe Coding Workshop**.
 
-[Join a workshop](#join-a-workshop) · [Host a workshop](#host-a-workshop) · [What’s new](https://github.com/databricks-solutions/vibe-coding-workshop-app/releases/latest)
+[Watch the Build Studio walkthrough](https://www.youtube.com/watch?v=MUa5kbIV1Lc) · [Host a workshop](#host-a-workshop) · [What’s new](https://github.com/databricks-solutions/vibe-coding-workshop-app/releases/latest)
 
-## Where should I start?
+## Start in Build Studio
 
 <img align="right" src="public/ideate/hero.webp" width="26%" alt="">
 
-**Idea Studio (Beta)** helps you turn a question like *“Which products will run out in the next 48 hours?”* into a one-page brief and business case. [Watch Idea Studio](https://www.youtube.com/watch?v=x9AqatyrCJw)
+**Build Studio is V2V’s main workspace.** Follow guided steps with your AI coding assistant to build, test and deploy.
 
-**Build Studio** guides you from an approved brief to a working demo, like a prioritized restock list for store managers. You can also start with a sample or your own idea. [Watch Build Studio](https://www.youtube.com/watch?v=MUa5kbIV1Lc)
+**Joining a workshop?** Open your host’s link. No installation needed.
+
+**Trying it yourself?** [Install V2V](#host-a-workshop) on [Databricks Free Edition](https://www.databricks.com/learn/free-edition). No paid workspace required.
+
+**First build:** Select **Choose from Library → Sample → Booking App**, then **Get Started**.
+
+## Explore industry use cases
+
+The **Certified** badge marks projects tested end to end. Try these in **Travel & Hospitality**:
+
+- **Autonomous Disruption Response** — Help travelers rebook when severe weather threatens a flight.
+- **Custom Loyalty-Based Offers** — Help guests redeem expiring points for unsold hotel rooms.
+
+Hosts can also enable inventory planning for retailers and promotion analysis for consumer brands.
 
 ## Choose a guided accelerator
 
-Choose what to build with your AI coding assistant:
-
-- **Genie Accelerator** — Ask questions about your data in plain language with a Genie agent.
-- **Agents Accelerator (Beta)** — Build an agent that uses tools and evaluate it with MLflow.
+- **Genie Accelerator** — Build a Genie agent that answers questions about your data in plain language.
 - **Data Engineering Accelerator** — Turn raw data into tables ready for analysis.
 - **Agent Skills Accelerator** — Teach your coding assistant a repeatable task with a custom [agent skill](https://agentskills.io/home).
 
 ## Learn and build together
 
-**Learning Academy** offers short modules, guided tours and quizzes on Databricks Apps, Lakebase and AI agents.
+**[Hackathons](docs/hackathon_feature_rundown.md)** — Form a team, submit a demo and see scores alongside judges’ feedback. Organizers set deadlines, assign judges and reveal results.
 
-**[Hackathons](docs/hackathon_feature_rundown.md)** let teams submit demos and get feedback from judges. Organizers set deadlines and publish results.
+**Learning Academy** — Explore short modules, guided tours and quizzes on Databricks Apps, Lakebase and AI agents.
 
-## Join a workshop
+## Optional beta features
 
-Open your host’s link. No installation needed. Try **Build Studio → Choose from Library → Sample → Booking App**, then select **Get Started**.
+- **[Idea Studio](https://www.youtube.com/watch?v=x9AqatyrCJw) (Beta)** — Draft a one-page brief and business case, then bring the approved brief into Build Studio.
+- **Agents Accelerator (Beta)** — Build an agent that uses tools and evaluate it with MLflow.
 
 ## Host a workshop
 
-Install in your workspace or [Databricks Free Edition](https://www.databricks.com/learn/free-edition), then share the app link.
-
-Certified partners are available to help teams run a workshop or hackathon.
+Install V2V once and share the app link with participants. Certified partners are available to help teams run a workshop or hackathon.
 
 <details>
 <summary><strong>Install on macOS, Linux or Windows</strong></summary>
