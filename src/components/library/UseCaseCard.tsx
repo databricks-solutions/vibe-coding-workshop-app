@@ -58,7 +58,8 @@ export function UseCaseCard({
         onDragOver={onDragOver}
         onClick={() => (selectionMode ? onToggleSelect() : onOpen())}
         onKeyDown={e => {
-          if (e.key === 'Enter') onOpen();
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter') { if (selectionMode) onToggleSelect(); else onOpen(); }
           if (e.key === ' ') { e.preventDefault(); onLive(!live); }
         }}
         data-uc={entry.key}
@@ -93,11 +94,12 @@ export function UseCaseCard({
 
         <button
           type="button"
-          aria-label={selected ? 'Deselect' : 'Select'}
+          aria-label={`Select ${uc.use_case_label}`}
+          aria-pressed={selected}
           onClick={e => { e.stopPropagation(); onToggleSelect(); }}
           className={cx(
             'absolute top-3 right-3 w-4 h-4 rounded-[5px] ring-1 inline-flex items-center justify-center transition',
-            selected ? 'bg-primary ring-primary text-primary-foreground opacity-100' : 'ring-border bg-background/80 opacity-0 group-hover:opacity-100',
+            selected ? 'bg-primary ring-primary text-primary-foreground opacity-100' : 'ring-border bg-background/80',
             selectionMode && 'opacity-100',
           )}
         >
@@ -105,7 +107,7 @@ export function UseCaseCard({
         </button>
 
         <div className="mt-3 flex items-center gap-2">
-          <Switch size="sm" checked={live} onChange={onLive} label={live ? 'Hide from attendees' : 'Show to attendees'} />
+          <Switch size="sm" checked={live} onChange={onLive} label={`Live: ${uc.use_case_label}`} />
           <span className={cx('text-ui-2xs font-medium', live ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground')}>{live ? 'Live' : 'Hidden'}</span>
           {!uc.read_only && <button
             type="button"

@@ -1,28 +1,23 @@
-/**
- * Configuration Page
- * Main container for configuration management with tabbed navigation
- * Updated to match dark theme
- * 
- * URL Routes:
- * - /config or /config/section-inputs -> Section Input Prompts tab
- * - /config/prompts -> redirects to the Use Case Library (/library)
- * - /config/workshop-parameters -> Workshop Parameters tab
- * - /config/step-visibility -> Visibility tab (steps + workshop paths; URL kept for bookmark compat)
- * - /config/ai-gateway -> Set up AI Gateway Endpoint tab
- * - /config/leaderboards -> Leaderboards tab (seasons: snapshot, archive and reset, restore)
- */
-
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ChevronDown } from 'lucide-react';
+import { PageHeader } from '../layout/PageHeader';
 import { SectionInputsConfig } from './SectionInputsConfig';
 import { WorkshopParametersConfig } from './WorkshopParametersConfig';
 import { StepVisibilityConfig } from './StepVisibilityConfig';
 import { AiGatewayEndpointConfig } from './AiGatewayEndpointConfig';
 import { TestScenarioConfig } from './TestScenarioConfig';
 import { LeaderboardsConfig } from './LeaderboardsConfig';
-import { Trophy } from 'lucide-react';
 
-type TabType = 'section-inputs' | 'workshop-parameters' | 'step-visibility' | 'ai-gateway' | 'test-scenario' | 'leaderboards';
+// Keep the existing destinations (including /config's Section prompts default).
+const destinations = [
+  { group: 'Workshop', label: 'Parameters', path: 'workshop-parameters', Page: WorkshopParametersConfig },
+  { group: 'Workshop', label: 'Visibility', path: 'step-visibility', Page: StepVisibilityConfig },
+  { group: 'Workshop', label: 'Leaderboards', path: 'leaderboards', Page: LeaderboardsConfig },
+  { group: 'Content', label: 'Section prompts', path: 'section-inputs', Page: SectionInputsConfig },
+  { group: 'Tools', label: 'AI Gateway', path: 'ai-gateway', Page: AiGatewayEndpointConfig },
+  { group: 'Tools', label: 'Test scenario', path: 'test-scenario', Page: TestScenarioConfig },
+];
 
 interface Toast {
   id: number;
@@ -30,210 +25,88 @@ interface Toast {
   type: 'success' | 'error';
 }
 
-// Map URL params to tab types
-const tabParamMap: Record<string, TabType> = {
-  'section-inputs': 'section-inputs',
-  'workshop-parameters': 'workshop-parameters',
-  'step-visibility': 'step-visibility',
-  'ai-gateway': 'ai-gateway',
-  'test-scenario': 'test-scenario',
-  'leaderboards': 'leaderboards',
-};
-
-export function ConfigurationPage() {
-  const { tab } = useParams<{ tab?: string }>();
-  
-  // Determine active tab from URL param, default to 'section-inputs'
-  const getActiveTab = (): TabType => {
-    if (tab && tabParamMap[tab]) {
-      return tabParamMap[tab];
-    }
-    return 'section-inputs';
-  };
-  
-  const [activeTab, setActiveTab] = useState<TabType>(getActiveTab());
+export function ConfigurationPage({ onOpenMobileNav }: { onOpenMobileNav?: () => void }) {
+  const { tab = 'section-inputs' } = useParams();
+  const active = destinations.find(item => item.path === tab)
+    ?? destinations.find(item => item.path === 'section-inputs')!;
+  const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  
-  // Update active tab when URL changes
-  const [prevTab, setPrevTab] = useState(tab);
-  if (tab !== prevTab) {
-    setPrevTab(tab);
-    setActiveTab(getActiveTab());
-  }
 
-  // Auto-dismiss toasts
   useEffect(() => {
-    if (toasts.length > 0) {
-      const timer = setTimeout(() => {
-        setToasts(prev => prev.slice(1));
-      }, 4000);
-      return () => clearTimeout(timer);
-    }
+    if (!toasts.length) return;
+    const timer = setTimeout(() => setToasts(prev => prev.slice(1)), 4000);
+    return () => clearTimeout(timer);
   }, [toasts]);
 
-  function showToast(message: string, type: 'success' | 'error') {
-    const id = Date.now();
-    setToasts(prev => [...prev, { id, message, type }]);
+  function showToast(message: string, type: Toast['type']) {
+    setToasts(prev => [...prev, { id: Date.now(), message, type }]);
+  }
+
+  function collapse() {
+    setExpanded(false);
+    if (expanded) toggle.current?.focus();
   }
 
   return (
-    <div className="h-full flex flex-col bg-background">
-      {/* Header */}
-      <div className="flex-shrink-0 border-b border-border bg-card px-6 py-4">
-        <h1 className="text-xl font-semibold text-foreground mb-1">Configuration</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage workshop content, visibility, and coding-agent infrastructure
-        </p>
+    <div className="flex h-full min-w-0 flex-col bg-background text-ui-base text-foreground">
+      <PageHeader title="Configuration" onOpenMobileNav={onOpenMobileNav}>
+        <nav
+          aria-label="Configuration settings"
+          className="@container text-ui-sm"
+          onKeyDown={event => { if (event.key === 'Escape') collapse(); }}
+        >
+          <button
+            ref={toggle}
+            className="flex w-full items-center justify-between gap-2 py-2 @[48rem]:hidden"
+            aria-expanded={expanded}
+            aria-controls="config-destinations"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span><span className="text-muted-foreground">{active.group} / </span>{active.label}</span>
+            <ChevronDown size={16} aria-hidden className={expanded ? 'rotate-180' : ''} />
+          </button>
+          <div
+            id="config-destinations"
+            className={`${expanded ? 'flex' : 'hidden'} max-h-[42dvh] flex-wrap gap-x-6 gap-y-2 overflow-y-auto pb-2 @[48rem]:flex`}
+          >
+            {['Workshop', 'Content', 'Tools'].map(group => (
+              <div key={group} role="group" aria-label={group}>
+                <div className="mb-1 text-ui-xs font-medium text-muted-foreground">{group}</div>
+                <div className="flex flex-wrap gap-1">
+                  {destinations.filter(item => item.group === group).map(item => (
+                    <Link
+                      key={item.path}
+                      to={`/config/${item.path}`}
+                      aria-current={item === active ? 'page' : undefined}
+                      onClick={collapse}
+                      className="rounded-md px-2.5 py-2 font-medium hover:bg-secondary focus-visible:outline-offset-[-2px] aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </nav>
+      </PageHeader>
+      <div className="min-h-0 flex-1 overflow-hidden px-4 py-4 md:px-6">
+        <active.Page onToast={showToast} />
       </div>
-
-      {/* Tab Navigation */}
-      <div className="flex-shrink-0 bg-card border-b border-border">
-        <div className="px-6 flex gap-1">
-          <Link
-            to="/config/section-inputs"
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'section-inputs'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" />
-              </svg>
-              Section Input Prompts
-            </span>
-          </Link>
-          <Link
-            to="/config/workshop-parameters"
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'workshop-parameters'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              Workshop Parameters
-            </span>
-          </Link>
-          <Link
-            to="/config/step-visibility"
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'step-visibility'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              Visibility
-            </span>
-          </Link>
-          <Link
-            to="/config/ai-gateway"
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'ai-gateway'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-              Set up AI Gateway Endpoint
-            </span>
-          </Link>
-          <Link
-            to="/config/test-scenario"
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'test-scenario'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
-              </svg>
-              Test Scenario
-            </span>
-          </Link>
-          <Link
-            to="/config/leaderboards"
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === 'leaderboards'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <Trophy className="w-4 h-4" />
-              Leaderboards
-            </span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Tab Content */}
-      <div className="flex-1 overflow-hidden bg-background p-6">
-        <div className="h-full">
-          {activeTab === 'section-inputs' && <SectionInputsConfig onToast={showToast} />}
-          {activeTab === 'workshop-parameters' && <WorkshopParametersConfig onToast={showToast} />}
-          {activeTab === 'step-visibility' && <StepVisibilityConfig onToast={showToast} />}
-          {activeTab === 'ai-gateway' && <AiGatewayEndpointConfig onToast={showToast} />}
-          {activeTab === 'test-scenario' && <TestScenarioConfig onToast={showToast} />}
-          {activeTab === 'leaderboards' && <LeaderboardsConfig onToast={showToast} />}
-        </div>
-      </div>
-
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+      <div className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100%-2rem)] flex-col gap-2">
         {toasts.map(toast => (
           <div
             key={toast.id}
-            className={`px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium animate-slide-in ${
-              toast.type === 'success' ? 'bg-emerald-600' : 'bg-red-600'
+            role={toast.type === 'success' ? 'status' : 'alert'}
+            className={`rounded-md border border-border bg-card px-4 py-3 text-ui-sm shadow-md [overflow-wrap:anywhere] ${
+              toast.type === 'error' ? 'text-destructive' : 'text-foreground'
             }`}
           >
-            <div className="flex items-center gap-2">
-              {toast.type === 'success' ? (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-              ) : (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              )}
-              {toast.message}
-            </div>
+            {toast.message}
           </div>
         ))}
       </div>
-
-      <style>{`
-        @keyframes slide-in {
-          from {
-            transform: translateX(100%);
-            opacity: 0;
-          }
-          to {
-            transform: translateX(0);
-            opacity: 1;
-          }
-        }
-        .animate-slide-in {
-          animation: slide-in 0.3s ease-out;
-        }
-      `}</style>
     </div>
   );
 }

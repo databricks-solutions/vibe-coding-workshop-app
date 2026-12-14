@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, Check, Info, Keyboard, LibraryBig, RefreshCw, Trash2, X } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { AlertTriangle, Check, Info, Keyboard, Layers, LibraryBig, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { libraryApi, type CollectionKind, type LibraryCollection, type LibraryUseCase } from '../../api/library';
+import { PageHeader } from '../layout/PageHeader';
 import { keyOf, type LibraryModel } from './model';
 import { useLibrary, type Notice } from './useLibrary';
 import { CollectionNavigator, type LibraryView } from './CollectionNavigator';
@@ -38,7 +39,7 @@ const isTyping = (t: EventTarget | null) => {
 
 function Toasts({ notices, onDismiss }: { notices: Notice[]; onDismiss: (id: number) => void }) {
   return (
-    <div className="fixed bottom-6 right-6 z-[1100] flex flex-col gap-2 items-end pointer-events-none" aria-live="polite">
+    <div className="fixed bottom-4 right-4 max-w-[calc(100vw-2rem)] z-[1100] flex flex-col gap-2 items-end pointer-events-none" aria-live="polite">
       <AnimatePresence initial={false}>
         {notices.map(n => (
           <motion.div
@@ -47,7 +48,7 @@ function Toasts({ notices, onDismiss }: { notices: Notice[]; onDismiss: (id: num
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, x: 24, transition: { duration: 0.15 } }}
-            className="pointer-events-auto flex items-center gap-3 pl-3 pr-2 py-2 rounded-xl bg-zinc-900 text-zinc-50 shadow-2xl ring-1 ring-white/10 max-w-md"
+            className="pointer-events-auto flex items-center gap-3 pl-3 pr-2 py-2 rounded-xl bg-zinc-900 text-zinc-50 shadow-2xl ring-1 ring-white/10 max-w-[min(28rem,100%)] [overflow-wrap:anywhere]"
           >
             <span className={cx('w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0', n.tone === 'error' ? 'bg-red-500/20 text-red-400' : n.tone === 'success' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-sky-500/20 text-sky-400')}>
               {n.tone === 'error' ? <AlertTriangle className="w-3.5 h-3.5" /> : n.tone === 'success' ? <Check className="w-3.5 h-3.5" /> : <Info className="w-3.5 h-3.5" />}
@@ -77,21 +78,39 @@ const SHORTCUTS: [string[], string][] = [
 function LoadingSkeleton() {
   return (
     <div className="flex-1 flex">
-      <div className="w-72 border-r border-border p-4 space-y-3">
+      <div className="hidden xl:block w-72 border-r border-border p-4 space-y-3">
         {Array.from({ length: 9 }).map((_, i) => <div key={i} className="h-8 rounded-lg bg-secondary/60 animate-pulse" style={{ animationDelay: `${i * 60}ms` }} />)}
       </div>
-      <div className="flex-1 p-8 space-y-6">
-        <div className="h-10 w-72 rounded-lg bg-secondary/60 animate-pulse" />
-        <div className="grid grid-cols-4 gap-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-28 rounded-2xl bg-secondary/50 animate-pulse" />)}</div>
-        <div className="h-80 rounded-2xl bg-secondary/40 animate-pulse" />
+      <div className="flex-1 px-4 md:px-6 py-5 space-y-6" role="status">
+        <span className="sr-only">Loading library</span>
+        <div className="h-10 w-2/3 rounded-lg bg-secondary/60 animate-pulse" />
+        <div className="h-48 rounded-lg bg-secondary/40 animate-pulse" />
       </div>
     </div>
   );
 }
 
-export function LibraryPage() {
+export function LibraryPage({ onOpenMobileNav }: { onOpenMobileNav?: () => void }) {
+  return (
+    <MotionConfig reducedMotion="user">
+      <LibraryWorkspace onOpenMobileNav={onOpenMobileNav} />
+    </MotionConfig>
+  );
+}
+
+function LibraryWorkspace({ onOpenMobileNav }: { onOpenMobileNav?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const collectionsDialog = useRef<HTMLDialogElement>(null);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 80rem)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 80rem)');
+    const resize = () => { setWide(media.matches); setCollectionsOpen(false); };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => { collectionsDialog.current?.close(); }, [location.key]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const nextId = useRef(1);
 
@@ -122,7 +141,7 @@ export function LibraryPage() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [preview, setPreview] = useState<{ open: boolean; collection: string | null }>({ open: false, collection: null });
+  const [preview, setPreview] = useState<{ collection: string | null } | null>(null);
   const [collectionDialog, setCollectionDialog] = useState<{ open: boolean; initial: LibraryCollection | null; kind: CollectionKind }>({ open: false, initial: null, kind: 'industry' });
   const [deleting, setDeleting] = useState<LibraryCollection | null>(null);
   const [deleteText, setDeleteText] = useState('');
@@ -184,6 +203,7 @@ export function LibraryPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (collectionsDialog.current?.open || preview) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen(o => !o); return; }
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector('[role="dialog"]')) return;
@@ -195,97 +215,146 @@ export function LibraryPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [startNewUseCase, ucParam]);
+  }, [startNewUseCase, ucParam, preview]);
 
   useEffect(() => {
     if (model && view.name === 'collection' && !model.byId[view.id]) go('/library');
   }, [model, view, go]);
 
-  if (loading) return <div className="lib-root h-full flex"><LoadingSkeleton /></div>;
-  if (error || !model) {
+  if (loading || error || !model) {
     return (
-      <div className="lib-root h-full flex items-center justify-center">
-        <EmptyState
+      <div className="lib-root h-full flex flex-col overflow-hidden">
+        <PageHeader title="Use Case Library" onOpenMobileNav={onOpenMobileNav} />
+        {loading ? <LoadingSkeleton /> : <EmptyState
           icon={<LibraryBig className="w-6 h-6" />}
           title="Couldn’t load the library"
           body={error || 'Something went wrong.'}
           action={<button className={BTN_PRIMARY} onClick={() => void actions.reload()}><RefreshCw className="w-4 h-4" />Try again</button>}
-        />
+        />}
       </div>
     );
   }
 
   const deleteCount = deleting ? model.useCases.filter(u => u.industry === deleting.collection_id).length : 0;
+  const closeCollections = () => collectionsDialog.current?.close();
+  const navigator = (
+    <CollectionNavigator
+      model={model}
+      view={view}
+      actions={actions}
+      onNavigate={path => { closeCollections(); go(path); }}
+      onCreateCollection={kind => { closeCollections(); createCollection(kind); }}
+      onEditCollection={c => { closeCollections(); editCollection(c); }}
+      onDeleteCollection={c => { closeCollections(); setDeleting(c); setDeleteText(''); }}
+    />
+  );
 
   return (
-    <div className="lib-root h-full flex overflow-hidden bg-background">
-      <CollectionNavigator
-        model={model}
-        view={view}
-        actions={actions}
-        onNavigate={go}
-        onSearch={() => setSearchOpen(true)}
-        onCreateCollection={createCollection}
-        onEditCollection={editCollection}
-        onDeleteCollection={c => { setDeleting(c); setDeleteText(''); }}
+    <div className="lib-root h-full flex flex-col overflow-hidden bg-background">
+      <PageHeader
+        title="Use Case Library"
+        onOpenMobileNav={onOpenMobileNav}
+        actions={
+          <div className="flex items-center gap-1">
+            {!wide && (
+              <button
+                className={BTN_GHOST}
+                aria-haspopup="dialog"
+                aria-expanded={collectionsOpen}
+                onClick={e => {
+                  e.currentTarget.focus();
+                  collectionsDialog.current?.showModal();
+                  setCollectionsOpen(true);
+                }}
+              >
+                <Layers className="hidden sm:block w-4 h-4" />Collections
+              </button>
+            )}
+            <button
+              aria-label="Search library"
+              title="Search library (⌘K or Ctrl+K)"
+              onClick={() => setSearchOpen(true)}
+              className={BTN_GHOST}
+            >
+              <Search className="w-4 h-4" />
+              <span className="hidden sm:inline">Search library</span>
+              <span className="hidden md:inline"><Kbd>⌘K</Kbd></span>
+            </button>
+          </div>
+        }
       />
 
-      <main className="flex-1 min-w-0 overflow-y-auto lib-scroll">
-        {capabilities && !capabilities.tables && (
-          <div className="mx-8 mt-6 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 ring-1 ring-amber-500/30 text-ui-sm text-amber-700 dark:text-amber-300">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            The collections tables aren’t set up in this database yet, so industries are read from use cases and horizontals can’t be saved. Run the Lakebase setup to enable them.
-          </div>
-        )}
-        <motion.div
-            key={view.name === 'collection' ? `c-${view.id}` : view.name}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
+      <div className="flex flex-1 min-h-0">
+        {wide ? navigator : (
+          <dialog
+            ref={collectionsDialog}
+            aria-labelledby="collections-heading"
+            className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-80 max-w-[95vw] bg-background text-foreground backdrop:bg-black/50"
+            onClose={() => setCollectionsOpen(false)}
+            onClick={e => { if (e.target === e.currentTarget) closeCollections(); }}
           >
-            {view.name === 'home' && (
-              <LibraryHome
-                model={model}
-                onNavigate={go}
-                onOpen={openUseCase}
-                onPreview={() => setPreview({ open: true, collection: null })}
-                onCreateCollection={createCollection}
-                onCreateIn={(home, also) => startNewUseCase(home, [also])}
-              />
-            )}
-            {(view.name === 'all' || view.name === 'contributed' || view.name === 'skills') && (
-              <AllUseCases
-                model={model}
-                actions={actions}
-                mode={view.name}
-                pair={view.name === 'all' ? pair : []}
-                onClearPair={() => setParam('in', null)}
-                onOpen={openUseCase}
-                onAddTo={(ucs, cid) => void addTo(ucs, cid, model)}
-              />
-            )}
-            {view.name === 'review' && (
-              <ReviewQueue
-                notify={notify}
-                model={model}
-                actions={actions}
-                onOpenUseCase={openUseCase}
-              />
-            )}
-            {currentCollection && (
-              <CollectionPage
-                model={model}
-                collection={currentCollection}
-                actions={actions}
-                onOpen={openUseCase}
-                onNewUseCase={id => startNewUseCase(id)}
-                onPreview={id => setPreview({ open: true, collection: id })}
-                onEditCollection={editCollection}
-                onAddTo={(ucs, cid) => void addTo(ucs, cid, model)}
-              />
-            )}
-          </motion.div>
-      </main>
+            <div className="flex h-full flex-col">
+              <div className="flex items-center justify-between border-b border-border px-4 py-2">
+                <h2 id="collections-heading" className="text-ui-md font-semibold">Collections</h2>
+                <button className={BTN_GHOST} aria-label="Close collections" onClick={closeCollections}>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {navigator}
+              {collectionsOpen && <Toasts notices={notices} onDismiss={dismiss} />}
+            </div>
+          </dialog>
+        )}
+        <div key={location.pathname} className="flex-1 min-w-0 overflow-y-auto lib-scroll">
+          {capabilities && !capabilities.tables && (
+            <div className="mx-4 md:mx-6 mt-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 ring-1 ring-amber-500/30 text-ui-sm text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              The collections tables aren’t set up in this database yet, so industries are read from use cases and horizontals can’t be saved. Run the Lakebase setup to enable them.
+            </div>
+          )}
+          {view.name === 'home' && (
+            <LibraryHome
+              model={model}
+              onNavigate={go}
+              onOpen={openUseCase}
+              onPreview={() => setPreview({ collection: null })}
+              onCreateCollection={createCollection}
+              onCreateIn={(home, also) => startNewUseCase(home, [also])}
+            />
+          )}
+          {(view.name === 'all' || view.name === 'contributed' || view.name === 'skills') && (
+            <AllUseCases
+              model={model}
+              actions={actions}
+              mode={view.name}
+              pair={view.name === 'all' ? pair : []}
+              onClearPair={() => setParam('in', null)}
+              onOpen={openUseCase}
+              onAddTo={(ucs, cid) => void addTo(ucs, cid, model)}
+            />
+          )}
+          {view.name === 'review' && (
+            <ReviewQueue
+              notify={notify}
+              model={model}
+              actions={actions}
+              onOpenUseCase={openUseCase}
+            />
+          )}
+          {currentCollection && (
+            <CollectionPage
+              model={model}
+              collection={currentCollection}
+              actions={actions}
+              onOpen={openUseCase}
+              onNewUseCase={id => startNewUseCase(id)}
+              onPreview={id => setPreview({ collection: id })}
+              onEditCollection={editCollection}
+              onAddTo={(ucs, cid) => void addTo(ucs, cid, model)}
+            />
+          )}
+        </div>
+      </div>
 
       <UseCaseDrawer
         model={model}
@@ -329,12 +398,13 @@ export function LibraryPage() {
         }}
       />
 
-      <AttendeePreview
-        open={preview.open}
-        model={model}
-        initialCollection={preview.collection}
-        onClose={() => setPreview({ open: false, collection: null })}
-      />
+      {preview && (
+        <AttendeePreview
+          model={model}
+          initialCollection={preview.collection}
+          onClose={() => setPreview(null)}
+        />
+      )}
 
       <Modal
         open={!!deleting}
@@ -386,7 +456,7 @@ export function LibraryPage() {
         </dl>
       </Modal>
 
-      <Toasts notices={notices} onDismiss={dismiss} />
+      {!collectionsOpen && <Toasts notices={notices} onDismiss={dismiss} />}
     </div>
   );
 }

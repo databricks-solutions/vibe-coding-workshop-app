@@ -147,29 +147,6 @@
   }
   .skills-navigator .sn-prose pre code { background: none; padding: 0; }
 
-  /* Long blocks inside lessons collapse behind "Show more". */
-  .skills-navigator .sn-clamp { position: relative; }
-  .skills-navigator .sn-clamp > .sn-clamp-body {
-    max-height: 260px;
-    overflow: hidden;
-    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
-    mask-image: linear-gradient(to bottom, #000 70%, transparent);
-  }
-  .skills-navigator .sn-clamp.open > .sn-clamp-body {
-    max-height: none;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  .skills-navigator .sn-clamp-toggle {
-    margin-top: -4px;
-    font-size: 12px;
-    font-weight: 600;
-    color: hsl(var(--primary));
-    background: none;
-    border: 0;
-    cursor: pointer;
-  }
-
   /* ---------- Code with the lightweight highlighter ---------- */
   .skills-navigator .sn-code {
     background: var(--sn-code-bg);

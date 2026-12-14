@@ -95,6 +95,8 @@ const SET_UP_PROJECT_STEP_ID = 2;
 
 interface WorkflowDiagramProps {
   sessionId: string | null;
+  /** Session using the desktop rail beyond Define, or null outside that flow. */
+  onTechnicalFlowChange?: (activeSessionId: string | null) => void;
   /** Sidebar progress (visible steps done/skipped over visible total), for the header menu. */
   onProgressChange?: (counts: { completed: number; total: number }) => void;
   stepPrompts: Record<number, string>;
@@ -199,6 +201,7 @@ function SectionDivider({ section }: { section: typeof WORKFLOW_SECTIONS[0] }) {
 
 export function WorkflowDiagram({
   sessionId,
+  onTechnicalFlowChange,
   onProgressChange,
   stepPrompts,
   completedSteps,
@@ -479,8 +482,12 @@ export function WorkflowDiagram({
     writeBuildLayoutMode(next);
   }, []);
   const [showOverview, setShowOverview] = useState(false);
-  const [focusStage, setFocusStage] = useState<BuildStageId>('define');
-  const stageInitializedFor = useRef<string | null>(null);
+  // A pending restore isn't a visit to Define. Explicit navigation also settles
+  // the stage, so a late outline can't undo a learner's choice.
+  const [focus, setFocus] = useState<{ sessionId: string | null; stage: BuildStageId } | null>(null);
+  if (focus && focus.sessionId !== sessionId) setFocus(null);
+  const focusStage = focus?.stage ?? 'define';
+  const setFocusStage = useCallback((stage: BuildStageId) => setFocus({ sessionId, stage }), [sessionId]);
   const prevFocusStageRef = useRef<BuildStageId>(focusStage);
 
   // Always land at the top of the workspace scroll container when switching Focus stages
@@ -747,7 +754,7 @@ export function WorkflowDiagram({
         scrollToStep(targetStep);
       }, 400);
     }, 350);
-  }, [layoutMode, visibleSections, completedSteps, skippedSteps, scrollToStep, sectionForStep]);
+  }, [layoutMode, visibleSections, completedSteps, skippedSteps, scrollToStep, sectionForStep, setFocusStage]);
 
   const handlePromptGenerated = (prompt: string, industry: string, useCase: string, industryLabel?: string, useCaseLabel?: string, customDesc?: string, isCertified?: boolean) => {
     if (readOnly) return;
@@ -3533,12 +3540,8 @@ export function WorkflowDiagram({
     buildStageProgress.total > 0 && buildStageProgress.completed >= buildStageProgress.total;
 
   // Set the sensible initial Focus stage once per loaded session
-  useEffect(() => {
-    const scopeKey = `${sessionId || 'new'}:${isSessionLoaded ? '1' : '0'}`;
-    if (!isSessionLoaded && sessionId) return;
-    if (sessionId && !outlineReady) return;
-    if (stageInitializedFor.current === scopeKey) return;
-    stageInitializedFor.current = scopeKey;
+  useLayoutEffect(() => {
+    if (focus || !isSessionLoaded || (sessionId && !outlineReady)) return;
     setFocusStage(
       initialBuildStage({
         hasIntent: hasIntentDefined,
@@ -3548,7 +3551,17 @@ export function WorkflowDiagram({
         hasIterateStage,
       }),
     );
-  }, [sessionId, isSessionLoaded, outlineReady, hasIntentDefined, hasAssistantSelected, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
+  }, [focus, setFocusStage, sessionId, isSessionLoaded, outlineReady, hasIntentDefined, hasAssistantSelected, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
+
+  // Keep the previous rail while restoring. A fresh session is already at
+  // Define even if its outline hasn't arrived yet.
+  const pastDefine = layoutMode === 'focus' ? focusStage !== 'define' : wizardStage >= 4;
+  const restoringFocus = layoutMode === 'focus' && !focus && hasIntentDefined;
+  useLayoutEffect(() => {
+    if (!isSessionLoaded || restoringFocus) return;
+    onTechnicalFlowChange?.(pastDefine ? sessionId : null);
+  }, [isSessionLoaded, restoringFocus, pastDefine, sessionId, onTechnicalFlowChange]);
+  useLayoutEffect(() => () => onTechnicalFlowChange?.(null), [onTechnicalFlowChange]);
 
   const stageCounts = useMemo(
     () => ({
@@ -3616,25 +3629,11 @@ export function WorkflowDiagram({
                 embedded
                 onIntentDefined={handlePromptGenerated}
                 onBrandUrlChange={onBrandUrlChange}
+                onContinue={() => {
+                  setFocusStage('assistant');
+                  scrollWorkspaceToTop('auto');
+                }}
               />
-              {hasIntentDefined && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card studio-sheet px-5 py-3.5">
-                  <span className="text-ui-sm text-muted-foreground">
-                    Intent ready — next, choose your coding assistant.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFocusStage('assistant');
-                      scrollWorkspaceToTop('auto');
-                    }}
-                    className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-all"
-                  >
-                    <span>Continue to Assistant</span>
-                    <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                  </button>
-                </div>
-              )}
             </div>
           )}
 

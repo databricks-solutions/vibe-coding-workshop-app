@@ -15,9 +15,11 @@ interface UseCaseDescriptionBoxProps {
   /** When provided, the fullscreen Review modal gains an Edit & Refine capability */
   onContentChange?: (newContent: string) => void;
   heading?: string;
+  /** The surrounding disclosure already supplies a surface and scroll area. */
+  inline?: boolean;
 }
 
-export function UseCaseDescriptionBox({ content, useCase, isEdited, onEdit, onContentChange, heading }: UseCaseDescriptionBoxProps) {
+export function UseCaseDescriptionBox({ content, useCase, isEdited, onEdit, onContentChange, heading, inline }: UseCaseDescriptionBoxProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isModalEditing, setIsModalEditing] = useState(false);
@@ -70,8 +72,8 @@ export function UseCaseDescriptionBox({ content, useCase, isEdited, onEdit, onCo
 
   return (
     <>
-      <div className="mb-5 p-3 bg-secondary/40 rounded-md border border-border">
-        <div className="flex items-center justify-between mb-2">
+      <div className={inline ? 'min-w-0' : 'mb-5 p-3 bg-secondary/40 rounded-md border border-border'}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <span className="text-ui-base font-medium text-foreground flex items-center gap-1.5">
             {heading || 'Description of the Use Case:'}
             {isEdited && (
@@ -89,17 +91,22 @@ export function UseCaseDescriptionBox({ content, useCase, isEdited, onEdit, onCo
                 <span>Edit</span>
               </button>
             )}
-            <button
+            {inline ? (
+              <button type="button" onClick={() => handleCopy()} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-ui-sm text-muted-foreground hover:bg-secondary hover:text-foreground">
+                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                {copied ? 'Copied' : 'Copy brief'}
+              </button>
+            ) : <button
               onClick={() => setIsModalOpen(true)}
               className="flex items-center gap-1 px-2 py-0.5 text-ui-xs rounded border border-primary/30 text-primary hover:bg-primary/10 transition-all hover:scale-105 animate-button-glow"
               title="Review in full view"
             >
               <Maximize2 className="w-3 h-3" />
               <span>Review</span>
-            </button>
+            </button>}
           </div>
         </div>
-        <div className="max-w-none max-h-[200px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
+        <div className={inline ? 'max-w-[85ch] overflow-x-auto' : 'max-w-none max-h-[200px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent'}>
           <ReactMarkdown 
             remarkPlugins={[remarkGfm]}
             components={{

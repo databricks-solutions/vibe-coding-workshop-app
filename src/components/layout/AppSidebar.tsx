@@ -279,19 +279,19 @@ export function AppSidebar({
           <div className={collapsed ? 'pt-2 space-y-1' : 'space-y-1'}>
             {!collapsed && <SidebarSectionLabel label="Studios" />}
             <SidebarNavItem
+              to={sessionId ? `/?sessionId=${sessionId}` : '/'}
+              icon={WorkflowIcon}
+              label="Build Studio"
+              active={path === '/'}
+              collapsed={collapsed}
+              onClick={onNavigate}
+            />
+            <SidebarNavItem
               to="/ideate"
               icon={<Lightbulb />}
               label="Idea Studio"
               badge={<BetaChip />}
               active={path === '/ideate' || path.startsWith('/ideate/')}
-              collapsed={collapsed}
-              onClick={onNavigate}
-            />
-            <SidebarNavItem
-              to={sessionId ? `/?sessionId=${sessionId}` : '/'}
-              icon={WorkflowIcon}
-              label="Build Studio"
-              active={path === '/'}
               collapsed={collapsed}
               onClick={onNavigate}
             />

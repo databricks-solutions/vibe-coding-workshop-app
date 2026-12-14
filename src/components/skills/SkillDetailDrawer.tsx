@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
-import { SKILL_MAP, type TourId } from '../../constants/skillsNavigatorData';
+import { SKILL_MAP, type TourId } from '../../constants/academy/workshop';
 import { SkillDetail } from './SkillDetail';
 import { cx } from './uiStyles';
 

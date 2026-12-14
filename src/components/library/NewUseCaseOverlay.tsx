@@ -121,6 +121,9 @@ export function NewUseCaseOverlay({ open, model, homeId, alsoIn, actions, resour
     <div className="lib-root fixed inset-0 z-[950] flex items-center justify-center p-4">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label="New use case"
         initial={{ opacity: 0, y: 16, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 380, damping: 34 }}
@@ -135,12 +138,13 @@ export function NewUseCaseOverlay({ open, model, homeId, alsoIn, actions, resour
           <button onClick={close} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
 
-        <div className="flex-1 min-h-0 grid grid-cols-[20rem_1fr]">
-          <aside className="border-r border-border p-5 space-y-5 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto md:grid md:grid-cols-[20rem_minmax(0,1fr)]">
+          <aside className="border-b md:border-b-0 md:border-r border-border p-4 md:p-5 space-y-5 md:overflow-y-auto">
             <div>
-              <label className="block text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Home collection</label>
+              <label htmlFor="new-use-case-home" className="block text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Home collection</label>
               <div className="relative">
                 <select
+                  id="new-use-case-home"
                   value={home}
                   onChange={e => { setHome(e.target.value); setCategory(''); }}
                   className="appearance-none w-full pl-3 pr-8 py-2 rounded-lg bg-background ring-1 ring-border text-ui-sm outline-none focus:ring-primary/50"
@@ -258,13 +262,13 @@ export function NewUseCaseOverlay({ open, model, homeId, alsoIn, actions, resour
             </div>
           </aside>
 
-          <div className="min-h-0 overflow-y-auto px-6 py-5">
+          <div className="min-h-0 md:overflow-y-auto px-4 md:px-6 py-5">
             <UseCaseBuilderPanel builder={builder} hideSave hideIndustry />
           </div>
         </div>
 
-        <div className="flex items-center gap-3 px-6 py-3 border-t border-border bg-secondary/20">
-          <span className="text-ui-xs text-muted-foreground">Press <Kbd>Esc</Kbd> to close</span>
+        <div className="flex items-center gap-3 px-4 md:px-6 py-3 border-t border-border bg-secondary/20">
+          <span className="hidden sm:inline text-ui-xs text-muted-foreground">Press <Kbd>Esc</Kbd> to close</span>
           <span className="flex-1" />
           <button className={BTN_GHOST} onClick={close}>Cancel</button>
           <button className={BTN_PRIMARY} disabled={!canSave} onClick={save}>{saving ? 'Creating…' : 'Create use case'}</button>

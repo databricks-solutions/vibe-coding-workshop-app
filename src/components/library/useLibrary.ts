@@ -72,7 +72,7 @@ export function useLibrary(notify: Notify) {
       else await libraryApi.bulkUpdate(ucs.map(u => ({ industry: u.industry, use_case: u.use_case })), flags);
       if (opts?.silent) return;
       const what = flags.is_active !== undefined
-        ? (flags.is_active ? 'is live for attendees' : 'is hidden from attendees')
+        ? (flags.is_active ? 'is live in enabled collections' : 'is hidden from attendees')
         : (flags.is_certified ? 'is certified' : 'is no longer certified');
       const plural = ucs.length > 1 ? what.replace(/^is /, 'are ') : what;
       notify({
@@ -111,7 +111,7 @@ export function useLibrary(notify: Notify) {
       if (patch.is_enabled !== undefined && prev) {
         notify({
           tone: 'success',
-          message: patch.is_enabled ? `${prev.label} is visible to attendees` : `${prev.label} is hidden from attendees`,
+          message: patch.is_enabled ? `${prev.label} is enabled for attendees` : `${prev.label} is hidden from attendees`,
           undo: async () => {
             setPayload(p => p && { ...p, collections: p.collections.map(c => (c.collection_id === id ? { ...c, is_enabled: prev.is_enabled } : c)) });
             await libraryApi.updateCollection(id, { is_enabled: prev.is_enabled });

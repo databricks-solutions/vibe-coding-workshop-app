@@ -29,18 +29,18 @@ export function BulkBar({ model, selected, onClear, onFlags, onAddTo, excludeCol
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 24, scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40"
+          className="sticky bottom-3 z-40 mx-auto mt-3 w-fit max-w-[calc(100%-2rem)]"
         >
-          <div className="relative flex items-center gap-1 pl-4 pr-1.5 py-1.5 rounded-2xl bg-foreground text-background shadow-2xl shadow-black/40">
+          <div className="relative flex flex-wrap items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-foreground text-background shadow-lg">
             <span className="text-ui-sm font-semibold tabular-nums pr-2 mr-1 border-r border-background/20">{selected.length} selected</span>
             <button className={BTN} onClick={() => onFlags({ is_active: true })}><Eye className="w-3.5 h-3.5" />Show</button>
             <button className={BTN} onClick={() => onFlags({ is_active: false })}><EyeOff className="w-3.5 h-3.5" />Hide</button>
             <button className={BTN} onClick={() => onFlags({ is_certified: true })}><Star className="w-3.5 h-3.5" />Certify</button>
             <button className={BTN} onClick={() => onFlags({ is_certified: false })}><StarOff className="w-3.5 h-3.5" />Uncertify</button>
-            <div className="relative">
-              <button className={cx(BTN, picker && 'bg-background/15')} onClick={() => setPicker(p => !p)}><FolderPlus className="w-3.5 h-3.5" />Add to…</button>
+            <div>
+              <button aria-expanded={picker} className={cx(BTN, picker && 'bg-background/15')} onClick={() => setPicker(p => !p)}><FolderPlus className="w-3.5 h-3.5" />Add to…</button>
               {picker && (
-                <div className="absolute bottom-full mb-2 left-0 w-64 max-h-80 overflow-y-auto rounded-xl bg-popover text-foreground p-1.5 shadow-2xl ring-1 ring-border">
+                <div className="absolute bottom-full mb-2 right-0 w-64 max-w-full max-h-[min(40dvh,20rem)] overflow-y-auto rounded-xl bg-popover text-foreground p-1.5 shadow-2xl ring-1 ring-border">
                   {KINDS.map(k => {
                     const list = model.byKind[k.id].filter(c =>
                       c.collection_id !== excludeCollection && !isRepositoryManagedCollection(c.collection_id),

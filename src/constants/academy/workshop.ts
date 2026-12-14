@@ -1,0 +1,180 @@
+import { SKILLS as upstreamSkills, TOURS as upstreamTours, type NavSkill, type TourStep } from '../skillsNavigatorData';
+import { aiLessons } from './ai';
+import { dataLessons } from './data';
+
+export { AGENT_STAGES, GENIE_STAGES, NAV_META, PHASES, STAGES } from '../skillsNavigatorData';
+export type { NavSkill, NavStage, TourId, TourStep } from '../skillsNavigatorData';
+
+// Keep the template's stable IDs and file paths. Fill missing lesson links and correct
+// the bundle handoff, which the source links to the medallion architecture lesson.
+const lessonBySkill: Record<string, string> = {
+  'silver-00': 'sdp', 'silver-01': 'dq-expectations', 'silver-02': 'dq-expectations',
+  'semantic-01': 'metric-views', 'monitor-01': 'lakehouse-monitoring', 'monitor-02': 'aibi',
+  'monitor-04': 'lakehouse-monitoring', 'ml-00': 'ml-pipelines', 'genai-00': 'genai-agents',
+  'genai-02': 'mlflow-eval', 'genai-07': 'agent-monitoring', 'common-bundles': 'asset-bundles',
+  'gaccel-dab': 'asset-bundles', 'af-scaffold': 'skills', 'appkit-00': 'appkit',
+  'common-props': 'sdp', 'semantic-00': 'metric-views', 'semantic-02': 'genie',
+  'ag-evaldeploy': 'genai-agents', 'genai-03': 'agent-memory',
+};
+
+// Current Python API: https://docs.databricks.com/aws/en/ldp/developer/python-dev
+const silverExample = `from pyspark import pipelines as dp
+
+rules = {"valid_amount": "booking_amount > 0"}
+
+@dp.table
+@dp.expect_all_or_drop(rules)
+def silver_bookings():
+    return spark.readStream.table("bronze_bookings")`;
+
+// Share the explanations between the searchable skills and the tour player.
+const semantics = 'Metric views define reusable measures and dimensions. Table-valued functions accept parameters, and Gold tables expose detail. Genie does not promise a fixed order for choosing among them. Curate the sources and check representative questions against reference results.';
+const metricViews = 'A metric view stores a definition, not a precomputed total. Query a measure with <code>MEASURE()</code> at the desired grouping. Materialization is a separate performance choice.';
+const reconciliation = 'Sharing a metric view gives Genie and the dashboard the same formula. Compare a known result with matching filters, dates, grouping, freshness and permissions before publishing.';
+const featureLookup = 'Logging feature lookups with the model lets batch scoring reuse the training lookup definitions. That reduces one source of skew. Check the lookup keys, event timestamps, missing values and any transformations outside the model.';
+const appkit = 'Start with a sample booking and its expected fields. Define the live query in <code>config/queries/bookings.sql</code>. AppKit can watch SQL files or generate types with <code>npx @databricks/appkit generate-types</code>. Use <code>npm run typegen</code> only if the project defines that script.';
+const documents = 'This workshop uses Knowledge Assistant, a legacy offering, for cited answers from documents. Verify each citation against the source. For new projects, evaluate Genie Agents for low-code experiences or the Agent Bricks CLI for custom agents.';
+const runtime = 'Track A uses an older AgentServer template. Check the server’s request contract: the workshop checks <code>/invocations</code>, legacy MLflow AgentServer documents <code>/responses</code>, and the Agent Runtime quickstart uses <code>/api/invocations</code>. Choose the route and message format for the deployed server.';
+const memory = 'An actor ID identifies the subject of a memory; it does not authorize access. Derive the actor from the verified caller and check session ownership before reading or writing conversation state. Separately confirm that each user-specific tool runs with the intended user permissions.';
+const promptAlias = 'A prompt alias points to a version. Consumers see a change when they resolve the alias again. Check for cached or pinned versions and verify the prompt version on a fresh trace.';
+const modelAlias = 'Assign <code>@champion</code> to an approved model version. Only consumers that resolve the alias again pick up the change. To undo an app code change, restore the previous app release and check a fresh trace.';
+const monitoring = 'Choose a scorer that can work with live traces, register it on the production experiment and start the returned scorer with a sampling rate. Confirm how many traces were scored before interpreting a failure rate. Save representative failures as regression cases.';
+
+const corrections: Record<string, Partial<NavSkill>> = {
+  'silver-00': {
+    desc: 'Build a Lakeflow pipeline that cleans Bronze records before they reach Silver. In this workshop a loader reads SQL expectations from a Delta table at pipeline start. A separate quarantine flow captures invalid records; dropping rows alone does not save them.',
+    code: silverExample,
+    prompt: 'Build Silver Lakeflow pipelines.\nRead @data_product_accelerator/skills/silver/00-silver-layer-setup/SKILL.md',
+  },
+  'silver-01': {
+    name: 'Pipeline expectations',
+    desc: 'Validate incoming records with SQL rules. Choose whether a violation should be recorded, drop the row, or fail the update. This example drops invalid amounts.',
+    code: silverExample,
+  },
+  'common-bundles': {
+    name: 'Declarative Automation Bundles',
+    desc: 'Define jobs, pipelines and deployment targets in version-controlled YAML. The workshop uses a separate target for each environment.',
+    keywords: ['Asset Bundles', 'DAB', 'deploy'],
+    rationale: 'Review a change to resource definitions alongside the code it runs, then deploy the same project to another target.',
+  },
+  'common-props': {
+    desc: 'Choose Delta table properties for the workloads that read the table. The workshop sets a common baseline, not a universal requirement.',
+    rationale: 'Change data feed exposes row changes. Row tracking supports some incremental materialized view refreshes; it is not required for every refresh. A refresh may instead recompute the result.',
+  },
+  'semantic-00': { desc: semantics },
+  'semantic-01': {
+    desc: metricViews,
+    code: dataLessons['metric-views'].example.code,
+    rationale: reconciliation,
+  },
+  'semantic-02': {
+    desc: 'Use a table-valued function to package a reusable query with inputs such as a start and end date. Test that the result covers the intended date boundaries.',
+  },
+  'semantic-03': {
+    desc: 'Give Genie the relevant data assets, clarify ambiguous terms and test its answers with benchmark questions.',
+    rationale: semantics,
+    code: 'Rank hotels by revenue per available room (RevPAR) unless the question specifies another measure. Use USD for monetary amounts. Ask for a date range if none is supplied.',
+  },
+  'monitor-01': {
+    name: 'Data profiling',
+    keywords: ['Lakehouse Monitoring', 'drift', 'profile metrics'],
+    desc: 'Configure a data profile for a Gold table, then inspect the profile and drift metrics. The query below reads an existing profile metrics table.',
+    code: dataLessons['lakehouse-monitoring'].example.code,
+    rationale: 'Use profiling for changes in values and distributions. Use schema anomaly detection for issues with freshness and completeness.',
+  },
+  'ml-00': {
+    desc: 'Train with governed features, track the experiment in MLflow and register the validated model in Unity Catalog. Use <code>score_batch</code> for batch inference.',
+    rationale: featureLookup,
+  },
+  'appkit-02': {
+    desc: appkit,
+    code: `import { useAnalyticsQuery } from "@databricks/appkit-ui/react";
+
+export function BookingCount() {
+  const { data, loading, error } = useAnalyticsQuery("bookings");
+  if (loading) return <p>Loading bookings…</p>;
+  if (error) return <p>Could not load bookings.</p>;
+  return <p>{data?.length ?? 0} booking rows</p>;
+}`,
+  },
+  'ag-toolplan': {
+    desc: 'Map each task to a tool only when it needs one. For example, ask Genie about bookings and use the workshop’s legacy Knowledge Assistant for policy documents.',
+  },
+  'ag-ka': {
+    desc: documents,
+    prompt: 'For an existing workshop Knowledge Assistant, verify document coverage and check the citations on a sample policy question. If none is available, explain the current Genie Agent alternative.',
+  },
+  'ag-clone': { desc: 'Use the Track A scaffold for this workshop. For a new agent, start with the Agent Bricks CLI and Agent Runtime.', rationale: runtime },
+  'ag-evaldeploy': { rationale: runtime, code: undefined },
+  'ag-tools': { desc: 'Give each tool a clear purpose: Genie for booking data and the existing legacy Knowledge Assistant for policy documents. Test an ambiguous question and inspect the selected tool.' },
+  'ag-authmem': {
+    desc: 'Keep thread history separate from durable preferences. Track A stores conversation state in Lakebase. The code example shows the managed AgentKit memory store alternative for saving a preference.',
+    rationale: memory,
+    code: aiLessons['agent-memory'].example.code,
+  },
+  'ag-prompts': { rationale: promptAlias },
+  'ag-register': { desc: 'Register the evaluated model in Unity Catalog and record the version approved for release.', rationale: modelAlias },
+  'ag-monitor': {
+    desc: 'Sample production requests and check response quality with a registered MLflow scorer.',
+    rationale: monitoring,
+    code: aiLessons['agent-monitoring'].example.code,
+  },
+  'gaccel-describe': { rationale: reconciliation },
+  'gaccel-dash': { rationale: reconciliation },
+  'gaccel-activate': {
+    desc: 'Validate the Genie agent, build a dashboard on its metric view and choose which underlying Gold tables to sync to Lakebase. Optionally package the deployment as a Declarative Automation Bundle.',
+  },
+  'gaccel-dab': {
+    desc: 'Prepare the metric view, Genie export, dashboard and synced table definitions for a Declarative Automation Bundle.',
+    prompt: 'Package the metric view, Genie export, dashboard and synced table definitions for a Declarative Automation Bundle.',
+  },
+};
+
+export const SKILLS = upstreamSkills.map((skill) => ({
+  ...skill,
+  platform: lessonBySkill[skill.id] ?? skill.platform,
+  ...corrections[skill.id],
+}));
+export const SKILL_MAP: Record<string, NavSkill> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
+
+// Match the primary skill, not the position: adding a step must not move its correction.
+const tourNotes: Record<string, Partial<Pick<TourStep, 'narration' | 'designRationale'>>> = {
+  'silver-00': {
+    narration: 'Stage 3: Silver — validate Bronze records with Lakeflow pipeline expectations.',
+    designRationale: '<p>The workshop loads rules from a Delta table at the start of each run. For example, <code>booking_amount &gt; 0</code> rejects invalid bookings before they affect sales totals.</p><p>Use <code>@dp.expect_all_or_drop(rules)</code> to exclude those rows and a separate flow to quarantine them. A warning instead records the violation and keeps the row.</p>',
+  },
+  'silver-01': {
+    narration: 'Choose between pipeline expectations and DQX checks.',
+    designRationale: 'Use expectations for row-level SQL rules such as a positive amount. Use DQX when you need checks across records, such as duplicate booking IDs, or more detailed diagnostics. The workshop’s severity policy is a design choice, not a platform default.',
+  },
+  'semantic-00': { designRationale: semantics },
+  'semantic-01': { designRationale: metricViews },
+  'ml-00': { designRationale: featureLookup },
+  'appkit-02': { narration: 'Translate the product requirements into a React interface with sample data.', designRationale: appkit },
+  'ag-toolplan': { designRationale: corrections['ag-toolplan'].desc },
+  'ag-tracing': { narration: 'Enable MLflow tracing and inspect a document lookup in the workshop’s legacy Knowledge Assistant.', designRationale: documents },
+  'ag-clone': { designRationale: runtime },
+  'ag-tools': { narration: 'Connect the workshop tools, then verify user permissions and conversation ownership.', designRationale: memory },
+  'ag-prompts': { designRationale: promptAlias },
+  'ag-signoff': { designRationale: modelAlias },
+  'ag-monitor': { narration: 'Start a sampled scorer and confirm that it evaluates live requests.', designRationale: monitoring },
+  'gaccel-describe': { designRationale: reconciliation },
+  'gaccel-dash': { designRationale: reconciliation },
+};
+
+export const TOURS = { ...upstreamTours };
+for (const id of Object.keys(TOURS) as (keyof typeof TOURS)[]) {
+  const tour = upstreamTours[id];
+  TOURS[id] = {
+    ...tour,
+    steps: tour.steps.map((step) => {
+      const primary = step.skillIds?.[0];
+      if (primary && tourNotes[primary]) return { ...step, ...tourNotes[primary] };
+      // The overview tour explains the handoff between tracks without referencing skill IDs.
+      if (id === 'c' && step.designRationale?.includes('pre-computed business metrics')) {
+        return { ...step, designRationale: `Gold tables supply the data for reporting and Genie. ${metricViews}` };
+      }
+      return step;
+    }),
+  };
+}

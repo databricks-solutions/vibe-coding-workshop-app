@@ -1,5 +1,5 @@
 import { BookOpen, ChevronRight, Route } from 'lucide-react';
-import { SKILL_MAP, type NavSkill, type TourId } from '../../constants/skillsNavigatorData';
+import { SKILL_MAP, type NavSkill, type TourId } from '../../constants/academy/workshop';
 import { highlightCode } from './skillsNavUtils';
 import {
   canCopyPrompt,

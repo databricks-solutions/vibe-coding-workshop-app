@@ -62,27 +62,3 @@ export function highlightCode(code: string): string {
   });
   return h;
 }
-
-export interface AcadSection {
-  title?: string;
-  html: string;
-}
-
-/** Splits an academy module's content HTML into <h5>-delimited sections. */
-export function splitAcadContent(html: string): AcadSection[] {
-  const parts = html.split(/<h5>/g);
-  if (parts.length <= 1) return [{ html }];
-  const out: AcadSection[] = [];
-  if (parts[0].trim()) out.push({ html: parts[0] });
-  for (let i = 1; i < parts.length; i++) {
-    const endTag = parts[i].indexOf('</h5>');
-    if (endTag === -1) {
-      out.push({ html: '<h5>' + parts[i] });
-      continue;
-    }
-    const title = parts[i].substring(0, endTag);
-    const body = parts[i].substring(endTag + 5);
-    out.push({ title, html: body });
-  }
-  return out;
-}

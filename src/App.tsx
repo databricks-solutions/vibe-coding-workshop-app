@@ -61,8 +61,9 @@ export default function App() {
   const [hintDismissed, setHintDismissed] = useState(false);
 
   const [workspace, setWorkspace] = useState<GuidedWorkspace | null>(null);
+  const [technicalFlowSession, setTechnicalFlowSession] = useState<string | null>(null);
   const [preferRail, setPreferRail] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
-  const [expandedInFlow, setExpandedInFlow] = useState(false);
+  const [expandedFlow, setExpandedFlow] = useState<string | null>(null);
 
   // Mobile sidebar overlay state (for screens < md)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -369,13 +370,14 @@ export default function App() {
   }, [readOnly, sessionId]);
   const [viewMode, setViewMode, adoptSessionView, switchViewMode, syncSessionView] = useWorkflowViewMode(persistView);
   const guided = location.pathname === '/' && viewMode === 'insights' ? workspace : null;
-  const inFlow = !!guided || /^\/ideate\/[^/]+/.test(location.pathname);
-  // A manual expansion belongs to this visit, not the saved home-page preference.
-  if (!inFlow && expandedInFlow) setExpandedInFlow(false);
-  const sidebarCollapsed = inFlow ? !expandedInFlow : preferRail;
+  const technical = location.pathname === '/' && viewMode === 'technical' ? technicalFlowSession : null;
+  const railFlow = guided || /^\/ideate\/[^/]+/.test(location.pathname) ? 'guided' : technical;
+  // Manual expansion lasts for this visit, across stages but not across projects.
+  if (expandedFlow && expandedFlow !== railFlow) setExpandedFlow(null);
+  const sidebarCollapsed = railFlow ? expandedFlow !== railFlow : preferRail;
   const toggleSidebar = () => {
-    if (inFlow) {
-      setExpandedInFlow(!expandedInFlow);
+    if (railFlow) {
+      setExpandedFlow(sidebarCollapsed ? railFlow : null);
     } else {
       localStorage.setItem('sidebar-collapsed', String(!preferRail));
       setPreferRail(!preferRail);
@@ -587,6 +589,13 @@ export default function App() {
     serverUpdatedAtRef.current = response.updated_at;
   };
 
+  // Session initialization can finish after navigation. Never replace a lesson,
+  // collection, report or editor link with the background workshop's session ID.
+  const syncDefaultSessionUrl = (id: string) => {
+    if (/^\/(skills|library|analytics|config)(\/|$)/.test(window.location.pathname)) return;
+    window.history.replaceState(window.history.state, '', `?sessionId=${id}${window.location.hash}`);
+  };
+
   // Get or create the user's default session (continues where they left off)
   const getOrCreateDefaultSession = async () => {
     try {
@@ -607,7 +616,7 @@ export default function App() {
         // initialExpandedStep is a memo (T3c) derived from the engine outline; it
         // resolves once the outline lands, so no imperative set here.
 
-        window.history.replaceState({}, '', `?sessionId=${response.session_id}${window.location.hash}`);
+        syncDefaultSessionUrl(response.session_id);
       }
       // Trigger fade-out animation
       finishSessionLoading();
@@ -622,7 +631,7 @@ export default function App() {
       // (D-165): once the backend recovers, progress saves store only the level,
       // and a session without a stored ontology reloads with it off.
       applyNewSessionState(newSessionLevel(FALLBACK_WORKSHOP_DEFAULTS), false);
-      window.history.replaceState({}, '', `?sessionId=${localSessionId}${window.location.hash}`);
+      syncDefaultSessionUrl(localSessionId);
       // Still finish loading even on error
       finishSessionLoading();
     }
@@ -1993,6 +2002,7 @@ export default function App() {
                   ) : (
                   <WorkflowDiagram
                     sessionId={sessionId}
+                    onTechnicalFlowChange={setTechnicalFlowSession}
                     onProgressChange={handleProgressChange}
                     stepPrompts={stepPrompts}
                     step20Truncated={step20Truncated}
@@ -2103,12 +2113,12 @@ export default function App() {
             </div>
           } />
           
-          <Route path="/library/*" element={<LibraryPage />} />
+          <Route path="/library/*" element={<LibraryPage onOpenMobileNav={() => setMobileSidebarOpen(true)} />} />
 
           {/* Configuration Pages with tab-based routing */}
           <Route path="/config" element={<Navigate to="/config/section-inputs" replace />} />
           <Route path="/config/prompts" element={<Navigate to="/library" replace />} />
-          <Route path="/config/:tab" element={<ConfigurationPage />} />
+          <Route path="/config/:tab" element={<ConfigurationPage onOpenMobileNav={() => setMobileSidebarOpen(true)} />} />
           
           {/* Leaderboard Page */}
           <Route path="/leaderboard" element={<LeaderboardPage />} />
@@ -2116,7 +2126,7 @@ export default function App() {
           <Route path="/release-notes" element={<ReleaseNotesPage />} />
           
           {/* Analytics Page */}
-          <Route path="/analytics" element={<AnalyticsDashboard />} />
+          <Route path="/analytics" element={<AnalyticsDashboard onOpenMobileNav={() => setMobileSidebarOpen(true)} />} />
 
           {/* Hackathons (playbook before :id so it isn't captured as an id) */}
           <Route path="/hackathons" element={<HackathonsPage />} />

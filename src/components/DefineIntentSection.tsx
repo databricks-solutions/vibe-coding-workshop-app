@@ -25,6 +25,7 @@ interface DefineIntentSectionProps {
   embedded?: boolean;
   onIntentDefined: (prompt: string, industry: string, useCase: string, industryLabel?: string, useCaseLabel?: string, customDescription?: string, isCertified?: boolean) => void;
   onBrandUrlChange?: (url: string) => void;
+  onContinue?: () => void;
 }
 
 /**
@@ -54,6 +55,7 @@ export function DefineIntentSection({
   embedded = false,
   onIntentDefined,
   onBrandUrlChange,
+  onContinue,
 }: DefineIntentSectionProps) {
   // Tracks user's manual expand/collapse toggle; null = use auto behavior
   const [userOverride, setUserOverride] = useState<boolean | null>(null);
@@ -91,6 +93,7 @@ export function DefineIntentSection({
       <PromptGenerator
         onPromptGenerated={onIntentDefined}
         onBrandUrlChange={onBrandUrlChange}
+        onContinue={onContinue}
         initialIndustry={selectedIndustry}
         initialUseCase={selectedUseCase}
         initialPrompt={initialPrompt}

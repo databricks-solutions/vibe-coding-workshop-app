@@ -452,10 +452,10 @@ export function UseCaseBuilderPanel({
       <div className={hideInputs ? '' : (compact ? '' : 'lg:col-span-3 space-y-4')}>
         <div className={`bg-card border border-border rounded-xl ${compact ? 'p-3' : 'p-5'}`}>
           {/* Header */}
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className={`${compact ? 'text-ui-sm' : 'text-sm'} font-semibold text-foreground flex items-center gap-2`}>
               <ImageIcon className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-primary`} />
-              Generated Description
+              {hideInputs ? 'Description' : 'Generated Description'}
               {b.iterationCount > 0 && (
                 <span className="px-1.5 py-0.5 bg-primary/10 text-primary text-ui-3xs font-medium rounded-full">
                   v{b.iterationCount + 1}
@@ -470,7 +470,7 @@ export function UseCaseBuilderPanel({
 
             {/* Action buttons */}
             {b.outputText && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {b.isStreaming && (
                   <>
                     <button
@@ -570,6 +570,7 @@ export function UseCaseBuilderPanel({
           {b.outputText || b.isStreaming ? (
             b.isEditing ? (
               <textarea
+                aria-label="Use case description"
                 value={b.editText}
                 onChange={(e) => b.setEditText(e.target.value)}
                 className={`w-full bg-background border border-primary/30 rounded-lg px-4 py-3 text-ui-base text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary/50 transition-colors resize-none ${editMinH}`}
@@ -637,11 +638,12 @@ export function UseCaseBuilderPanel({
               </div>
               <div className="flex gap-2 items-start">
                 <textarea
+                  aria-label="Refine this description"
                   value={b.refineFeedback}
                   onChange={(e) => b.setRefineFeedback(e.target.value)}
                   placeholder="Tell the AI how to improve this... e.g., 'Add more technical details', 'Focus on healthcare regulations'"
                   rows={compact ? 1 : 2}
-                  className={`flex-1 bg-background border rounded-lg px-3 py-2 ${compact ? 'text-ui-xs' : 'text-ui-sm'} text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 transition-colors resize-none ${
+                  className={`min-w-0 flex-1 bg-background border rounded-lg px-3 py-2 ${compact ? 'text-ui-xs' : 'text-ui-sm'} text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 transition-colors resize-none ${
                     refineSpeech.isListening
                       ? 'border-red-400/70 focus:ring-red-400/50 focus:border-red-400/70'
                       : 'border-border focus:ring-primary/50 focus:border-primary/50'

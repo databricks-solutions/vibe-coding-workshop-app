@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, GraduationCap, LayoutGrid, Map as MapIcon, Menu, Route, Search } from 'lucide-react';
+import { BookOpen, LayoutGrid, Map as MapIcon, Route, Search } from 'lucide-react';
+import { PageHeader } from '../layout/PageHeader';
 import type { TourId } from '../../constants/skillsNavigatorData';
 import { GalaxyMap } from './GalaxyMap';
 import { GuidedTours } from './GuidedTours';
@@ -8,7 +9,7 @@ import { SkillLibrary } from './SkillLibrary';
 import { SkillDetailDrawer } from './SkillDetailDrawer';
 import { SearchPalette } from './SearchPalette';
 import { useNavigatorParams } from './useNavigatorParams';
-import { VIEW_HINTS, pushRecent, type TrackId, type View } from './navModel';
+import { pushRecent, type TrackId, type View } from './navModel';
 import { cx } from './uiStyles';
 import './skillsNavigator.css';
 
@@ -31,8 +32,8 @@ export function SkillsNavigatorPage({ onOpenMobileNav }: SkillsNavigatorPageProp
   const [stack, setStack] = useState<string[]>([]);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const setView = useCallback((view: View, filter?: string) => {
-    update({ view, skill: null, ...(filter !== undefined ? { filter } : {}) });
+  const setView = useCallback((view: View) => {
+    update({ view, skill: null });
   }, [update]);
 
   const openSkill = useCallback((id: string) => {
@@ -100,18 +101,10 @@ export function SkillsNavigatorPage({ onOpenMobileNav }: SkillsNavigatorPageProp
 
   return (
     <div className="skills-navigator flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
-      <header className="shrink-0 border-b border-border bg-card/90 backdrop-blur-md">
-        <div className="flex items-center gap-3 px-4 pt-3 md:px-6">
-          <button onClick={onOpenMobileNav} className="md:hidden -ml-2 p-2 rounded-lg hover:bg-secondary" aria-label="Open navigation">
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="hidden sm:grid place-items-center w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-emerald-500 shadow-lg shadow-primary/30 shrink-0">
-            <GraduationCap className="w-5 h-5 text-white" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-ui-xl font-bold tracking-tight text-foreground">Learning Academy</h1>
-            <p className="truncate text-ui-xs text-muted-foreground">{VIEW_HINTS[nav.view]}</p>
-          </div>
+      <PageHeader
+        title="Learning Academy"
+        onOpenMobileNav={onOpenMobileNav}
+        actions={
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
@@ -119,48 +112,47 @@ export function SkillsNavigatorPage({ onOpenMobileNav }: SkillsNavigatorPageProp
             aria-label="Search skills, tours, and lessons"
           >
             <Search className="w-4 h-4" />
-            <span className="hidden md:inline flex-1 text-left">Search</span>
-            <kbd className="hidden md:inline rounded border border-border px-1.5 text-ui-2xs">⌘K</kbd>
+            <span className="hidden md:inline flex-1 text-left">Search Academy</span>
+            <kbd className="hidden md:inline rounded border border-border px-1.5 text-ui-2xs">/</kbd>
           </button>
+        }
+      >
+        <div role="tablist" aria-label="Academy sections" className="flex gap-4 overflow-x-auto sm:gap-6">
+          {VIEWS.map((v, i) => {
+            const active = nav.view === v.id;
+            return (
+              <button
+                key={v.id}
+                ref={(el) => { tabRefs.current[i] = el; }}
+                type="button"
+                role="tab"
+                id={`academy-${v.id}`}
+                aria-controls="academy-panel"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setView(v.id)}
+                onKeyDown={(e) => onTabKey(e, i)}
+                className={cx(
+                  'inline-flex items-center gap-2 border-b-2 py-2.5 text-ui-base font-medium whitespace-nowrap focus-visible:-outline-offset-2',
+                  active ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <v.icon className="hidden size-4 sm:block" />
+                {v.label}
+              </button>
+            );
+          })}
         </div>
-        <div className="px-4 pb-3 pt-3 md:px-6">
-          <div role="tablist" aria-label="Academy sections" className="inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-secondary p-1">
-            {VIEWS.map((v, i) => {
-              const active = nav.view === v.id;
-              return (
-                <button
-                  key={v.id}
-                  ref={(el) => {
-                    tabRefs.current[i] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  onClick={() => setView(v.id)}
-                  onKeyDown={(e) => onTabKey(e, i)}
-                  className={cx(
-                    'inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-ui-sm font-medium whitespace-nowrap transition-colors',
-                    active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <v.icon className={cx('w-4 h-4', active && 'text-primary')} />
-                  {v.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </header>
+      </PageHeader>
 
-      <main className="relative min-h-0 flex-1" role="tabpanel" aria-label={VIEWS.find((v) => v.id === nav.view)?.label}>
+      <div id="academy-panel" className="relative min-h-0 flex-1" role="tabpanel" aria-labelledby={`academy-${nav.view}`}>
         {nav.view === 'map' && (
           <GalaxyMap
             openTrack={nav.track}
             onToggleTrack={onToggleTrack}
             onOpenSkill={openSkill}
             onStartTour={(t) => openTour(t)}
-            onGo={setView}
+            onOpenModule={openModule}
           />
         )}
         {nav.view === 'tours' && (
@@ -168,7 +160,7 @@ export function SkillsNavigatorPage({ onOpenMobileNav }: SkillsNavigatorPageProp
         )}
         {nav.view === 'skills' && <SkillLibrary filter={nav.filter} onFilter={onFilter} onOpenSkill={openSkill} />}
         {nav.view === 'learn' && <PlatformAcademy moduleId={nav.module} onOpenModule={openModule} onOpenSkill={openSkill} />}
-      </main>
+      </div>
 
       <SkillDetailDrawer
         skillId={nav.skill}

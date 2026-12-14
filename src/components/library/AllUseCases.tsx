@@ -58,19 +58,19 @@ export function AllUseCases({ model, actions, mode, pair, onClearPair, onOpen, o
   const pairCols = pair.map(id => model.byId[id]).filter(Boolean);
 
   return (
-    <div className="px-8 py-8 max-w-[90rem] mx-auto">
+    <div className="px-4 md:px-6 py-5 max-w-[90rem] mx-auto">
       <header className="flex items-center gap-3 mb-5">
         <span className="w-10 h-10 rounded-xl bg-secondary inline-flex items-center justify-center text-primary">
           <HeaderIcon className="w-5 h-5" />
         </span>
         <div className="flex-1">
-          <h1 className="text-ui-2xl font-semibold text-foreground">{header.title}</h1>
+          <h2 className="text-ui-lg font-semibold text-foreground">{header.title}</h2>
           <p className="text-ui-sm text-muted-foreground">{header.blurb}</p>
         </div>
       </header>
 
       {pairCols.length === 2 && (
-        <div className="mb-4 inline-flex items-center gap-2 pl-2 pr-1 py-1 rounded-full bg-secondary ring-1 ring-border text-ui-sm">
+        <div className="mb-4 inline-flex max-w-full flex-wrap items-center gap-2 px-2 py-1 rounded-lg bg-secondary ring-1 ring-border text-ui-sm [overflow-wrap:anywhere]">
           <CollectionGlyph collection={pairCols[0]} size="xs" />{pairCols[0].label}
           <span className="text-muted-foreground">×</span>
           <CollectionGlyph collection={pairCols[1]} size="xs" />{pairCols[1].label}
@@ -79,9 +79,9 @@ export function AllUseCases({ model, actions, mode, pair, onClearPair, onOpen, o
       )}
 
       <div className="flex items-center gap-3 mb-4 flex-wrap">
-        <div className="relative">
+        <div className="relative w-full sm:w-64">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input value={query} onChange={e => setQuery(e.target.value)} data-library-filter placeholder="Search use cases…" className="w-64 pl-8 pr-3 py-1.5 rounded-lg bg-card ring-1 ring-border text-ui-sm outline-none focus:ring-primary/50" />
+          <input value={query} onChange={e => setQuery(e.target.value)} data-library-filter aria-label={`Search ${header.title}`} placeholder={`Search ${mode === 'skills' ? 'skills' : 'use cases'}…`} className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-card ring-1 ring-border text-ui-sm outline-none focus:ring-primary/50" />
         </div>
         <SegmentedControl
           id="all-filter"
@@ -98,7 +98,7 @@ export function AllUseCases({ model, actions, mode, pair, onClearPair, onOpen, o
           ]}
         />
         {mode !== 'skills' && (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {[{ id: 'any', label: 'Any home' }, ...KINDS.map(k => ({ id: k.id, label: k.short }))].map(k => (
               <button key={k.id} onClick={() => setKind(k.id)} className={cx('px-2.5 py-1 rounded-full text-ui-xs font-medium ring-1 transition-colors', kind === k.id ? 'bg-primary/15 text-primary ring-primary/30' : 'text-muted-foreground ring-border hover:text-foreground')}>
                 {k.label}

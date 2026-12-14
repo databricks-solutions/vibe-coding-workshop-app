@@ -362,7 +362,7 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
     : null;
 
   return (
-    <div className="px-6 py-7 max-w-[96rem] mx-auto space-y-6">
+    <div className="px-4 md:px-6 py-5 max-w-[96rem] mx-auto space-y-6">
       {/* Workspace Header */}
       <header className="flex flex-wrap items-center gap-3">
         <span className="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30 inline-flex items-center justify-center shadow-sm">
@@ -370,7 +370,7 @@ export function ReviewQueue({ notify, model, actions, onOpenUseCase }: Props) {
         </span>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-ui-2xl font-semibold text-foreground tracking-tight">Idea review workspace</h1>
+            <h2 className="text-ui-lg font-semibold text-foreground">Idea review workspace</h2>
             {counts.pending > 0 ? (
               <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-ui-xs font-semibold text-amber-700 dark:text-amber-300">
                 {counts.pending} awaiting review

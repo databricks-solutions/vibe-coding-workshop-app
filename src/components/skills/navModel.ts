@@ -7,6 +7,7 @@ import {
   Bot,
   Boxes,
   Brain,
+  ChartColumn,
   ClipboardCheck,
   Compass,
   Database,
@@ -22,8 +23,11 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
+import { aiLessons } from '../../constants/academy/ai';
+import { appLessons } from '../../constants/academy/apps';
+import { dataLessons } from '../../constants/academy/data';
+import type { Lesson } from '../../constants/academy/types';
 import {
-  ACADEMY,
   AGENT_STAGES,
   GENIE_STAGES,
   NAV_META,
@@ -31,21 +35,13 @@ import {
   SKILL_MAP,
   STAGES,
   TOURS,
-  type AcademyModule,
   type NavSkill,
   type NavStage,
   type TourId,
-} from '../../constants/skillsNavigatorData';
+} from '../../constants/academy/workshop';
 
 export type View = 'map' | 'tours' | 'skills' | 'learn';
 export type TrackId = 'dpa' | 'appkit' | 'agents' | 'gaccel' | 'agentic';
-
-export const VIEW_HINTS: Record<View, string> = {
-  map: 'Pick a track to see how its skills fit together.',
-  tours: 'Step-by-step walkthroughs of how the skills work together.',
-  skills: 'Browse every skill. Open one to see what it does and copy its prompt.',
-  learn: 'Short lessons on the Databricks building blocks behind the skills.',
-};
 
 export const tint = (color: string): CSSProperties => ({ '--tint': color } as CSSProperties);
 
@@ -115,15 +111,6 @@ export function skillsInTrack(id: TrackId): NavSkill[] {
   return SKILLS.filter((s) => s.component === id);
 }
 
-export const STAGE_TINT: Record<string, string> = {
-  'sc-1': 'var(--purple)', 'sc-2': 'var(--bronze)', 'sc-3': 'var(--teal)', 'sc-4': 'var(--purple)',
-  'sc-5': 'var(--gold)', 'sc-6': 'var(--blue)', 'sc-6b': 'var(--orange)', 'sc-7': 'var(--red)',
-  'sc-8': 'var(--pink)', 'sc-9': 'var(--teal)',
-  'sc-a1': 'var(--cyan)', 'sc-a2': 'var(--blue)', 'sc-a3': 'var(--teal)', 'sc-a4': 'var(--purple)',
-  'sc-a5': 'var(--green)', 'sc-a6': 'var(--gold)',
-  'sc-e1': 'var(--cyan)', 'sc-e2': 'var(--blue)', 'sc-e3': 'var(--teal)', 'sc-e4': 'var(--green)',
-};
-
 const STAGE_LABELS: Record<string, string> = {
   'Gold Impl': 'Gold Implementation',
   'Genie Opt': 'Genie Optimization',
@@ -135,7 +122,7 @@ export const stageLabel = (st: NavStage) => STAGE_LABELS[st.label] ?? st.label;
 export const TYPE_INFO: Record<string, { label: string; color: string; meaning: string }> = {
   orchestrator: { label: 'Orchestrator', color: 'var(--purple)', meaning: 'Leads a stage and calls its steps in order.' },
   worker: { label: 'Worker', color: 'var(--gold)', meaning: 'One focused step inside a stage.' },
-  common: { label: 'Shared', color: 'var(--green)', meaning: 'Standards every stage loads, like naming and asset bundles.' },
+  common: { label: 'Shared', color: 'var(--green)', meaning: 'Standards every stage loads, like naming and automation bundles.' },
   entry: { label: 'Entry point', color: 'var(--cyan)', meaning: 'Where the coding assistant starts reading.' },
 };
 
@@ -192,9 +179,13 @@ export function canCopyPrompt(skill: NavSkill): boolean {
   return !!skill.prompt && skill.component !== 'gaccel';
 }
 
-export const MODULE_MAP: Record<string, AcademyModule> = Object.fromEntries(ACADEMY.map((m) => [m.id, m]));
+// Use the original template IDs for deep links, skill associations and saved progress.
+// The raw template lessons are checked for drift in tests, not shipped alongside the reviewed ones.
+export const MODULE_MAP: Record<string, Lesson> = Object.fromEntries(
+  Object.entries({ ...appLessons, ...dataLessons, ...aiLessons }).map(([id, lesson]) => [id, { id, ...lesson }])
+);
 
-export function moduleFor(skill: NavSkill): AcademyModule | undefined {
+export function moduleFor(skill: NavSkill): Lesson | undefined {
   return skill.platform ? MODULE_MAP[skill.platform] : undefined;
 }
 
@@ -210,7 +201,7 @@ export interface TourMeta {
 const TOUR_COPY: Record<TourId, Omit<TourMeta, 'id'>> = {
   a: { title: 'Schema to Production', outcome: 'All 9 data stages, from a schema CSV to GenAI agents.', color: 'var(--purple)' },
   b: { title: 'PRD to Deployed App', outcome: 'Build and deploy a Databricks App through the AppKit lifecycle.', color: 'var(--green)' },
-  c: { title: 'The Full Picture', outcome: 'Where the data pipeline meets the application layer.', color: 'var(--cyan)' },
+  c: { title: 'The Full Picture', outcome: 'Follow data from its source through a pipeline and into a working app.', color: 'var(--cyan)' },
   d: { title: 'App to Agent', outcome: 'Tools, memory, and auth, then evaluate, deploy, and monitor with MLflow.', color: 'var(--blue)' },
   e: { title: 'Data to Genie Agent', outcome: 'Semantic layer, Genie agent, activation, and the ontology.', color: 'var(--gold)' },
 };
@@ -241,6 +232,7 @@ export function toursForSkill(skillId: string): { tour: TourMeta; step: number }
 
 export const MODULE_ICONS: Record<string, LucideIcon> = {
   apps: AppWindow,
+  aibi: ChartColumn,
   appkit: Boxes,
   lakebase: Database,
   sdp: Workflow,
@@ -267,44 +259,38 @@ export interface ModuleGroup {
   id: string;
   label: string;
   color: string;
-  modules: AcademyModule[];
+  modules: Lesson[];
 }
 
 const GROUPS: { id: string; label: string; color: string; ids: string[] }[] = [
-  { id: 'start', label: 'Foundations', color: 'var(--cyan)', ids: ['skills'] },
+  { id: 'start', label: 'Foundations', color: 'var(--cyan)', ids: ['skills', 'uc'] },
   { id: 'apps', label: 'Build apps', color: 'var(--green)', ids: ['apps', 'appkit', 'lakebase', 'asset-bundles'] },
   { id: 'data', label: 'Data engineering', color: 'var(--purple)', ids: ['medallion', 'sdp', 'dq-expectations', 'lakehouse-monitoring'] },
-  { id: 'gov', label: 'Governance and semantics', color: 'var(--teal)', ids: ['uc', 'metric-views', 'genie'] },
+  { id: 'gov', label: 'Analytics', color: 'var(--teal)', ids: ['metric-views', 'aibi', 'genie'] },
   {
     id: 'ai',
     label: 'AI and agents',
     color: 'var(--blue)',
-    ids: ['genai-agents', 'ml-pipelines', 'agent-memory', 'agent-auth', 'knowledge-assistant', 'mlflow-eval', 'agent-monitoring'],
+    ids: ['ml-pipelines', 'genai-agents', 'agent-auth', 'agent-memory', 'knowledge-assistant', 'mlflow-eval', 'agent-monitoring'],
   },
 ];
 
-export const MODULE_GROUPS: ModuleGroup[] = (() => {
-  const used = new Set<string>();
-  const groups = GROUPS.map((g) => {
-    const modules = g.ids.map((id) => MODULE_MAP[id]).filter(Boolean);
-    modules.forEach((m) => used.add(m.id));
-    return { id: g.id, label: g.label, color: g.color, modules };
-  }).filter((g) => g.modules.length);
-  const rest = ACADEMY.filter((m) => !used.has(m.id));
-  if (rest.length) groups.push({ id: 'more', label: 'More', color: 'var(--sn-text-dim)', modules: rest });
-  return groups;
-})();
+export const MODULE_GROUPS: ModuleGroup[] = GROUPS.map(({ ids, ...group }) => ({
+  ...group,
+  modules: ids.map((id) => MODULE_MAP[id]),
+}));
 
 /** Modules in reading order (group order). */
-export const MODULE_ORDER: AcademyModule[] = MODULE_GROUPS.flatMap((g) => g.modules);
+export const MODULE_ORDER = MODULE_GROUPS.flatMap((g) => g.modules);
 
 export function groupOfModule(id: string): ModuleGroup | undefined {
   return MODULE_GROUPS.find((g) => g.modules.some((m) => m.id === id));
 }
 
-export function moduleMinutes(m: AcademyModule): number {
-  const words = plainText(m.content).split(' ').length;
-  return Math.max(2, Math.round(words / 200) + (m.quiz?.length ? 1 : 0));
+export function moduleMinutes(m: Lesson): number {
+  const words = plainText(m.sections.map((s) => s.body).join(' ')).split(' ').length;
+  // Reading at ~200 wpm plus time for the worked example and knowledge check.
+  return Math.ceil(words / 200 + 1 + m.quiz.length * 0.5);
 }
 
 export function relatedSkills(moduleId: string): NavSkill[] {
@@ -314,17 +300,9 @@ export function relatedSkills(moduleId: string): NavSkill[] {
 // ---------------------------------------------------------------- What's new
 
 export const NEW_SKILLS = new Set(NAV_META.newSkillIds);
-export const NEW_MODULES = new Set(NAV_META.newModuleIds);
 export const NEW_TOURS = new Set<string>(NAV_META.newTourIds);
 
 export const isNewSkill = (id: string) => NEW_SKILLS.has(id);
-
-export function newTracks(): Track[] {
-  return TRACKS.filter((t) => {
-    const all = skillsInTrack(t.id);
-    return all.length > 0 && all.every((s) => NEW_SKILLS.has(s.id));
-  });
-}
 
 // ---------------------------------------------------------------- Local storage
 
