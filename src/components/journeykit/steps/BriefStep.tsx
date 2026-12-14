@@ -61,9 +61,9 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
   const figures = caseFigures(idea);
   const detailedQuestions = (idea.genieQuestions ?? []).filter(q => !!idea.questionDetails?.[q]).length;
   const v2Summary = flow.ideaStudioVersion === 'v2' && (idea.spark?.primaryEntity || shape?.decisionStyle || detailedQuestions > 0) ? (
-    <section className="rounded-2xl border border-primary/25 bg-primary/[0.04] p-4 sm:p-5" aria-label="Decision-Guided summary">
+    <section className="@container/summary min-w-0 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4" aria-label="Decision-Guided summary">
       <p className="text-ui-2xs uppercase tracking-wider font-semibold text-primary">Decision-Guided summary · v2</p>
-      <div className="grid gap-3 mt-3 sm:grid-cols-3">
+      <div className="grid gap-2 mt-3 @2xl/summary:grid-cols-3">
         <div className="rounded-xl border border-border/70 bg-card/70 p-3">
           <p className="flex items-center gap-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground"><Crosshair className="w-3.5 h-3.5" /> Decision grain</p>
           <p className="text-ui-sm font-medium text-foreground mt-1">{idea.spark?.primaryEntity || 'Defined in the brief'}</p>
@@ -134,18 +134,20 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
   const approved = idea.approved.includes('brief');
   if (approved && !streaming && !flow.readOnly) {
     return (
-      <div className="space-y-8 relative">
-        {v2Summary}
-        <InlineBusinessCase flow={flow} onOpenFull={() => setCaseOpen(true)} />
+      <div className="relative grid grid-cols-1 items-start gap-4 @6xl/step:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @6xl/step:gap-5">
+        <div className="col-span-full min-w-0 space-y-4">
+          {v2Summary}
+          <InlineBusinessCase flow={flow} onOpenFull={() => setCaseOpen(true)} />
+        </div>
 
-        <details className="group rounded-2xl border border-border bg-card/60">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-ui-sm font-medium text-foreground">
+        <details className="group col-span-full min-w-0 rounded-2xl border border-border bg-card/60">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-ui-sm font-medium text-foreground">
             <FileText className="w-4 h-4 text-primary" />
             View the source brief
             <ChevronDown className="w-4 h-4 ml-auto text-muted-foreground transition-transform group-open:rotate-180" />
           </summary>
-          <div className="border-t border-border px-5 py-5">
-            <div className="prose-sm max-w-none">
+          <div className="border-t border-border p-4">
+            <div className="prose-sm max-w-[85ch]">
               <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</ReactMarkdown>
             </div>
             <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-border/60">
@@ -165,11 +167,11 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
           </div>
         </details>
 
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-6" aria-label="Quality score">
+        <section className="min-w-0 rounded-2xl border border-border bg-card p-4 @2xl/step:p-5" aria-label="Quality score">
           <Scorecard idea={idea} editable autoScore onRaise={flow.setViewStep} />
         </section>
 
-        <section className="rounded-3xl border border-primary/25 bg-primary/[0.04] p-5 sm:p-6 space-y-4" aria-label="Next actions">
+        <section className="@container/outcome min-w-0 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4 @2xl/step:p-5 space-y-4" aria-label="Next actions">
           <div>
             <p className="text-ui-xl font-semibold text-foreground">{canOpenExistingBuild ? 'Your existing build is ready' : reviewApproved ? 'Approved and ready to build' : review?.status === 'pending' ? 'Pending approval' : review?.status === 'changes_requested' ? 'Changes requested' : review?.status === 'rejected' ? 'Not approved yet' : 'Choose what happens next'}</p>
             <p className="text-ui-sm text-muted-foreground mt-1">
@@ -185,7 +187,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
                     ? `${personName(review.reviewer)}: ${review.note || 'Edit the idea using the journey steps, then resubmit the new revision.'}`
                     : 'Park the idea for later, or submit the one-pager and business case for required approval.'}
             </p>
-            {review && review.status !== 'draft' && <ApprovalTracker idea={idea} building={building} size="md" className="mt-4" />}
+            {review && review.status !== 'draft' && <ApprovalTracker idea={idea} building={building} size="md" className="mt-4 flex-wrap" />}
           </div>
           {canOpenExistingBuild || reviewApproved ? (
             <button onClick={goBuild} className="w-full flex items-center justify-center gap-2 min-h-12 px-5 py-3 rounded-xl bg-primary text-primary-foreground text-ui-lg font-semibold shadow-sm hover:opacity-90 active:scale-[0.99]">
@@ -194,7 +196,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : review?.status === 'changes_requested' || review?.status === 'rejected' ? (
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex flex-col @xl/outcome:flex-row gap-2">
               {review.note?.trim() && (
                 <button
                   onClick={() => flow.run('brief', `Apply reviewer feedback: ${review.note}`)}
@@ -203,7 +205,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
                   <Sparkles className="w-4 h-4" /> Apply reviewer notes with AI
                 </button>
               )}
-              <button onClick={() => flow.setViewStep('spark')} className={`${review.note?.trim() ? 'sm:px-5 bg-secondary text-foreground hover:bg-secondary/80' : 'w-full bg-primary text-primary-foreground hover:opacity-90'} flex items-center justify-center gap-2 min-h-12 px-5 py-3 rounded-xl text-ui-lg font-semibold shadow-sm active:scale-[0.99]`}>
+              <button onClick={() => flow.setViewStep('spark')} className={`${review.note?.trim() ? 'bg-secondary text-foreground hover:bg-secondary/80' : 'w-full bg-primary text-primary-foreground hover:opacity-90'} flex items-center justify-center gap-2 min-h-12 px-5 py-3 rounded-xl text-ui-lg font-semibold shadow-sm active:scale-[0.99]`}>
                 <Pencil className="w-4 h-4" /> Revise the idea
               </button>
             </div>
@@ -220,7 +222,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
               <Send className="w-4 h-4" /> Submit for approval
             </button>
           )}
-          <div className="flex items-center justify-center gap-5 pt-1 text-ui-sm">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-1 text-ui-sm">
             <button onClick={flow.pivot} className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
               <Shuffle className="w-4 h-4" /> Pivot this idea
             </button>
@@ -254,15 +256,15 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
   }
 
   return (
-    <div className="space-y-5 relative">
-      <div className="flex items-center gap-4 rounded-2xl border border-border bg-card/60 px-5 py-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-ui-lg font-semibold text-foreground truncate">{idea.title}</p>
-          {shape && <p className="text-ui-sm text-muted-foreground truncate">{shape.title}</p>}
+    <div className="space-y-4 relative">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-card/60 px-4 py-3">
+        <div className="min-w-0 flex-auto basis-72">
+          <p className="text-ui-lg font-semibold text-foreground">{idea.title}</p>
+          {shape && <p className="text-ui-sm text-muted-foreground">{shape.title}</p>}
         </div>
         {figures && (
           <span
-            className="flex-shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-ui-xs font-semibold"
+            className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-ui-xs font-semibold"
             title={`${money(figures.hard)} hard and ${money(figures.soft)} soft dollars a year. Pilot: ${money(figures.pilot.value)} a year.`}
           >
             ~{money(figures.value.expected)} a year{figures.rollout ? ` across ${units(figures.rollout.units, figures.rollout.unit)}` : ''}
@@ -270,8 +272,6 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
         )}
         <PersonaStack names={personas} />
       </div>
-
-      {v2Summary}
 
       {streaming && (
         <div className="flex flex-wrap gap-1.5 animate-fade-in">
@@ -288,18 +288,23 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
         </div>
       )}
 
-      <div className="rounded-2xl border border-border bg-card p-6 prose-sm max-w-none">
-        {text ? (
-          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{visibleText}</ReactMarkdown>
-        ) : (
-          <p className="flex items-center gap-2 text-ui-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Writing your brief…</p>
-        )}
-        {streaming && text && <span className="inline-block w-2 h-4 bg-primary/70 animate-pulse align-middle" />}
-        {collapsed && (
-          <button onClick={() => setFullBrief(true)} className="mt-4 inline-flex items-center gap-1 text-ui-sm font-medium text-primary hover:underline">
-            Show full brief ({sections.length - PREVIEW_SECTIONS} more sections) <ChevronDown className="w-4 h-4" />
-          </button>
-        )}
+      <div className={`grid grid-cols-1 items-start gap-4 ${v2Summary ? '@5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-5' : ''}`}>
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-4 @2xl/step:p-5">
+          <div className="prose-sm max-w-[85ch]">
+            {text ? (
+              <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{visibleText}</ReactMarkdown>
+            ) : (
+              <p className="flex items-center gap-2 text-ui-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Writing your brief…</p>
+            )}
+            {streaming && text && <span className="inline-block w-2 h-4 bg-primary/70 animate-pulse align-middle" />}
+            {collapsed && (
+              <button onClick={() => setFullBrief(true)} className="mt-4 inline-flex items-center gap-1 text-ui-sm font-medium text-primary hover:underline">
+                Show full brief ({sections.length - PREVIEW_SECTIONS} more sections) <ChevronDown className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+        {v2Summary}
       </div>
 
       {!streaming && idea.brief && (
@@ -366,7 +371,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
           )}
 
           {flow.readOnly ? (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-primary/25 bg-primary/[0.05] p-5">
+            <div className="flex flex-col @3xl/step:flex-row @3xl/step:items-center gap-4 rounded-2xl border border-primary/25 bg-primary/[0.05] p-4">
               <div className="flex-1 min-w-0">
                 <p className="text-ui-base font-semibold text-foreground">That is the whole journey</p>
                 <p className="text-ui-sm text-muted-foreground">Open the business case 1-pager to see what your sponsor gets, or make this sample yours to change it and build it.</p>

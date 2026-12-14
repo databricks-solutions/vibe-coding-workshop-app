@@ -20,7 +20,7 @@ const IdeateApp = lazy(() => import('./components/ideate/IdeateApp'));
 // Insights is an opt-in, simpler view of the workflow; lazy so the default view's bundle is unchanged.
 const InsightsFlow = lazy(() => import('./components/insights/InsightsFlow'));
 import { ViewModeToggle } from './components/insights/ViewModeToggle';
-import type { InsightsSetup } from './components/insights/types';
+import type { GuidedWorkspace, InsightsSetup } from './components/insights/types';
 import { isInsightsSession, useWorkflowViewMode, type WorkflowViewMode } from './hooks/useWorkflowViewMode';
 import { useIdeas } from './components/journeykit/engine/useIdeas';
 import { buildContext } from './components/journeykit/engine/ideaContext';
@@ -60,16 +60,9 @@ export default function App() {
   const [showConfigHint, setShowConfigHint] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
 
-  // Sidebar collapse state (persisted in localStorage)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    return localStorage.getItem('sidebar-collapsed') === 'true';
-  });
-  const toggleSidebar = () => {
-    setSidebarCollapsed(prev => {
-      localStorage.setItem('sidebar-collapsed', String(!prev));
-      return !prev;
-    });
-  };
+  const [workspace, setWorkspace] = useState<GuidedWorkspace | null>(null);
+  const [preferRail, setPreferRail] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
+  const [expandedInFlow, setExpandedInFlow] = useState(false);
 
   // Mobile sidebar overlay state (for screens < md)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -375,6 +368,20 @@ export default function App() {
       .catch(err => console.error('Error saving the session view:', err));
   }, [readOnly, sessionId]);
   const [viewMode, setViewMode, adoptSessionView, switchViewMode, syncSessionView] = useWorkflowViewMode(persistView);
+  const guided = location.pathname === '/' && viewMode === 'insights' ? workspace : null;
+  const inFlow = !!guided || /^\/ideate\/[^/]+/.test(location.pathname);
+  // A manual expansion belongs to this visit, not the saved home-page preference.
+  if (!inFlow && expandedInFlow) setExpandedInFlow(false);
+  const sidebarCollapsed = inFlow ? !expandedInFlow : preferRail;
+  const toggleSidebar = () => {
+    if (inFlow) {
+      setExpandedInFlow(!expandedInFlow);
+    } else {
+      localStorage.setItem('sidebar-collapsed', String(!preferRail));
+      setPreferRail(!preferRail);
+    }
+  };
+  const progress = viewMode === 'technical' ? sidebarProgress : guided;
 
   // Session loading state - for professional loading overlay
   const [isSessionLoading, setIsSessionLoading] = useState(true);
@@ -1895,10 +1902,10 @@ export default function App() {
                 </div>
               )}
 
-              {/* Header Bar - Clean minimal styling */}
-              <div className="sticky top-0 z-10 bg-card/90 backdrop-blur-md border-b border-border px-3 sm:px-6 xl:px-10 2xl:px-14 py-3">
-                <div className="max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+              {/* The active journey owns sticky navigation; avoid two bars pinned at top: 0. */}
+              <header className={`@container/studio ${guided ? 'relative' : 'sticky top-0'} z-10 focus-within:z-30 has-[[aria-expanded=true]]:z-30 bg-card/95 backdrop-blur-md border-b border-border px-3 sm:px-6 lg:px-8`}>
+                <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0 flex-[1_1_14rem]">
                     {/* Mobile hamburger button */}
                     <button
                       onClick={() => setMobileSidebarOpen(true)}
@@ -1907,31 +1914,29 @@ export default function App() {
                     >
                       <Menu className="w-5 h-5" />
                     </button>
-                    <Link to="/" className="min-w-0 cursor-pointer">
-                      <h1 className="text-ui-lg sm:text-ui-xl font-semibold text-foreground tracking-tight truncate">V2V: Vibe-to-Value - Vibe Coding Workshop</h1>
-                      <p className="hidden sm:block text-ui-base text-muted-foreground">
-                        {viewMode === 'insights'
-                          ? 'Turn the data you already have into answers your team can trust'
-                          : 'Turning ideas into measurable business outcomes faster with reusable patterns, and guided best practices'}
-                      </p>
+                    <Link to="/" className="min-w-0">
+                      <h1 className="text-ui-lg font-semibold text-foreground tracking-tight">Build Studio</h1>
+                      {!guided && (
+                        <p className="hidden @min-[48rem]/studio:block text-ui-sm text-muted-foreground max-w-[62ch]">
+                          {viewMode === 'insights'
+                            ? 'Turn the data you already have into answers your team can trust'
+                            : 'Turning ideas into measurable business outcomes faster with reusable patterns, and guided best practices'}
+                        </p>
+                      )}
                     </Link>
                   </div>
                   
                   {/* View mode & Session Menu in Header */}
-                  <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 w-full justify-between @min-[36rem]/studio:w-auto @min-[36rem]/studio:justify-end">
                     <ViewModeToggle mode={viewMode} onChange={switchViewMode} />
                     {readOnly ? (
-                      <div className="flex items-center gap-2 text-muted-foreground text-ui-base">
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>
-                          <span className="font-medium text-foreground/80">
-                            {sessionOwner ? sessionOwner.split('@')[0].replace('.', ' ') : 'User'}
-                          </span>
-                          {sessionName && sessionName !== 'New Session' && (
-                            <span className="text-muted-foreground/60"> — {sessionName}</span>
-                          )}
-                          <span className="ml-1.5 text-muted-foreground/50">(read-only)</span>
+                      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-ui-sm">
+                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate max-w-[22cqw]" title={`${sessionOwner ?? ''} ${sessionName ?? ''}`}>
+                          {sessionOwner ? sessionOwner.split('@')[0].replace('.', ' ') : 'User'}
+                          {sessionName && sessionName !== 'New Session' && ` — ${sessionName}`}
                         </span>
+                        <span className="whitespace-nowrap">Read only</span>
                       </div>
                     ) : (
                       <HeaderSessionMenu
@@ -1941,8 +1946,9 @@ export default function App() {
                         shareUrl={shareUrl}
                         isSaving={isSaving}
                         currentUser={currentUser}
-                        completedSteps={sidebarProgress.completed}
-                        totalSteps={sidebarProgress.total}
+                        completedSteps={progress?.completed ?? 0}
+                        totalSteps={progress?.total ?? 0}
+                        showProgress={viewMode === 'technical' || guided?.phase === 'build'}
                         onSave={() => setShowSaveDialog(true)}
                         onLoadSession={() => setShowSessionList(true)}
                         onNewSession={() => setShowNewSessionConfirm(true)}
@@ -1951,15 +1957,16 @@ export default function App() {
                     )}
                   </div>
                 </div>
-              </div>
+              </header>
               
               {/* Content Area */}
-              <div className="p-3 sm:p-6 xl:px-10 2xl:px-14">
-                <div className="max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto">
-                  {linkedIdea && !isSessionLoading && <BuildLinkBar idea={linkedIdea} readOnly={readOnly} />}
+              <div className={guided ? 'px-3 sm:px-6 lg:px-8 py-2' : 'p-3 sm:p-6 xl:px-10 2xl:px-14'}>
+                <div className={guided ? 'max-w-[1440px] mx-auto' : 'max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto'}>
+                  {linkedIdea && !isSessionLoading && guided?.phase !== 'idea' && <BuildLinkBar idea={linkedIdea} readOnly={readOnly} />}
                   {viewMode === 'insights' ? (
                     <Suspense fallback={<PageLoader label="Loading Idea-to-Build…" />}>
                       <InsightsFlow
+                        onWorkspaceChange={setWorkspace}
                         sessionId={sessionId}
                         isSessionLoaded={!isSessionLoading}
                         readOnly={readOnly}

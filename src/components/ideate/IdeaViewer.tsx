@@ -36,8 +36,8 @@ function IdeaView({ ideaId, onOpenMobileNav }: { ideaId: string; onOpenMobileNav
   }, [ideaId]);
 
   const header = (
-    <div className="sticky top-0 z-10 bg-card/90 backdrop-blur-md border-b border-border px-4 sm:px-6 py-3">
-      <div className="max-w-3xl mx-auto flex items-center gap-3">
+    <div className="sticky top-0 z-10 bg-card/95 backdrop-blur-md border-b border-border px-3 sm:px-6 lg:px-8 py-2.5">
+      <div className="max-w-[1440px] mx-auto flex items-center gap-2">
         {onOpenMobileNav && (
           <button onClick={onOpenMobileNav} className="md:hidden p-2 -ml-2 rounded-lg hover:bg-secondary" aria-label="Open navigation">
             <Menu className="w-5 h-5" />
@@ -46,6 +46,7 @@ function IdeaView({ ideaId, onOpenMobileNav }: { ideaId: string; onOpenMobileNav
         <Link to="/leaderboard?tab=insights" className="flex items-center gap-1 text-ui-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="w-4 h-4" /> Leaderboard
         </Link>
+        <span className="hidden sm:block border-l border-border pl-3 text-ui-base font-semibold">Idea Studio</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-ui-xs text-muted-foreground"><Eye className="w-3.5 h-3.5" /> Read only</span>
       </div>
     </div>

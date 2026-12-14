@@ -14,7 +14,7 @@ export function ChapterRail({ moments: all = MOMENTS, activeStep, isDone, reacha
   const activeChapter = all.find(m => m.step === activeStep)?.chapter;
 
   return (
-    <nav aria-label="Chapters" className="grid grid-cols-4 gap-2 sm:gap-4">
+    <nav aria-label="Chapters" className="grid grid-cols-2 @2xl:grid-cols-4 gap-x-4 gap-y-2">
       {CHAPTERS.map((chapter, ci) => {
         const moments = momentsIn(chapter.id, all);
         const doneCount = moments.filter(m => isDone(m.step)).length;
@@ -24,7 +24,7 @@ export function ChapterRail({ moments: all = MOMENTS, activeStep, isDone, reacha
         const firstIdx = all.findIndex(m => m.step === firstOpen.step);
         const reachable = firstIdx <= reachableUpTo;
         return (
-          <div key={chapter.id} className="min-w-0">
+          <div key={chapter.id} className="flex min-w-0 flex-col justify-between">
             <button
               disabled={!reachable}
               onClick={() => onSelect(firstOpen.step)}
@@ -34,13 +34,13 @@ export function ChapterRail({ moments: all = MOMENTS, activeStep, isDone, reacha
                 {complete ? (
                   <span className="flex items-center justify-center w-3.5 h-3.5 rounded-full bg-emerald-500 text-white"><Check className="w-2.5 h-2.5" strokeWidth={3.5} /></span>
                 ) : null}
-                <span className="hidden sm:inline">Chapter</span> {ci + 1}
+                <span className="sr-only @sm:not-sr-only">Chapter</span> {ci + 1}
               </p>
-              <p className={`mt-0.5 text-ui-md font-semibold truncate ${active ? 'text-foreground' : 'text-muted-foreground'} ${active ? '' : 'hidden sm:block'}`}>
+              <p className={`mt-0.5 text-ui-md leading-snug font-semibold ${active ? 'text-foreground' : 'text-muted-foreground'}`}>
                 {chapter.title}
               </p>
             </button>
-            <div className="flex gap-1 mt-2.5">
+            <div className="flex gap-1 mt-1">
               {moments.map(m => {
                 const idx = all.findIndex(x => x.step === m.step);
                 const done = isDone(m.step);

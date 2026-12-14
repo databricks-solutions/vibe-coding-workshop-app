@@ -21,7 +21,7 @@ export function BusinessCasePage({ onOpenMobileNav }: { onOpenMobileNav?: () => 
                 <Menu className="w-5 h-5" />
               </button>
             )}
-            <Link to={`/ideate/${ideaId}`} className="flex items-center gap-1 text-ui-sm text-muted-foreground hover:text-foreground">
+            <Link to={`/ideate/${ideaId}`} aria-label="Back to brief" className="flex items-center gap-1 py-1.5 text-ui-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Back to brief</span>
             </Link>
           </>

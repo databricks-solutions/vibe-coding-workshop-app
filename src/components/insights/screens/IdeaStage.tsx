@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, CloudOff } from 'lucide-react';
 import {
-  IdeaStepNav, IdeaStepStage, IdeaTools, JourneyScreen, MAX_GENIE_QUESTIONS, PrimaryButton, QuestionListEditor, ideaProgressSteps, showsTrailhead, useIdeaFlow,
+  BuildLinkBar, IdeaStepNav, IdeaStepStage, IdeaTools, JourneyScreen, MAX_GENIE_QUESTIONS, PrimaryButton, QuestionListEditor, ideaProgressSteps, showsTrailhead, useIdeaFlow,
   type IdeaFlow, type StepKey,
 } from '../../journeykit';
 import { INDUSTRY_IDEAS } from '../journey';
@@ -22,8 +22,9 @@ export function IdeaStage({ ideaId, industryId, tools, onBackFromFirst, onChange
   return (
     <JourneyScreen
       sticky
+      width="embedded"
+      header={<BuildLinkBar idea={flow.idea} readOnly={flow.readOnly} ideaTools={<>{tools}<IdeaTools flow={flow} /></>} />}
       navigation={showsTrailhead(flow.idea, flow.readOnly) ? undefined : <IdeaStepNav steps={ideaProgressSteps(flow.idea, flow.viewStep)} onSelectStep={k => flow.setViewStep(k as StepKey)} />}
-      tools={<>{tools}<IdeaTools flow={flow} /></>}
     >
       <IdeaStepStage
         flow={flow}

@@ -27,11 +27,13 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-1.5">
+    <div className={`grid grid-cols-1 items-start gap-4 ${q && trail.length ? '@5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-x-5' : ''}`}>
+      <div className="col-span-full flex items-center gap-1.5">
         {questions.map((x, i) => (
           <button
             key={x.id}
+            aria-label={`Question ${i + 1}: ${x.question}`}
+            aria-current={i === active ? 'step' : undefined}
             disabled={flow.readOnly}
             onClick={() => idea.answers[x.id] && setEditing(i)}
             className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -39,10 +41,8 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
             }`}
           />
         ))}
-        <span className="ml-2 text-ui-xs text-muted-foreground">{answeredCount} of {questions.length}</span>
+        <span className="ml-2 shrink-0 text-ui-xs text-muted-foreground">{answeredCount} of {questions.length}</span>
       </div>
-
-      {q && <AnswerTrail items={trail} activeIndex={editing} onEdit={setEditing} />}
 
       {q && (
         <QuestionCard
@@ -68,6 +68,8 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
         />
       )}
 
+      {q && <AnswerTrail items={trail} activeIndex={editing} onEdit={setEditing} />}
+
       {!q && flow.loading === 'followup' && (
         <p className="flex items-center gap-2 text-ui-sm text-muted-foreground animate-fade-in">
           <Loader2 className="w-4 h-4 animate-spin" /> Checking your answers for anything unclear…
@@ -75,7 +77,7 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
       )}
 
       {!q && flow.loading !== 'followup' && (
-        <div className="space-y-5 animate-slide-up-fade">
+        <div className="space-y-4 animate-slide-up-fade">
           {idea.workflow && idea.workflow.length >= 2 && (
             <WorkflowPlayback
               workflow={idea.workflow}
@@ -86,7 +88,7 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
           )}
           <div className="space-y-2">
             <p className="text-ui-2xs uppercase tracking-wider font-semibold text-emerald-400">All set. Here's what you told me</p>
-            <div className={idea.workflow && idea.workflow.length >= 2 ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2'}>
+            <div className="grid gap-2 @2xl/step:grid-cols-2 @6xl/step:grid-cols-3">
               {questions.map((x, i) => (
                 <button
                   key={x.id}

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useLayoutEffect, useRef } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import type { ProgressStep } from './JourneyProgress';
 
@@ -14,25 +14,37 @@ const SHORT: Record<string, string> = {
 
 /** The one persistent navigator for the seven Idea steps. */
 export function IdeaStepNav({ steps, onSelectStep }: { steps: ProgressStep[]; onSelectStep: (key: string) => void }) {
+  const stripRef = useRef<HTMLElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
   const currentKey = steps.find(step => step.state === 'current')?.key;
-  useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const active = activeRef.current;
+    if (!strip || !active) return;
+    // Only move the strip, never the page, including during sidebar transitions.
+    const center = () => {
+      strip.scrollLeft = active.offsetLeft + (active.offsetWidth - strip.clientWidth) / 2;
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [currentKey]);
 
   return (
     <nav
+      ref={stripRef}
       aria-label="Idea steps"
-      className="w-full overflow-x-auto [scrollbar-width:none] rounded-2xl border border-border/80 bg-card studio-sheet p-1.5"
+      className="relative w-full overflow-x-auto overscroll-x-contain [scrollbar-width:thin] rounded-xl border border-border/80 bg-card p-1"
     >
-      <ol className="flex min-w-[780px] items-center gap-0.5">
+      <ol className="flex min-w-max items-center gap-0.5">
         {steps.map((step, index) => {
           const current = step.state === 'current';
           const done = step.completed || step.state === 'done';
           const reachable = !step.disabled;
           return (
             <Fragment key={step.key}>
-              <li className="flex-1 min-w-0">
+              <li className="grow shrink-0">
                 <button
                   ref={current ? activeRef : undefined}
                   type="button"
@@ -42,14 +54,14 @@ export function IdeaStepNav({ steps, onSelectStep }: { steps: ProgressStep[]; on
                   aria-label={`Step ${index + 1} of ${steps.length}: ${step.label}${done ? ', complete' : current ? ', current' : step.disabled ? ', locked' : ''}`}
                   title={step.label}
                   style={current ? { backgroundColor: 'var(--brand-spark-soft)' } : undefined}
-                  className={`group relative flex h-12 w-full items-center gap-2.5 rounded-xl px-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 ${
+                  className={`group relative flex h-10 w-full items-center justify-center gap-1.5 rounded-lg px-2 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
                     current
                       ? 'text-foreground'
                       : done
                         ? 'text-foreground hover:bg-secondary/50'
                         : reachable
                           ? 'text-muted-foreground hover:bg-secondary/45 hover:text-foreground'
-                          : 'text-muted-foreground/45'
+                          : 'text-muted-foreground'
                   } disabled:cursor-default`}
                 >
                   {current && (
@@ -73,22 +85,8 @@ export function IdeaStepNav({ steps, onSelectStep }: { steps: ProgressStep[]; on
                   >
                     {done && !current ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : index + 1}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={`block truncate text-ui-xs leading-tight ${
-                        current ? 'font-semibold text-foreground' : done ? 'font-medium text-foreground' : 'font-medium'
-                      }`}
-                    >
-                      {SHORT[step.key] ?? step.label}
-                    </span>
-                    {current && (
-                      <span
-                        className="block truncate text-ui-3xs font-medium mt-0.5"
-                        style={{ color: 'var(--brand-spark)' }}
-                      >
-                        You are here
-                      </span>
-                    )}
+                  <span className={`text-ui-sm ${current ? 'font-semibold' : 'font-medium'}`}>
+                    {SHORT[step.key] ?? step.label}
                   </span>
                 </button>
               </li>

@@ -139,7 +139,7 @@ export function ErrorState({ message, onRetry, onBack }: { message: string; onRe
     <div className="rounded-2xl border border-border bg-card p-8 text-center space-y-4">
       <p className="text-ui-lg font-semibold text-foreground">{message}</p>
       <p className="text-ui-sm text-muted-foreground">You can try again, or go back and pick another way to bring in data.</p>
-      <div className="flex justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <SecondaryButton onClick={onRetry}><RefreshCw className="w-4 h-4" /> Try again</SecondaryButton>
         <GhostButton onClick={onBack}>Choose another option</GhostButton>
       </div>
@@ -152,15 +152,19 @@ export function ExplorerHeader({ eyebrow, title, picker, why, description, pill 
   eyebrow: string; title: string; picker?: ReactNode; why?: ReactNode; description: string; pill?: ReactNode;
 }) {
   return (
-    <FadeIn delay={0.03} className="space-y-3">
-      <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary/90">{eyebrow}</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground leading-[1.1]">{title}</h1>
-        {picker}
-        {why}
+    <FadeIn delay={0.03} className="relative z-20 grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @5xl:gap-6">
+      <div className="space-y-3">
+        <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary/90">{eyebrow}</p>
+        <h1 className="text-3xl @2xl:text-4xl font-semibold tracking-tight text-foreground leading-[1.1]">{title}</h1>
+        <p className="text-ui-lg text-muted-foreground max-w-2xl leading-relaxed">{description}</p>
+        {pill}
       </div>
-      <p className="text-ui-lg text-muted-foreground max-w-2xl leading-relaxed">{description}</p>
-      {pill}
+      {(picker || why) && (
+        <div className="max-w-[35rem] space-y-2">
+          {picker}
+          {why}
+        </div>
+      )}
     </FadeIn>
   );
 }
@@ -183,9 +187,9 @@ function TrustStrip({ digest, note }: { digest: BlueprintDigest; note: string })
   ];
   return (
     <div className="rounded-2xl border border-border bg-card overflow-hidden">
-      <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-border/70">
+      <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-px bg-border/70">
         {tiles.map(t => (
-          <div key={t.l} className="px-4 py-3">
+          <div key={t.l} className="bg-card px-4 py-3">
             <p className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">{t.v.toLocaleString()}</p>
             <p className="text-ui-xs text-muted-foreground">{t.l}</p>
           </div>
@@ -205,7 +209,7 @@ function TrustStrip({ digest, note }: { digest: BlueprintDigest; note: string })
         {trust.sensitiveFields > 0 && <span>{trust.sensitiveFields} sensitive fields labelled</span>}
         {subdomains > 0 && <span>{subdomains} subdomain{subdomains === 1 ? '' : 's'}</span>}
         {provenance && <span>{provenance}</span>}
-        <span className="sm:ml-auto">{note}</span>
+        <span className="@2xl:ml-auto">{note}</span>
       </div>
     </div>
   );
@@ -341,7 +345,7 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
   const unc = copy.uncovered(uncovered, recipes.length);
   return (
     <>
-      <div className="space-y-6">
+      <div className="space-y-4 @3xl:space-y-6">
         {(fit.failed || (fitData?.mode === 'tables' && !fit.refining)) && !initial && (
           <FadeIn className="flex items-start gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.05] px-4 py-3">
             <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0 text-amber-500" />
@@ -375,10 +379,10 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
         <FadeIn delay={0.07}><TrustStrip digest={d} note={copy.trustNote} /></FadeIn>
 
         {veryLow ? (
-          <FadeIn delay={0.08} className="rounded-2xl border border-rose-500/40 bg-rose-500/[0.06] px-4 py-4 sm:px-5">
+          <FadeIn delay={0.08} className="rounded-2xl border border-rose-500/40 bg-rose-500/[0.06] p-4 @xl:px-5">
             <div role="alert" className="flex items-start gap-3">
               <OctagonAlert className="w-5 h-5 mt-0.5 text-rose-500 shrink-0" />
-              <div className="flex-1 min-w-0 space-y-2 text-ui-sm leading-relaxed">
+              <div className="flex-1 min-w-0 max-w-[80ch] space-y-2 text-ui-sm leading-relaxed">
                 <p className="text-ui-md font-semibold text-foreground">
                   Very low match: {answered} of {recipes.length} question{recipes.length === 1 ? '' : 's'} answered. We recommend you do not proceed.
                 </p>
@@ -427,8 +431,8 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={lens} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
             {lens === 'answers' && (
-              <div className="space-y-3">
-                <p className="text-ui-sm text-muted-foreground">{copy.answersIntro}</p>
+              <div className="grid grid-cols-1 @6xl:grid-cols-2 gap-4">
+                <p className="col-span-full max-w-[80ch] text-ui-sm text-muted-foreground">{copy.answersIntro}</p>
                 {recipes.map((r, i) => (
                   <AnswerRecipe
                     key={r.question}
@@ -442,7 +446,7 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
                   />
                 ))}
                 {d.starterQuestions.length > 0 && (
-                  <div className="rounded-2xl bg-secondary/30 border border-border/60 p-4 sm:p-5">
+                  <div className="col-span-full rounded-2xl bg-secondary/30 border border-border/60 p-4 @xl:p-5">
                     <p className="text-ui-sm font-semibold text-foreground">Also answerable out of the box</p>
                     <div className="flex flex-wrap gap-1.5 mt-2.5">
                       {d.starterQuestions.slice(0, 8).map(s => (
@@ -463,9 +467,11 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
               </div>
             )}
             {lens === 'map' && (
-              <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
-                <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
-                  <DataMap digest={d} focus={focus} supporting={focus.filter(a => notes[a]?.role === 'supporting')} matched={matchedAreas} selected={selectedArea} onSelect={setSelectedArea} />
+              <div className="grid grid-cols-1 @5xl:grid-cols-[minmax(0,1fr)_clamp(21rem,32cqi,26rem)] gap-4 @5xl:gap-6 items-start">
+                <div className="min-w-0 rounded-2xl border border-border bg-card p-3 @xl:p-4">
+                  <div className="overflow-x-auto [&>svg]:min-w-[35rem]">
+                    <DataMap digest={d} focus={focus} supporting={focus.filter(a => notes[a]?.role === 'supporting')} matched={matchedAreas} selected={selectedArea} onSelect={setSelectedArea} />
+                  </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-1 text-ui-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-primary" /> in your Genie</span>
                     {focus.some(a => notes[a]?.role === 'supporting') && (
@@ -509,8 +515,8 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
         {sourceFooter}
       </div>
 
-      <div className="sticky bottom-4 z-30">
-        <div className="rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="@3xl:[@media(min-height:36rem)]:sticky bottom-4 z-10">
+        <div className="rounded-2xl border border-border bg-card/95 backdrop-blur shadow-lg px-4 @xl:px-5 py-3 flex flex-col @3xl:flex-row @3xl:items-center gap-3">
           <div className="flex-1 min-w-0 space-y-1">
             <p className="text-ui-md font-semibold text-foreground">
               {focus.length} area{focus.length === 1 ? '' : 's'} · {focusTables} tables · {pinned.length} KPI{pinned.length === 1 ? '' : 's'}
@@ -519,7 +525,7 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
             {footerStatus}
           </div>
           {veryLow && confirming ? (
-            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <div className="flex flex-wrap items-center gap-2 @3xl:max-w-[55%] @3xl:justify-end">
               <span className="text-ui-sm text-rose-600 dark:text-rose-400 font-medium">Matches are very low. Continue anyway?</span>
               <GhostButton onClick={onBack}><ArrowLeft className="w-4 h-4" /> Go back</GhostButton>
               <SecondaryButton onClick={finish}>Yes, continue</SecondaryButton>
@@ -579,7 +585,7 @@ function FitPanel({ digest, fit, loading, focus, notes, offered, refining, chang
   const needs = fit ? [...fit.needs].sort((a, b) => Number(!!a.gap) - Number(!!b.gap) || Number(a.importance === 'nice') - Number(b.importance === 'nice')) : [];
   const gaps = needs.filter(n => n.gap).length;
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
+    <div className="rounded-2xl border border-border bg-card p-4 @xl:p-5 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-ui-md font-semibold text-foreground">Picked for your use case</p>
         {fit && <span className={`px-2 py-0.5 rounded-full text-ui-xs font-medium ${FIT_LABEL[fit.fit].tone}`}>{FIT_LABEL[fit.fit].text}</span>}
@@ -595,7 +601,7 @@ function FitPanel({ digest, fit, loading, focus, notes, offered, refining, chang
           </button>
         )}
       </div>
-      {fit?.summary && <p className="text-ui-sm text-muted-foreground leading-relaxed -mt-2">{fit.summary}</p>}
+      {fit?.summary && <p className="max-w-[80ch] text-ui-sm text-muted-foreground leading-relaxed -mt-2">{fit.summary}</p>}
 
       {change && (
         <div className="rounded-xl border border-primary/25 bg-primary/[0.04] px-3 py-2.5 space-y-1.5">
@@ -643,7 +649,7 @@ function FitPanel({ digest, fit, loading, focus, notes, offered, refining, chang
             What your use case needs
             <span className="ml-2 font-normal text-muted-foreground">{needs.length - gaps} of {needs.length} {inSource}</span>
           </p>
-          <ul className="grid sm:grid-cols-2 gap-x-5 gap-y-2">
+          <ul className="grid grid-cols-1 @2xl:grid-cols-2 @6xl:grid-cols-3 gap-x-5 gap-y-3">
             {needs.map(n => (
               <li key={n.need} className="flex items-start gap-2 text-ui-sm">
                 {n.gap

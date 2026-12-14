@@ -25,14 +25,14 @@ export function KpiLibrary({ digest, focus, pinned, onTogglePin }: KpiLibraryPro
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row gap-2">
-        <label className="flex-1 flex items-center gap-2 h-10 px-3 rounded-xl border border-border bg-card focus-within:border-primary/40">
+      <div className="flex flex-col @2xl:flex-row gap-2">
+        <label className="@2xl:flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-xl border border-border bg-card focus-within:border-primary/40">
           <Search className="w-4 h-4 text-muted-foreground" />
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder={`Search ${digest.stats.measures.toLocaleString()} measures, e.g. margin, churn, on-time`}
-            className="flex-1 bg-transparent outline-none text-ui-md"
+            className="flex-1 min-w-0 bg-transparent outline-none text-ui-md"
           />
         </label>
         <div className="inline-flex p-1 rounded-xl bg-secondary/60 text-ui-sm">
@@ -49,7 +49,7 @@ export function KpiLibrary({ digest, focus, pinned, onTogglePin }: KpiLibraryPro
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 @2xl:grid-cols-2 @6xl:grid-cols-3 gap-4">
         {kpis.slice(0, 40).map(k => {
           const isPinned = pinnedSet.has(k.id);
           const time = k.slices.find(s => s.kind === 'time');

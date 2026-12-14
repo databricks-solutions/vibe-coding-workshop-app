@@ -239,13 +239,8 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
                 <Menu className="w-5 h-5" />
               </button>
             )}
-            <span
-              className="h-2 w-2 rounded-full flex-shrink-0"
-              style={{ backgroundColor: 'var(--brand-spark)' }}
-              aria-hidden="true"
-            />
-            <span className="inline-flex items-center gap-1.5 text-ui-sm font-semibold tracking-tight text-foreground">
-              <Lightbulb className="w-4 h-4" style={{ color: 'var(--brand-spark)' }} /> Ideate
+            <span className="inline-flex items-center gap-2 text-ui-lg font-semibold tracking-tight text-foreground">
+              <Lightbulb className="w-5 h-5" style={{ color: 'var(--brand-spark)' }} /> Idea Studio
             </span>
             <span className="px-1.5 py-0.5 rounded text-ui-2xs font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-600 dark:text-amber-400">Beta</span>
             {ideaStudioVersion === 'v2' && (

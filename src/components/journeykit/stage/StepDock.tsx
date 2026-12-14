@@ -9,7 +9,10 @@ export interface DockProgress {
 }
 
 interface StepDockProps extends DockProgress {
-  /** Actions on the right: Back, quiet extras and the one primary button. */
+  back?: ReactNode;
+  secondary?: ReactNode;
+  /** Short requirement or next destination, beside the primary action. */
+  note?: ReactNode;
   actions?: ReactNode;
 }
 
@@ -17,7 +20,7 @@ interface StepDockProps extends DockProgress {
  * The sticky action area. Direct step navigation lives at the top; this dock only
  * says where you are and keeps Back/Next/Approve within reach.
  */
-export function StepDock({ steps, beyondLabel, actions }: StepDockProps) {
+export function StepDock({ steps, beyondLabel, back, secondary, note, actions }: StepDockProps) {
   const here = steps.findIndex(s => s.state === 'current');
   const current = steps[Math.max(0, here)];
   const complete = steps.every(s => s.completed);
@@ -29,18 +32,29 @@ export function StepDock({ steps, beyondLabel, actions }: StepDockProps) {
       : beyondLabel ? `Then: ${beyondLabel}` : 'Last required step';
 
   return (
-    <div className="sticky bottom-0 z-20 -mx-3 sm:-mx-4 mt-6 px-3 sm:px-4 py-3 border-t border-border/70 bg-background/90 backdrop-blur-md shadow-[0_-10px_24px_-18px_rgb(0_0_0/0.25)]">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
-        {current && (
-          <p className="flex-1 min-w-0 text-ui-sm" aria-live="polite">
-            <span className="font-semibold text-foreground tabular-nums">
-              {complete ? 'Reviewing ' : ''}Step {here + 1} of {steps.length}
-            </span>
-            <span className="text-muted-foreground"> · {current.label}{current.optional ? ' (optional)' : ''}</span>
-            <span className="hidden md:inline text-muted-foreground/70"> · {helper}</span>
-          </p>
+    <div className="@container/dock [@media(min-height:32rem)]:sticky bottom-0 z-20 mt-5 py-2.5 border-t border-border bg-background/95 backdrop-blur-md shadow-[0_-10px_24px_-18px_rgb(0_0_0/0.25)]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 @2xl/dock:gap-4">
+        {back}
+        <div className="order-first flex w-full min-w-0 items-center gap-2 @2xl/dock:order-none @2xl/dock:flex-1">
+          <div className="flex-1 min-w-0 text-ui-sm text-muted-foreground @4xl/dock:flex @4xl/dock:items-center @4xl/dock:justify-between @4xl/dock:gap-3" aria-live="polite">
+            {current && (
+              <p className={note ? 'hidden @2xl/dock:block' : undefined}>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {complete ? 'Reviewing ' : ''}Step {here + 1} of {steps.length}
+                </span>
+                <span> · {current.label}{current.optional ? ' (optional)' : ''}</span>
+                {(!note || complete) && <span className="hidden @5xl/dock:inline"> · {helper}</span>}
+              </p>
+            )}
+            {note && <p className="font-medium text-foreground @4xl/dock:text-right">{note}</p>}
+          </div>
+          {secondary}
+        </div>
+        {actions && (
+          <div className="ml-auto flex min-w-0 flex-1 @2xl/dock:flex-none items-center justify-end gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:py-2 @max-xl/dock:[&>button]:px-3 @max-xl/dock:[&>button]:text-ui-md [&_svg]:shrink-0">
+            {actions}
+          </div>
         )}
-        {actions && <div className="flex items-center justify-end gap-2 shrink-0">{actions}</div>}
       </div>
     </div>
   );

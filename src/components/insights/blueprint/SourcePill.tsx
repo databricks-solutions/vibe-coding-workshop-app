@@ -29,7 +29,7 @@ export function SourcePill({ source, label, compact = false }: { source: Bluepri
   }, [open]);
 
   return (
-    <div ref={ref} className="relative inline-block max-w-full">
+    <div ref={ref} className="relative w-full max-w-[380px]">
       <button
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
@@ -47,7 +47,7 @@ export function SourcePill({ source, label, compact = false }: { source: Bluepri
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className="absolute z-40 left-0 mt-2 w-[min(92vw,380px)] rounded-2xl border border-border bg-card shadow-xl p-4 space-y-3 text-left"
+            className="absolute z-40 left-0 mt-2 w-full max-h-[60dvh] overflow-auto rounded-2xl border border-border bg-card shadow-xl p-4 space-y-3 text-left"
           >
             <p className="text-ui-sm font-semibold text-foreground">About this source</p>
             <p className="text-ui-sm text-muted-foreground leading-relaxed">
@@ -55,7 +55,7 @@ export function SourcePill({ source, label, compact = false }: { source: Bluepri
               open <span className="text-foreground font-medium">Lakehouse Industry Data Models</span> gallery by Databricks Industry Solutions.
               Nothing here was written for this app.
             </p>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-ui-xs">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-ui-xs">
               <dt className="text-muted-foreground">Repository</dt>
               <dd className="truncate"><SourceLink href={source.repoUrl}>{REPO_SHORT}</SourceLink></dd>
               {source.path && <>

@@ -52,9 +52,9 @@ export function MomentHeader({ moment, moments }: { moment: Moment; moments?: Mo
   const pos = siblings.findIndex(m => m.step === moment.step) + 1;
   const Icon = moment.icon;
   return (
-    <header className="px-6 sm:px-8 pt-6 sm:pt-8 pb-5">
+    <header className="p-4 @xl:p-6 @xl:pb-5">
       <div className="flex items-center gap-3">
-        <span className="flex items-center justify-center w-10 h-10 rounded-xl bg-primary/10 text-primary">
+        <span className="flex shrink-0 items-center justify-center w-10 h-10 rounded-xl bg-primary/10 text-primary">
           <Icon className="w-5 h-5" />
         </span>
         <p className="text-ui-sm text-muted-foreground">
@@ -65,7 +65,7 @@ export function MomentHeader({ moment, moments }: { moment: Moment; moments?: Mo
           about {moment.minutes} min
         </p>
       </div>
-      <h2 className="mt-5 text-2xl sm:text-[1.75rem] font-semibold tracking-tight text-foreground leading-tight">{moment.title}</h2>
+      <h2 className="mt-4 text-2xl @xl:text-[1.75rem] font-semibold tracking-tight text-foreground leading-tight">{moment.title}</h2>
       <p className="mt-2.5 text-ui-lg text-muted-foreground leading-relaxed max-w-2xl">{moment.sentence}</p>
     </header>
   );
@@ -73,7 +73,7 @@ export function MomentHeader({ moment, moments }: { moment: Moment; moments?: Mo
 
 export function WhatYoullSee({ text }: { text: string }) {
   return (
-    <div className="mx-6 sm:mx-8 mb-6 flex items-start gap-3 rounded-2xl bg-secondary/40 px-4 py-3.5">
+    <div className="mx-4 mb-4 @xl:mx-6 @xl:mb-6 flex items-start gap-3 rounded-2xl bg-secondary/40 px-4 py-3.5">
       <Eye className="w-4 h-4 mt-0.5 text-muted-foreground shrink-0" />
       <p className="text-ui-md text-foreground/90"><span className="font-medium">What you'll see: </span>{text}</p>
     </div>
@@ -84,17 +84,17 @@ export function MomentFooter({ isDone, isSkipped, canFinish, readOnly, onDone, o
   isDone: boolean; isSkipped?: boolean; canFinish: boolean; readOnly: boolean; onDone: () => void; onUndo: () => void; onSkip?: () => void; onBack?: () => void; doneLabel?: string;
 }) {
   return (
-    <footer className="flex items-center justify-between gap-3 px-6 sm:px-8 py-4 border-t border-border bg-secondary/20">
-      <div>{onBack && <GhostButton onClick={onBack}><ArrowLeft className="w-4 h-4" /> Back</GhostButton>}</div>
+    <footer className="flex flex-wrap items-center justify-between gap-2 p-4 @xl:px-6 border-t border-border bg-secondary/20">
+      {onBack && <GhostButton onClick={onBack}><ArrowLeft className="w-4 h-4" /> Back</GhostButton>}
       {readOnly ? (
         isDone ? <DoneBadge skipped={isSkipped} /> : <span className="text-ui-sm text-muted-foreground">Not done yet</span>
       ) : isDone ? (
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <GhostButton onClick={onUndo}><Undo2 className="w-3.5 h-3.5" /> {isSkipped ? 'Do this step' : 'Mark as not done'}</GhostButton>
           <PrimaryButton onClick={onDone}>Next <ArrowRight className="w-4 h-4" /></PrimaryButton>
         </div>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {onSkip && <GhostButton onClick={onSkip} title="You can come back to it later"><SkipForward className="w-3.5 h-3.5" /> Skip for now</GhostButton>}
           <PrimaryButton onClick={onDone} disabled={!canFinish} title={canFinish ? undefined : 'Prepare and copy your instructions first'}>
             <Check className="w-4 h-4" /> {doneLabel}
@@ -175,7 +175,7 @@ export function MomentCard(props: MomentCardProps) {
     );
   } else if (unavailable && prompt.status !== 'ready') {
     body = (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-dashed border-border p-5">
+      <div className="flex flex-col @xl:flex-row @xl:items-center gap-4 rounded-2xl border border-dashed border-border p-5">
         <AlertCircle className="w-5 h-5 text-muted-foreground shrink-0" />
         <p className="flex-1 text-ui-md text-muted-foreground">
           This step is not available in this workspace yet. Skip it for now; everything else still works.
@@ -184,7 +184,7 @@ export function MomentCard(props: MomentCardProps) {
     );
   } else if (lockedBy && !isDone && prompt.status !== 'ready') {
     body = (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-dashed border-border p-5">
+      <div className="flex flex-col @xl:flex-row @xl:items-center gap-4 rounded-2xl border border-dashed border-border p-5">
         <Lock className="w-5 h-5 text-muted-foreground shrink-0" />
         <p className="flex-1 text-ui-md text-muted-foreground">
           This builds on <span className="font-medium text-foreground">{lockedBy.title}</span>. Finish that first and this one unlocks.
@@ -247,7 +247,7 @@ export function MomentCard(props: MomentCardProps) {
             </GhostButton>
           )}
         </div>
-        <ol className="grid sm:grid-cols-3 gap-3">
+        <ol className="grid grid-cols-1 @2xl:grid-cols-3 gap-3">
           {[
             `Open ${assistantName} in Agent mode`,
             'Paste and press Enter',
@@ -263,7 +263,7 @@ export function MomentCard(props: MomentCardProps) {
     );
   } else if (prompt.status === 'error') {
     body = (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-red-500/25 bg-red-500/[0.05] p-5">
+      <div className="flex flex-col @xl:flex-row @xl:items-center gap-4 rounded-2xl border border-red-500/25 bg-red-500/[0.05] p-5">
         <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
         <p className="flex-1 text-ui-md text-foreground/90">{prompt.error || 'Something went wrong.'}</p>
         <SecondaryButton onClick={startGenerate}>Try again</SecondaryButton>
@@ -273,8 +273,8 @@ export function MomentCard(props: MomentCardProps) {
     body = readOnly ? (
       <p className="rounded-2xl border border-dashed border-border p-5 text-ui-md text-muted-foreground">No instructions were prepared for this step yet.</p>
     ) : (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-        <PrimaryButton size="lg" onClick={startGenerate}>
+      <div className="flex flex-col @xl:flex-row @xl:items-center gap-4">
+        <PrimaryButton size="lg" className="shrink-0" onClick={startGenerate}>
           <Wand2 className="w-4 h-4" /> Prepare my instructions
         </PrimaryButton>
         <p className="text-ui-sm text-muted-foreground">Takes about 20 seconds. Written around your questions.</p>
@@ -283,9 +283,9 @@ export function MomentCard(props: MomentCardProps) {
   }
 
   return (
-    <article className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
+    <article className="@container wrap-anywhere rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
       <MomentHeader moment={moment} moments={moments} />
-      <div className="px-6 sm:px-8 pb-6">{body}</div>
+      <div className="px-4 pb-4 @xl:px-6 @xl:pb-5">{body}</div>
       <WhatYoullSee text={moment.whatYoullSee} />
       {!customBody && (
         <UnderTheHood tag={tag} skill={moment.skill} industry={industry} useCase={useCase} sessionId={sessionId} prompt={prompt.status === 'streaming' ? '' : prompt.text} />

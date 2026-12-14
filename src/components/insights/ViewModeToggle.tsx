@@ -36,7 +36,7 @@ export function ViewModeToggle({ mode, onChange }: { mode: WorkflowViewMode; onC
               aria-label={`${name} view`}
               title={`${name}: ${opt.hint}`}
               onClick={() => onChange(opt.id)}
-              className={`relative z-10 flex items-center gap-1.5 h-8 px-2 2xl:px-3 rounded-md text-ui-sm font-medium whitespace-nowrap transition-colors ${
+              className={`relative z-10 flex items-center gap-1.5 h-8 px-2 @min-[70rem]/studio:px-3 rounded-md text-ui-sm font-medium whitespace-nowrap transition-colors ${
                 active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -48,7 +48,7 @@ export function ViewModeToggle({ mode, onChange }: { mode: WorkflowViewMode; onC
                 />
               )}
               <Icon className={`w-3.5 h-3.5 ${active && opt.id === 'insights' ? 'text-primary' : ''}`} />
-              <span className="hidden 2xl:inline-flex items-center gap-1.5">
+              <span className="hidden @min-[60rem]/studio:inline-flex items-center gap-1.5">
                 {opt.label}
                 {opt.beta && <BetaChip />}
               </span>

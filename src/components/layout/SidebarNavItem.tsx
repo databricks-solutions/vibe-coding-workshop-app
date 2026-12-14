@@ -15,8 +15,20 @@ interface SidebarNavItemProps {
   badge?: ReactNode;
   /** Right-aligned control rendered outside the link (e.g. an expand chevron). Hidden when collapsed. */
   trailing?: ReactNode;
-  /** 'sm' is the quieter style used for the bottom Resources group. */
+  /** 'sm' is the quieter style for destinations outside the Studios. */
   size?: 'md' | 'sm';
+}
+
+/** A fixed label escapes the rail's scroll clipping. Its flex parent centers it vertically. */
+export function RailLabel({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none fixed left-18 z-40 hidden max-w-64 truncate rounded-md border border-border bg-popover px-2.5 py-1.5 text-ui-sm font-medium text-popover-foreground shadow-md group-hover/rail:block group-focus-visible/rail:block group-has-focus-visible/rail:block"
+    >
+      {children}
+    </span>
+  );
 }
 
 export function SidebarNavItem({
@@ -31,19 +43,20 @@ export function SidebarNavItem({
   trailing,
   size = 'md',
 }: SidebarNavItemProps) {
-  const sizing = size === 'sm' ? 'h-8 text-ui-sm' : 'h-9 text-ui-base font-medium';
+  const sizing = size === 'sm' ? 'h-9 text-ui-sm' : 'h-11 text-ui-base font-semibold';
   const layout = collapsed ? 'justify-center px-0' : 'gap-2.5 px-2.5';
   const tone = active
-    ? 'bg-sidebar-accent text-sidebar-primary [&_svg]:text-primary'
-    : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground';
+    ? 'bg-primary/10 text-sidebar-foreground [&_svg]:text-primary'
+    : `${size === 'sm' ? 'text-muted-foreground' : 'text-sidebar-foreground'} hover:bg-sidebar-accent hover:text-sidebar-foreground`;
   const iconBox = size === 'sm'
-    ? 'flex-shrink-0 [&_svg]:w-3.5 [&_svg]:h-3.5'
-    : 'flex-shrink-0 [&_svg]:w-4 [&_svg]:h-4';
+    ? 'shrink-0 [&_svg]:size-4'
+    : 'shrink-0 [&_svg]:size-5';
 
   const content = (
     <>
+      {active && <span className="absolute left-0 inset-y-2 w-1 rounded-full bg-primary" aria-hidden="true" />}
       <span className={`${iconBox} flex items-center justify-center`} aria-hidden="true">{icon}</span>
-      {!collapsed && (
+      {collapsed ? <RailLabel>{label}</RailLabel> : (
         <span className="flex items-center gap-1.5 min-w-0">
           <span className="truncate">{label}</span>
           {badge}
@@ -52,35 +65,32 @@ export function SidebarNavItem({
     </>
   );
 
-  const linkClass = `relative flex flex-1 min-w-0 items-center ${layout} ${sizing} rounded-md transition-colors duration-150`;
-  const activeBar = active && !collapsed && (
-    <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-primary" aria-hidden="true" />
-  );
+  const linkClass = `group/rail relative flex flex-1 min-w-0 items-center ${layout} ${sizing} rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary`;
+  const name = collapsed ? { 'aria-label': label } : { title: label };
 
   let element: ReactNode;
   if (href) {
     element = (
-      <a href={href} target="_blank" rel="noopener noreferrer" title={label} onClick={onClick} className={linkClass}>
+      <a href={href} target="_blank" rel="noopener noreferrer" {...name} onClick={onClick} className={linkClass}>
         {content}
       </a>
     );
   } else if (to) {
     element = (
-      <Link to={to} title={label} onClick={onClick} aria-current={active ? 'page' : undefined} className={linkClass}>
-        {activeBar}
+      <Link to={to} {...name} onClick={onClick} aria-current={active ? 'page' : undefined} className={linkClass}>
         {content}
       </Link>
     );
   } else {
     element = (
-      <button type="button" title={label} onClick={onClick} className={`${linkClass} text-left`}>
+      <button type="button" {...name} onClick={onClick} className={`${linkClass} text-left`}>
         {content}
       </button>
     );
   }
 
   return (
-    <div className={`flex items-center rounded-md ${tone}`}>
+    <div className={`flex items-center rounded-md transition-colors ${tone}`}>
       {element}
       {trailing && !collapsed && <div className="pr-1.5 flex-shrink-0">{trailing}</div>}
     </div>
@@ -92,7 +102,7 @@ export function SidebarSectionLabel({ label, collapsed }: { label: string; colla
     return <div className="mx-2 my-2 border-t border-sidebar-border" aria-hidden="true" />;
   }
   return (
-    <p className="px-2.5 pt-3 pb-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground/70">
+    <p className="px-2.5 pt-3 pb-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground">
       {label}
     </p>
   );

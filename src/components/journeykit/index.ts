@@ -17,6 +17,7 @@ export { MODE_CONFIG, SHAPE_KINDS, modeOf, ideaMinutes, type ModeConfig } from '
 export { ART, STEP_ART, avatarFor } from './art';
 
 export { JourneyScreen } from './stage/JourneyScreen';
+export { BuildLinkBar } from './stage/BuildLinkBar';
 export { JourneyProgress, type ProgressPhase, type ProgressStep } from './stage/JourneyProgress';
 export { IdeaStepNav } from './stage/IdeaStepNav';
 export { PROGRESS_TOKENS, TIER_TOKENS, EASE, DURATION, scoreTone, type StepState } from './tokens';
