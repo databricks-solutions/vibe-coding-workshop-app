@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SKILL_MAP, TOURS, type TourId } from '../../constants/skillsNavigatorData';
+import { SKILL_MAP, TOURS, type TourId } from '../../constants/academy/workshop';
 import { MODULE_MAP, TRACK_MAP, type TrackId, type View } from './navModel';
 
 const VIEWS: View[] = ['map', 'tours', 'skills', 'learn'];
@@ -31,11 +31,11 @@ export function useNavigatorParams() {
     const step = Number.parseInt(params.get('step') || '', 10);
     return {
       view: v && VIEWS.includes(v) ? v : 'map',
-      track: track && TRACK_MAP[track] ? track : null,
-      tour: tour && TOURS[tour] ? tour : null,
+      track: track && Object.hasOwn(TRACK_MAP, track) ? track : null,
+      tour: tour && Object.hasOwn(TOURS, tour) ? tour : null,
       step: Number.isFinite(step) && step > 0 ? step - 1 : 0,
-      skill: skill && SKILL_MAP[skill] ? skill : null,
-      module: module && MODULE_MAP[module] ? module : null,
+      skill: skill && Object.hasOwn(SKILL_MAP, skill) ? skill : null,
+      module: module && Object.hasOwn(MODULE_MAP, module) ? module : null,
       filter: params.get('filter'),
     };
   }, [params]);

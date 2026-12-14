@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, Database, ExternalLink, FileUp, FlaskConical, HelpCircle, Info, Loader2, Plus, ShieldCheck, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, Database, ExternalLink, FileUp, FlaskConical, HelpCircle, Info, Loader2, Plus, ShieldCheck, Sparkles, TriangleAlert, X } from 'lucide-react';
 import type { DataSource } from '../brief';
 import { useBlueprintCatalog, useInstalledModels } from '../blueprint/blueprintApi';
 import type { ModelHint } from '../blueprint/industryMap';
@@ -12,6 +12,7 @@ import {
 } from '../sources/sourcesApi';
 import type { ReactNode } from 'react';
 import { FadeIn, GhostButton, Headline, PrimaryButton } from '../../journeykit';
+import { BuildStep } from '../studio/BuildStep';
 import { CatalogSchemaPicker } from '../sources/CatalogSchemaPicker';
 import { ServicePopover } from '../../ServicePopover';
 
@@ -107,11 +108,11 @@ function SourceChip({ source: s, tables, on, added, certifiedOnly, onToggle, onR
   return (
     <div className={`relative rounded-xl border transition-colors ${on ? 'border-primary/60 bg-primary/[0.06]' : 'border-border bg-card hover:border-foreground/25'}`}>
       <button onClick={onToggle} aria-pressed={on} title={s.note || s.id} className="w-full text-left px-3 py-2.5">
-        <span className="flex items-center gap-2 pr-5">
+        <span className="flex flex-wrap items-center gap-2 pr-5">
           <span className={`flex items-center justify-center w-4 h-4 rounded border shrink-0 ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}>
             {on && <Check className="w-3 h-3" strokeWidth={3} />}
           </span>
-          <span className={`text-ui-sm font-semibold text-foreground truncate ${added ? 'font-mono' : ''}`}>{s.label}</span>
+          <span className={`text-ui-sm font-semibold text-foreground ${added ? 'font-mono' : ''}`}>{s.label}</span>
           {added && <span className="px-1.5 rounded bg-secondary text-[11px] font-medium text-muted-foreground shrink-0">Your source</span>}
           <span className="ml-auto text-ui-xs text-muted-foreground tabular-nums shrink-0">
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : failed ? 'no access' : `${s.tableCount} tables`}
@@ -230,15 +231,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
   });
 
   return (
-    <div className="max-w-4xl mx-auto px-1 py-6 sm:py-10 space-y-8">
-      <FadeIn className="flex items-center justify-between gap-4">
-        {progress}
-        <span className="flex items-center gap-2">
-          {tools}
-          <GhostButton onClick={onBack}><ArrowLeft className="w-4 h-4" /> Back</GhostButton>
-        </span>
-      </FadeIn>
-
+    <BuildStep progress={progress} tools={tools} onBack={onBack}>
       <FadeIn delay={0.05}>
         <Headline
           title="How should your Genie start with data?"
@@ -246,7 +239,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
         />
         <p className="flex items-center gap-1.5 text-ui-xs text-muted-foreground mt-3">
           <Info className="w-3 h-3 shrink-0" /> Decides what Genie Code sets up first. You can change it later.
-          <span className="hidden md:inline text-muted-foreground/70"> Press 1 to {options.length}, Enter to {value ? 'continue' : 'take the recommendation'}.</span>
+          <span className="hidden @3xl:inline text-muted-foreground/70"> Press 1 to {options.length}, Enter to {value ? 'continue' : 'take the recommendation'}.</span>
         </p>
         {catalogLoading && (
           <p role="status" className="flex items-center gap-1.5 text-ui-xs text-muted-foreground mt-1.5 animate-fade-in">
@@ -267,7 +260,11 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
         )}
       </FadeIn>
 
-      <div role="radiogroup" className="grid gap-3">
+      <div role="radiogroup" className={`grid grid-cols-1 gap-4 ${
+        value === 'existing'
+          ? '@5xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] @5xl:grid-rows-[auto_auto_auto_1fr] @5xl:items-start @5xl:[&>:first-child]:row-span-4'
+          : '@4xl:grid-cols-2 @4xl:[&>:last-child:nth-child(odd)]:col-span-2'
+      }`}>
         {options.map((opt, i) => {
           const selected = value === opt.id;
           const isRec = opt.id === recommended.id;
@@ -275,7 +272,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
           return (
             <FadeIn key={opt.id} delay={0.1 + i * 0.05}>
               <div
-                className={`rounded-2xl border bg-card transition-all ${
+                className={`@container flex h-full flex-col rounded-2xl border bg-card transition-all ${
                   selected ? 'border-primary/60 ring-4 ring-primary/10 shadow-sm' : isRec ? 'border-primary/35 ring-1 ring-primary/10 hover:border-primary/55' : 'border-border hover:border-foreground/25'
                 }`}
               >
@@ -284,13 +281,13 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                   aria-checked={selected}
                   aria-disabled={opt.loading || undefined}
                   onClick={() => !opt.loading && onChange(opt.id)}
-                  className={`w-full flex items-start gap-4 p-5 text-left ${opt.loading ? 'cursor-progress' : ''}`}
+                  className={`w-full grow flex items-start gap-2 p-4 @lg:gap-4 @lg:p-5 text-left ${opt.loading ? 'cursor-progress' : ''}`}
                 >
-                  <span className={`flex items-center justify-center w-11 h-11 rounded-xl shrink-0 transition-colors ${selected ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}>
+                  <span className={`flex items-center justify-center size-9 @lg:size-11 rounded-xl shrink-0 transition-colors ${selected ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'}`}>
                     {opt.loading ? <Loader2 className="w-5 h-5 animate-spin text-primary" /> : Icon ? <Icon className="w-5 h-5" /> : <MiniConstellation nodes={8} size={30} active={selected} />}
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-ui-lg font-semibold text-foreground">{opt.title}</span>
                       {isRec ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-ui-xs font-medium">
@@ -299,10 +296,10 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                       ) : opt.tag && (
                         <span className={`px-2 py-0.5 rounded-full text-ui-xs font-medium ${opt.id === 'blueprint' && !opt.loading ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground'}`}>{opt.tag}</span>
                       )}
-                      <kbd className="hidden md:flex ml-auto w-6 h-6 rounded-md bg-secondary text-ui-2xs font-semibold text-muted-foreground items-center justify-center">{i + 1}</kbd>
+                      <kbd className="hidden @xl:flex ml-auto w-6 h-6 rounded-md bg-secondary text-ui-2xs font-semibold text-muted-foreground items-center justify-center">{i + 1}</kbd>
                     </span>
-                    <span className="block text-ui-md text-muted-foreground mt-1">{opt.body}</span>
-                    {isRec && <span className="block text-ui-xs text-primary/90 mt-1.5">{recommended.why}</span>}
+                    <span className="block max-w-prose text-ui-md text-muted-foreground mt-1">{opt.body}</span>
+                    {isRec && <span className="block max-w-prose text-ui-sm text-primary/90 mt-1.5">{recommended.why}</span>}
                     {opt.footnote && <span className="block text-ui-xs text-muted-foreground/80 mt-1.5">{opt.footnote}</span>}
                   </span>
                   <span className={`mt-1 flex items-center justify-center w-6 h-6 rounded-full border-2 shrink-0 transition-all ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}>
@@ -310,7 +307,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                   </span>
                 </button>
                 {opt.id === 'blueprint' && installed.length > 0 && onOpenInstalled && (
-                  <div className="flex flex-wrap items-center gap-1.5 px-5 pb-4 pl-[4.75rem] -mt-1">
+                  <div className="flex flex-wrap items-center gap-1.5 px-4 pb-4 @lg:pl-20 -mt-1">
                     <span className="flex items-center gap-1.5 text-ui-xs font-medium text-muted-foreground mr-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Already in your workspace, ready to explore:
                     </span>
@@ -328,9 +325,9 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                 )}
                 <AnimatePresence initial={false}>
                   {selected && opt.id === 'existing' && (
-                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                      <div className="px-5 pb-5 pl-[4.75rem]">
-                        <p className="flex items-center gap-1.5 text-ui-sm text-muted-foreground mb-2">
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden has-[[aria-expanded=true]]:overflow-visible">
+                      <div className="px-4 pb-4 @lg:px-5 @lg:pb-5">
+                        <p className="flex flex-wrap items-center gap-1.5 text-ui-sm text-muted-foreground mb-2">
                           {approvedLoading ? (
                             <><Loader2 className="w-3.5 h-3.5 animate-spin text-primary" /> Loading your sources <span className="opacity-70">· reading tables and certification from Unity Catalog</span></>
                           ) : matches.length > 0 ? (
@@ -349,7 +346,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                             Databricks documentation <ExternalLink className="w-3 h-3" />
                           </a>
                         </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
                           {approvedLoading && [0, 1, 2, 3].map(i => (
                             <div key={i} aria-hidden className="min-h-[96px] rounded-xl border border-border bg-card px-3 py-2.5 space-y-2 animate-pulse">
                               <div className="flex items-center gap-2">
@@ -357,7 +354,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                                 <span className="h-3.5 w-28 rounded bg-secondary" />
                                 <span className="ml-auto h-3 w-14 rounded bg-secondary" />
                               </div>
-                              <span className="block h-3 w-44 rounded bg-secondary/80 ml-6" />
+                              <span className="block h-3 w-2/3 rounded bg-secondary/80 ml-6" />
                               <span className="block h-3 w-24 rounded bg-secondary/60 ml-6" />
                             </div>
                           ))}
@@ -429,7 +426,7 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
                         {hints.length > 0 && (
                           <div className="flex flex-wrap gap-1.5 mt-2">
                             {hints.map(h => (
-                              <span key={h} className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full border border-border bg-card text-ui-xs text-foreground/85">
+                              <span key={h} className="inline-flex items-center gap-1 min-h-7 pl-2.5 pr-1 rounded-full border border-border bg-card text-ui-xs text-foreground/85">
                                 {h}
                                 <button onClick={() => onLocationChange(removeFromLocation(location, h))} aria-label={`Remove ${h}`} className="p-0.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-secondary">
                                   <X className="w-3 h-3" />
@@ -477,11 +474,11 @@ export function DataScreen({ hint, value, location, constraints = [], certifiedO
         })}
       </div>
 
-      <FadeIn delay={0.3} className="flex justify-end pt-2">
-        <PrimaryButton size="lg" disabled={!value} onClick={onNext}>
+      <FadeIn delay={0.3} className="flex justify-end">
+        <PrimaryButton size="lg" className="w-full @md:w-auto" disabled={!value} onClick={onNext}>
           {value === 'blueprint' ? 'Next: explore the model' : explorable ? 'Next: explore domains & tables' : 'Next: your plan'} <ArrowRight className="w-4 h-4" />
         </PrimaryButton>
       </FadeIn>
-    </div>
+    </BuildStep>
   );
 }

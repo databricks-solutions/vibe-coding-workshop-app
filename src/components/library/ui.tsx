@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { MoreHorizontal, X } from 'lucide-react';
@@ -112,7 +112,7 @@ export function SegmentedControl<T extends string>({
   size?: 'sm' | 'md';
 }) {
   return (
-    <div role="tablist" className="inline-flex items-center gap-0.5 rounded-xl bg-secondary/60 p-1 ring-1 ring-border/60">
+    <div role="tablist" className="inline-flex max-w-full overflow-x-auto items-center gap-0.5 rounded-xl bg-secondary/60 p-1 ring-1 ring-border/60">
       {options.map(o => {
         const active = o.id === value;
         return (
@@ -122,7 +122,7 @@ export function SegmentedControl<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.id)}
             className={cx(
-              'relative inline-flex items-center gap-1.5 rounded-lg font-medium transition-colors',
+              'relative inline-flex shrink-0 items-center gap-1.5 rounded-lg font-medium transition-colors',
               size === 'sm' ? 'px-2.5 py-1 text-ui-xs' : 'px-3 py-1.5 text-ui-sm',
               active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
@@ -182,7 +182,12 @@ export function RowMenu({ items, label = 'More actions', className }: { items: M
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setOpen(false);
+      ref.current?.querySelector('button')?.focus();
+    };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
@@ -246,6 +251,31 @@ export function Modal({
   footer?: ReactNode;
   width?: string;
 }) {
+  const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dialog = panel.current;
+    if (!open || !dialog) return;
+    const previous = document.activeElement;
+    if (!dialog.contains(previous)) dialog.querySelector('button')?.focus();
+    const trapTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]',
+      )).filter(el => el.getClientRects().length);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (first && last && (document.activeElement === (e.shiftKey ? first : last) || !dialog.contains(document.activeElement))) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    dialog.addEventListener('keydown', trapTab);
+    return () => {
+      dialog.removeEventListener('keydown', trapTab);
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
@@ -261,13 +291,15 @@ export function Modal({
         aria-modal="true"
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
+        ref={panel}
+        aria-labelledby={titleId}
         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
         className={cx('relative w-full rounded-2xl bg-card shadow-2xl ring-1 ring-border flex flex-col max-h-[90vh]', width)}
       >
         <div className="flex items-start gap-3 px-5 pt-5 pb-3">
           {icon}
           <div className="flex-1 min-w-0">
-            <h3 className="text-ui-lg font-semibold text-foreground">{title}</h3>
+            <h3 id={titleId} className="text-ui-lg font-semibold text-foreground">{title}</h3>
             {subtitle && <p className="text-ui-sm text-muted-foreground mt-0.5">{subtitle}</p>}
           </div>
           <button onClick={onClose} aria-label="Close" className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary">

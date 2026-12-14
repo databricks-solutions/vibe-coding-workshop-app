@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, CornerDownLeft, Route, Search } from 'lucide-react';
-import { ACADEMY, SKILLS, SKILL_MAP, type TourId } from '../../constants/skillsNavigatorData';
-import { TOUR_LIST, plainText, readStore, summaryOf, tint, trackOf, typeInfo } from './navModel';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BookOpen, CornerDownLeft, Route, Search, X } from 'lucide-react';
+import { SKILLS, SKILL_MAP, type TourId } from '../../constants/academy/workshop';
+import { MODULE_ORDER, TOUR_LIST, plainText, readStore, summaryOf, tint, trackOf, typeInfo } from './navModel';
 import { cx } from './uiStyles';
 
 type Result =
@@ -45,11 +45,13 @@ export function SearchPalette({
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    const restore = document.activeElement as HTMLElement | null;
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
     inputRef.current?.focus();
-    return () => restore?.focus?.();
+    return () => dialog?.close();
   }, []);
 
   const results = useMemo<Result[]>(() => {
@@ -79,10 +81,19 @@ export function SearchPalette({
       sub: t.outcome,
       color: t.color,
     }));
-    const modules = ACADEMY.filter((m) => `${m.title} ${m.subtitle}`.toLowerCase().includes(term))
-      .slice(0, 5)
-      .map<Result>((m) => ({ kind: 'module', id: m.id, title: m.title, sub: m.subtitle, color: 'var(--cyan)' }));
-    return [...skills, ...tours, ...modules];
+    const terms = term.split(/\s+/);
+    const matches = MODULE_ORDER.map((m) => {
+      const names = [m.title, ...m.aliases].map((name) => name.toLowerCase());
+      const text = [...names, m.outcome, m.audience, m.example.task].join(' ').toLowerCase();
+      const score = names.includes(term) ? 3 : names.some((name) => name.includes(term)) ? 2
+        : terms.every((word) => text.includes(word)) ? 1 : 0;
+      return { m, score };
+    })
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score);
+    const modules = matches.slice(0, 5)
+      .map<Result>(({ m }) => ({ kind: 'module', id: m.id, title: m.title, sub: m.outcome, color: 'var(--cyan)' }));
+    return matches[0]?.score === 3 ? [...modules, ...skills, ...tours] : [...skills, ...tours, ...modules];
   }, [q]);
 
   useEffect(() => {
@@ -99,7 +110,7 @@ export function SearchPalette({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActive((a) => Math.min(a + 1, results.length - 1));
+      setActive((a) => Math.max(0, Math.min(a + 1, results.length - 1)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
@@ -117,26 +128,35 @@ export function SearchPalette({
   const emptyQuery = !q.trim();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
-      <div className="relative w-full max-w-xl rounded-2xl border border-border bg-popover shadow-2xl overflow-hidden animate-fade-in" onKeyDown={onKeyDown}>
+    <dialog
+      ref={dialogRef}
+      aria-label="Search"
+      className="mx-auto mt-[12dvh] w-[calc(100%-2rem)] max-w-xl rounded-xl bg-popover text-foreground shadow-xl backdrop:bg-black/50"
+      onCancel={onClose}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="rounded-xl border border-border">
         <div className="flex items-center gap-3 px-4 border-b border-border">
           <Search className="w-5 h-5 text-muted-foreground shrink-0" />
           <input
             ref={inputRef}
+            onKeyDown={onKeyDown}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
               setActive(0);
             }}
             placeholder="Search skills, tours, and lessons"
-            className="flex-1 bg-transparent py-4 text-ui-base text-foreground placeholder:text-muted-foreground outline-none"
+            aria-label="Search skills, tours, and lessons"
+            className="min-w-0 flex-1 bg-transparent py-4 text-ui-base text-foreground placeholder:text-muted-foreground outline-none"
             role="combobox"
             aria-expanded="true"
             aria-controls="sn-search-results"
             aria-activedescendant={results[active] ? `sn-r-${active}` : undefined}
           />
-          <kbd className="hidden sm:inline text-ui-2xs text-muted-foreground border border-border rounded px-1.5 py-0.5">Esc</kbd>
+          <button type="button" aria-label="Close search" onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary">
+            <X className="size-4" />
+          </button>
         </div>
         <div ref={listRef} id="sn-search-results" role="listbox" className="max-h-[55vh] overflow-y-auto p-2">
           {results.length === 0 && (
@@ -155,6 +175,7 @@ export function SearchPalette({
                   id={`sn-r-${i}`}
                   data-index={i}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={i === active}
                   onMouseMove={() => setActive(i)}
                   onClick={() => choose(r)}
@@ -180,6 +201,6 @@ export function SearchPalette({
           })}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

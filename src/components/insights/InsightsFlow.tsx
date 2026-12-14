@@ -1,13 +1,13 @@
-import { Component, Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Hammer, Route } from 'lucide-react';
+import { Hammer } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { ASSISTANT_CATALOG } from '../../constants/codingAssistants';
 import { WORKSHOP_LEVELS } from '../../constants/workflowSections';
 import {
   BusinessCaseSheet, JourneyProgress, JourneyScreen, REVIEW_IDEA_EVENT, SHAPE_KINDS, answerFor, buildLines, caseFigures, chosenShape,
-  collectAffectedSystems, collectConstraints, matchingContext, money,
+  collectAffectedSystems, collectConstraints, matchingContext, money, questionRequirements,
   PageLoader, needsBuildUpdate, placedLeaf, seedFromUseCase, useEnabledAddOns, useIdeaCelebrations, useIdeas,
   type Idea, type ReviewIdeaDetail, type StepKey,
 } from '../journeykit';
@@ -16,7 +16,6 @@ import type { ModelHint } from './blueprint/industryMap';
 import type { BlueprintChoice, SourceChoice } from './blueprint/types';
 import { sourceKey, sourcesIn } from './sources/sourcesApi';
 import { INDUSTRY_IDEAS } from './journey';
-import { openPathComparison } from './pathEvents';
 import { assessPortfolioPriority } from './priorityAssessment';
 import { ADD_ON_LABEL, addOnAvailable, defaultAddOns, momentsFor, normalizeAddOns, offeredAddOns, requiredAddOns, tagsFor, useTagAvailability, type AddOn } from './recipes';
 import { insightsPhases, type InsightsStage } from './progress';
@@ -57,7 +56,7 @@ class InsightsErrorBoundary extends Component<{ children: ReactNode; onSwitchToT
     if (!this.state.error) return this.props.children;
     return (
       <NoticeScreen
-        title="Insights hit a snag"
+        title="Idea-to-Build hit a snag"
         body="Your progress is saved in your project. Try again, or carry on in the Technical view."
         primaryLabel="Try again"
         onPrimary={() => this.setState({ error: null })}
@@ -125,7 +124,10 @@ function ideaBriefOf(idea: Idea): IdeaBrief {
   return {
     headline: idea.title,
     problem: idea.spark?.statement,
-    who: who.join(', '),
+    who: answerFor(idea, 'user') ?? who.join(', '),
+    action: answerFor(idea, 'functional'),
+    trigger: answerFor(idea, 'trigger'),
+    questionRequirements: questionRequirements(idea),
     decisionGrain: idea.spark?.primaryEntity,
     affectedSystems: affectedSystems.length ? affectedSystems : undefined,
     constraints: constraints.length ? constraints : undefined,
@@ -150,7 +152,7 @@ function industryIdOf(idea: Idea | undefined, fallback: string): string {
 function InsightsFlowInner(props: InsightsFlowProps) {
   const navigate = useNavigate();
   const {
-    sessionId, isSessionLoaded, readOnly, currentUser, workshopLevel, codingAssistant,
+    sessionId, isSessionLoaded, readOnly, currentUser, workshopLevel, codingAssistant, onWorkspaceChange,
     selectedIndustry, selectedIndustryLabel, selectedUseCase, selectedUseCaseLabel, customUseCaseLabel, customDescription,
     stepPrompts, completedSteps, skippedSteps, onStepPromptGenerated, onCompletedStepsChange, onSkippedStepsChange, onStart, onNewSession, onSwitchToTechnical,
   } = props;
@@ -343,11 +345,6 @@ function InsightsFlowInner(props: InsightsFlowProps) {
     }
   };
   const progress = <JourneyProgress phases={phases()} onSelectPhase={openPhase} trailing="then 4 build chapters" />;
-  const compare = (
-    <button onClick={openPathComparison} className="inline-flex items-center gap-1.5 text-ui-sm text-muted-foreground hover:text-foreground transition-colors">
-      <Route className="w-4 h-4" /> <span className="hidden lg:inline">Compare paths</span>
-    </button>
-  );
 
   const openIdea = (next: Idea) => {
     setAddOnChoice(null);
@@ -376,7 +373,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
 
   const backToBuildButton = (
     <button onClick={backToBuild} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-ui-sm font-medium text-primary hover:bg-primary/10 transition-colors">
-      <Hammer className="w-4 h-4" /> <span className="hidden sm:inline">Back to the build</span>
+      <Hammer className="w-4 h-4" /> <span className="sr-only sm:not-sr-only">Back to the build</span>
     </button>
   );
 
@@ -385,7 +382,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
   const start = () => {
     if (!dataSource || readOnly || !idea) return;
     const industry = INDUSTRY_IDEAS.find(i => i.id === industryId);
-    const finalName = fitName(name) || fitName(idea.title) || 'My Insights Genie';
+    const finalName = fitName(name) || fitName(idea.title) || 'My Genie';
     const useBlueprint = dataSource === 'blueprint' && blueprint;
     onStart({
       industry: useCase?.industry ?? industry?.id ?? 'general',
@@ -464,8 +461,8 @@ function InsightsFlowInner(props: InsightsFlowProps) {
     content = (
       <NoticeScreen
         title="This project lives in the Technical view"
-        body={`It is set up for the ${levelLabel} path and already has progress. Insights builds Genie spaces and dashboards on existing data, so it works best as a fresh project.`}
-        primaryLabel={readOnly ? undefined : 'Start a new Insights project'}
+        body={`It is set up for the ${levelLabel} path and already has progress. Idea-to-Build creates Genie spaces and dashboards on existing data, so it works best as a fresh project.`}
+        primaryLabel={readOnly ? undefined : 'Start a new Idea-to-Build project'}
         onPrimary={readOnly ? undefined : onNewSession}
         onSwitchToTechnical={onSwitchToTechnical}
       />
@@ -502,14 +499,14 @@ function InsightsFlowInner(props: InsightsFlowProps) {
     content = (
       <NoticeScreen
         title="Nothing to show here yet"
-        body="This shared project has not been started in Insights. You can still look around in the Technical view."
+        body="This shared project has not been started in Idea-to-Build. You can still look around in the Technical view."
         onSwitchToTechnical={onSwitchToTechnical}
       />
     );
   } else if (stage === 'start' || !idea) {
     key = 'start';
     content = (
-      <JourneyScreen progress={progress} tools={compare}>
+      <JourneyScreen progress={progress}>
         <StartScreen
           industryId={startIndustry}
           onIndustryChange={setStartIndustry}
@@ -542,7 +539,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
         key={idea.id}
         ideaId={idea.id}
         industryId={industryId}
-        tools={ready ? <>{compare}{backToBuildButton}</> : compare}
+        tools={ready ? backToBuildButton : undefined}
         onBackFromFirst={idea.approved.length === 0 ? leaveIdea : undefined}
         onChangeUseCase={leaveIdea}
         onContinueAfterBrief={() => setStage('data')}
@@ -551,7 +548,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
   } else if (stage === 'locked') {
     key = 'locked';
     content = (
-      <JourneyScreen progress={progress} tools={compare}>
+      <JourneyScreen width="embedded" progress={progress}>
         <IdeaLockedScreen
           idea={idea}
           readOnly={readOnly}
@@ -639,7 +636,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
             onBack={() => setStage('data')}
             onNext={choice => {
               setBlueprint(choice);
-              if (!name.trim()) setName(fitName(idea.title || `${choice.label} Insights`));
+              if (!name.trim()) setName(fitName(idea.title || `${choice.label} Genie`));
               setStage('ready');
             }}
           />
@@ -684,10 +681,20 @@ function InsightsFlowInner(props: InsightsFlowProps) {
     );
   }
 
+  // Use the screen actually shown: a restored build can still have stage === 'start'.
+  const phase = key === 'studio' ? 'build' : key.startsWith('idea-') ? 'idea'
+    : ['start', 'elsewhere', 'readonly', 'loading'].includes(key) ? null : 'setup';
+  const completed = builtMoments.filter(m => completedSteps.has(m.step) || skippedSteps.has(m.step)).length;
+  const total = builtMoments.length;
+  useLayoutEffect(() => {
+    if (isSessionLoaded) onWorkspaceChange(phase ? { phase, completed, total } : null);
+  }, [onWorkspaceChange, isSessionLoaded, phase, completed, total]);
+  useLayoutEffect(() => () => onWorkspaceChange(null), [onWorkspaceChange]);
+
   return (
     <>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="pb-24">
+        <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="pb-4">
           {content}
         </motion.div>
       </AnimatePresence>

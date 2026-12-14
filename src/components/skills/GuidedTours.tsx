@@ -12,7 +12,7 @@ import {
   RotateCcw,
   Route,
 } from 'lucide-react';
-import { SKILL_MAP, TOURS, type TourId, type TourStep } from '../../constants/skillsNavigatorData';
+import { SKILL_MAP, TOURS, type TourId, type TourStep } from '../../constants/academy/workshop';
 import { highlightCode } from './skillsNavUtils';
 import { NEW_TOURS, TOUR_LIST, plainText, readStore, tint, tourMinutes, typeInfo, writeStore } from './navModel';
 import { SkillDetail } from './SkillDetail';

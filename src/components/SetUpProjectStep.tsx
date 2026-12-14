@@ -136,17 +136,17 @@ function CommandBox({ label, cmd, copiedKey, onCopy }: {
   const isCopied = copiedKey === `${label}-${cmd}`;
   
   return (
-    <div className="flex items-center gap-2 bg-muted/80 dark:bg-slate-900/70 rounded-lg px-3 py-2 border border-border">
-      <code className="flex-1 text-emerald-700 dark:text-emerald-400 font-mono text-xs break-all">
+    <div className="flex items-center gap-2 bg-secondary/65 dark:bg-slate-900/80 rounded-lg px-3 py-2.5 border border-border">
+      <code className="flex-1 text-foreground dark:text-emerald-300 font-mono text-xs break-all !bg-transparent !p-0">
         {cmd}
       </code>
       <button
         onClick={() => onCopy(`${label}-${cmd}`, cmd)}
-        className="flex-shrink-0 p-1.5 rounded hover:bg-secondary transition-colors"
+        className="flex-shrink-0 p-1.5 rounded hover:bg-secondary transition-colors cursor-pointer"
         title={isCopied ? "Copied!" : "Copy command"}
       >
         {isCopied ? (
-          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
         ) : (
           <Copy className="w-3.5 h-3.5 text-muted-foreground" />
         )}
@@ -166,20 +166,20 @@ function PromptBox({ label, prompt, copiedKey, onCopy }: {
   const isCopied = copiedKey === `${label}-${prompt}`;
 
   return (
-    <div className="relative bg-muted/80 dark:bg-slate-900/70 rounded-lg border border-border">
+    <div className="relative bg-secondary/65 dark:bg-slate-900/80 rounded-lg border border-border">
       <button
         onClick={() => onCopy(`${label}-${prompt}`, prompt)}
-        className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded bg-card/90 dark:bg-slate-800/80 hover:bg-secondary transition-colors text-xs border border-border/60"
+        className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded bg-card/90 dark:bg-slate-800/80 hover:bg-secondary transition-colors text-xs border border-border/60 cursor-pointer"
         title={isCopied ? 'Copied!' : 'Copy prompt'}
       >
         {isCopied ? (
-          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+          <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
         ) : (
           <Copy className="w-3.5 h-3.5 text-muted-foreground" />
         )}
-        <span className={isCopied ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>{isCopied ? 'Copied' : 'Copy'}</span>
+        <span className={isCopied ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}>{isCopied ? 'Copied' : 'Copy'}</span>
       </button>
-      <pre className="whitespace-pre-wrap break-words text-emerald-800 dark:text-emerald-300/90 font-mono text-xs leading-relaxed px-3 py-2.5 pr-20 overflow-x-auto">
+      <pre className="whitespace-pre-wrap break-words text-foreground dark:text-emerald-300/95 font-mono text-xs leading-relaxed px-3 py-2.5 pr-20 overflow-x-auto !bg-transparent">
         {prompt}
       </pre>
     </div>
@@ -190,10 +190,10 @@ function PromptBox({ label, prompt, copiedKey, onCopy }: {
 // Link button component
 function LinkButton({ label, url, color }: { label: string; url: string; color: string }) {
   const colorClasses: Record<string, string> = {
-    blue: 'bg-blue-900/30 text-blue-300 hover:bg-blue-900/50 border border-blue-700/30',
-    purple: 'bg-purple-900/30 text-purple-300 hover:bg-purple-900/50 border border-purple-700/30',
-    green: 'bg-emerald-900/30 text-emerald-300 hover:bg-emerald-900/50 border border-emerald-700/30',
-    orange: 'bg-orange-900/30 text-orange-300 hover:bg-orange-900/50 border border-orange-700/30',
+    blue: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 border border-blue-500/25',
+    purple: 'bg-purple-500/10 text-purple-700 dark:text-purple-300 hover:bg-purple-500/20 border border-purple-500/25',
+    green: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/25',
+    orange: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 hover:bg-orange-500/20 border border-orange-500/25',
   };
   
   return (
@@ -363,7 +363,7 @@ export function SetUpProjectStep({
         <div className="px-4 pb-4 space-y-6 border-t border-border pt-4">
           {/* Prerequisite hint */}
           {!isPreviousStepComplete && !isComplete && (
-            <div className="px-3 py-2.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-300 text-ui-sm flex items-center gap-2">
+            <div className="px-3 py-2.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-ui-sm flex items-center gap-2">
               <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
               </svg>
@@ -381,7 +381,7 @@ export function SetUpProjectStep({
           {/* Sub-section A: Clone the repository */}
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full bg-orange-900/50 text-orange-300 flex items-center justify-center text-xs font-bold">
+              <div className="w-6 h-6 rounded-full bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/25 flex items-center justify-center text-xs font-bold">
                 A
               </div>
               <h4 className="font-semibold text-foreground">Clone the repository</h4>
@@ -403,7 +403,7 @@ export function SetUpProjectStep({
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Commands</p>
                 <div className="space-y-2">
                   <div>
-                    <p className="text-xs text-slate-400 mb-1">Navigate to folder</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Navigate to folder</p>
                     <CommandBox 
                       label="Navigate" 
                       cmd="cd ~/Documents" 
@@ -412,7 +412,7 @@ export function SetUpProjectStep({
                     />
                   </div>
                   <div>
-                    <p className="text-xs text-slate-400 mb-1">Clone the repository</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Clone the repository</p>
                     <CommandBox 
                       label="Clone" 
                       cmd={cloneCmd} 
@@ -424,12 +424,12 @@ export function SetUpProjectStep({
               </div>
               
               {/* Open in Editor */}
-              <div className="mt-4 p-3 bg-blue-900/20 border border-blue-700/30 rounded-lg">
-                <p className="text-sm font-medium text-blue-300 mb-3">Open in Code Editor</p>
+              <div className="mt-4 p-3.5 bg-blue-500/8 dark:bg-blue-900/20 border border-blue-500/25 dark:border-blue-700/35 rounded-lg">
+                <p className="text-sm font-semibold text-blue-800 dark:text-blue-300 mb-2.5">Open in Code Editor</p>
                 
-                <div className="mb-4">
-                  <p className="text-xs font-medium text-emerald-400 uppercase tracking-wide mb-2">Open the cloned project</p>
-                  <div className="text-sm text-muted-foreground space-y-1">
+                <div className="mb-1">
+                  <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wide mb-2">Open the cloned project</p>
+                  <div className="text-sm text-foreground/85 dark:text-muted-foreground space-y-1">
                     {renderDescription(`**1.** Open **Cursor** or **VS Code** from your Applications folder or Start Menu
 
 **2.** Go to **File → Open Folder** (or press Cmd/Ctrl+O)
@@ -438,7 +438,7 @@ export function SetUpProjectStep({
 
 **4.** Click **Open** to load the project`)}
                   </div>
-                  <p className="text-xs text-slate-500 mt-2 italic">
+                  <p className="text-xs text-muted-foreground mt-2 italic">
                     Tip: If you don't see files, click View → Explorer (Cmd/Ctrl+Shift+E)
                   </p>
                 </div>
@@ -459,7 +459,7 @@ export function SetUpProjectStep({
           {/* Sub-section B: Configure Claude Model */}
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full bg-red-900/50 text-red-300 flex items-center justify-center text-xs font-bold">
+              <div className="w-6 h-6 rounded-full bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/25 flex items-center justify-center text-xs font-bold">
                 B
               </div>
               <h4 className="font-semibold text-foreground">Configure AI Assistant Model</h4>
@@ -467,31 +467,31 @@ export function SetUpProjectStep({
             
             <div className="pl-8 space-y-4">
               {/* Important Notice */}
-              <div className="p-4 bg-red-900/20 border border-red-600/40 rounded-lg">
+              <div className="p-4 bg-red-500/8 dark:bg-red-900/20 border border-red-500/30 dark:border-red-600/40 rounded-lg">
                 <div className="flex items-start gap-3">
                   <div className="flex-shrink-0 w-6 h-6 rounded-full bg-red-600 flex items-center justify-center">
                     <span className="text-white text-xs font-bold">!</span>
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-red-300 mb-2">
+                    <p className="text-sm font-semibold text-red-800 dark:text-red-300 mb-2">
                       IMPORTANT: Set the Default Model to Claude
                     </p>
-                    <div className="text-sm text-muted-foreground space-y-2">
+                    <div className="text-sm text-foreground/85 dark:text-muted-foreground space-y-2">
                       {renderDescription(`Make sure you set the default model used by the agent to the **latest version of Claude** (e.g., \`claude-4.5-opus-high\` or newer).
 
 In **Cursor**, click on the model selector in the Agent panel and choose the latest Claude model available.`)}
                     </div>
                     
                     {/* Visual mockup of model selection */}
-                    <div className="mt-4 rounded-lg overflow-hidden border border-slate-600/50 bg-slate-900/80 max-w-sm">
+                    <div className="mt-4 rounded-lg overflow-hidden border border-slate-600/50 bg-slate-900 max-w-sm">
                       <div className="px-3 py-2 border-b border-slate-700/50">
                         <p className="text-xs text-red-400 font-medium">Use latest Claude model</p>
-                        <p className="text-ui-2xs text-slate-500">Plan context, / for commands</p>
+                        <p className="text-ui-2xs text-slate-400">Plan context, / for commands</p>
                       </div>
                       <div className="px-3 py-2 flex items-center gap-2">
-                        <span className="text-slate-400 text-xs">∞ Agent</span>
+                        <span className="text-slate-300 text-xs">∞ Agent</span>
                         <div className="flex items-center gap-1.5 px-2 py-1 bg-slate-800 border border-slate-600 rounded text-xs">
-                          <span className="text-emerald-400 font-mono">claude-4.5-opus-high</span>
+                          <span className="text-emerald-300 font-mono">claude-4.5-opus-high</span>
                           <ChevronDown className="w-3 h-3 text-slate-400" />
                         </div>
                       </div>
@@ -508,7 +508,7 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
           {/* Sub-section C: Configure authentication */}
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-full bg-purple-900/50 text-purple-300 flex items-center justify-center text-xs font-bold">
+              <div className="w-6 h-6 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/25 flex items-center justify-center text-xs font-bold">
                 C
               </div>
               <h4 className="font-semibold text-foreground">Configure authentication</h4>
@@ -534,19 +534,19 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Commands</p>
                 <div className="space-y-2">
                   <div>
-                    <p className="text-xs text-slate-400 mb-1">Auth Login (using configured workspace URL)</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Auth Login (using configured workspace URL)</p>
                     <CommandBox 
                       label="Auth Login" 
                       cmd={`databricks auth login --host ${workspaceUrl}`}
                       copiedKey={copiedCommand || ''} 
                       onCopy={handleCopyCommand} 
                     />
-                    <p className="text-xs text-slate-500 mt-1 italic">
+                    <p className="text-xs text-muted-foreground mt-1 italic">
                       💡 Workspace URL is configured in Configuration → Workshop Parameters
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-slate-400 mb-1">Verify Authentication</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Verify Authentication</p>
                     <CommandBox 
                       label="Verify Auth" 
                       cmd="databricks current-user me" 
@@ -579,7 +579,7 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
           {variant === 'coda' && (
             <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-full bg-orange-900/50 text-orange-300 flex items-center justify-center text-xs font-bold">
+                <div className="w-6 h-6 rounded-full bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/25 flex items-center justify-center text-xs font-bold">
                   A
                 </div>
                 <h4 className="font-semibold text-foreground">Clone the repository</h4>
@@ -598,7 +598,7 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Command</p>
                   <div>
-                    <p className="text-xs text-slate-400 mb-1">Clone the repository</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Clone the repository</p>
                     <CommandBox
                       label="Clone"
                       cmd={cloneCmd}
@@ -609,12 +609,12 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
                 </div>
 
                 {/* Why no further setup card -- replaces sub-sections B + C */}
-                <div className="mt-4 p-3 bg-orange-900/15 border border-orange-700/30 rounded-lg">
+                <div className="mt-4 p-3.5 bg-orange-500/8 dark:bg-orange-900/15 border border-orange-500/25 dark:border-orange-700/30 rounded-lg">
                   <div className="flex items-start gap-2">
-                    <Terminal className="w-4 h-4 text-orange-300 flex-shrink-0 mt-0.5" />
+                    <Terminal className="w-4 h-4 text-orange-700 dark:text-orange-300 flex-shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="text-sm font-medium text-orange-300 mb-2">You're running inside CoDA &mdash; no extra setup needed</p>
-                      <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside marker:text-orange-300/60">
+                      <p className="text-sm font-semibold text-orange-800 dark:text-orange-300 mb-2">You're running inside CoDA &mdash; no extra setup needed</p>
+                      <ul className="text-xs text-foreground/85 dark:text-muted-foreground space-y-1 list-disc list-inside marker:text-orange-600/70 dark:marker:text-orange-300/60">
                         <li>Already authenticated to your Databricks workspace (no <code className="bg-background/80 px-1 py-0.5 rounded text-primary font-mono text-ui-xs">databricks auth login</code>)</li>
                         <li>Claude / Codex / Gemini / OpenCode are pre-wired through the Unity AI Gateway (no model picker)</li>
                         <li>39 pre-installed skills + MLflow session tracing already enabled</li>
@@ -734,7 +734,7 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
             return (
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-full bg-orange-900/50 text-orange-300 flex items-center justify-center text-xs font-bold">
+                  <div className="w-6 h-6 rounded-full bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/25 flex items-center justify-center text-xs font-bold">
                     A
                   </div>
                   <h4 className="font-semibold text-foreground">One-time setup</h4>
@@ -750,39 +750,39 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
                   {/* Step 1 -- three gated commands: clone -> copy whole folder -> validate */}
                   <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <p className="text-xs text-slate-400">1) Clone the workshop into your project folder</p>
+                      <p className="text-xs font-medium text-muted-foreground">1) Clone the workshop into your project folder</p>
                       <CommandBox
                         label="genie-clone"
                         cmd={genieCloneCmd}
                         copiedKey={copiedCommand || ''}
                         onCopy={handleCopyCommand}
                       />
-                      <p className="text-xs text-slate-500 italic">Your project folder &mdash; a real git repo, so the bundles/apps you build are recognized and deploy correctly.</p>
+                      <p className="text-xs text-muted-foreground italic">Your project folder &mdash; a real git repo, so the bundles/apps you build are recognized and deploy correctly.</p>
                     </div>
 
                     <div className="space-y-1.5">
-                      <p className="text-xs text-slate-400">2) Copy the whole folder into your skills folder</p>
+                      <p className="text-xs font-medium text-muted-foreground">2) Copy the whole folder into your skills folder</p>
                       <CommandBox
                         label="genie-copy"
                         cmd={genieCopyCmd}
                         copiedKey={copiedCommand || ''}
                         onCopy={handleCopyCommand}
                       />
-                      <p className="text-xs text-slate-500 italic">Copies the entire clone into the folder Genie Code reads skills from. Safe to re-run.</p>
+                      <p className="text-xs text-muted-foreground italic">Copies the entire clone into the folder Genie Code reads skills from. Safe to re-run.</p>
                     </div>
 
                     <div className="space-y-1.5">
-                      <p className="text-xs text-slate-400">3) Validate (gate) &mdash; don't continue until you see two ✅</p>
+                      <p className="text-xs font-medium text-muted-foreground">3) Validate (gate) &mdash; don't continue until you see two ✅</p>
                       <CommandBox
                         label="genie-validate"
                         cmd={genieValidateCmd}
                         copiedKey={copiedCommand || ''}
                         onCopy={handleCopyCommand}
                       />
-                      <p className="text-xs text-slate-500 italic">Two ✅ = ready. Any ❌ names the exact command to re-run.</p>
+                      <p className="text-xs text-muted-foreground italic">Two ✅ = ready. Any ❌ names the exact command to re-run.</p>
                     </div>
 
-                    <p className="text-xs text-slate-500 italic">
+                    <p className="text-xs text-muted-foreground italic">
                       {currentUserEmail
                         ? '💡 Paths are auto-filled with your signed-in Databricks email.'
                         : '💡 Your email auto-fills once the session loads, or replace `<your_email>` manually.'}
@@ -804,12 +804,12 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
                   />
 
                   {/* Why no further setup card -- replaces sub-sections B + C */}
-                  <div className="mt-4 p-3 bg-cyan-900/15 border border-cyan-700/30 rounded-lg">
+                  <div className="mt-4 p-3.5 bg-cyan-500/8 dark:bg-cyan-900/15 border border-cyan-500/25 dark:border-cyan-700/30 rounded-lg">
                     <div className="flex items-start gap-2">
-                      <Sparkles className="w-4 h-4 text-cyan-300 flex-shrink-0 mt-0.5" />
+                      <Sparkles className="w-4 h-4 text-cyan-700 dark:text-cyan-300 flex-shrink-0 mt-0.5" />
                       <div className="flex-1">
-                        <p className="text-sm font-medium text-cyan-300 mb-2">You're running inside Genie Code &mdash; no extra setup needed</p>
-                        <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside marker:text-cyan-300/60">
+                        <p className="text-sm font-semibold text-cyan-800 dark:text-cyan-300 mb-2">You're running inside Genie Code &mdash; no extra setup needed</p>
+                        <ul className="text-xs text-foreground/85 dark:text-muted-foreground space-y-1 list-disc list-inside marker:text-cyan-600/70 dark:marker:text-cyan-300/60">
                           <li>Already authenticated to your Databricks workspace (no <code className="bg-background/80 px-1 py-0.5 rounded text-primary font-mono text-ui-xs">databricks auth login</code>)</li>
                           <li>The underlying AI model is already configured (no model picker)</li>
                           <li>Files at <code className="bg-background/80 px-1 py-0.5 rounded text-primary font-mono text-ui-xs">/Workspace/Users/...</code> appear directly in the workspace browser</li>
@@ -842,7 +842,7 @@ In **Cursor**, click on the model selector in the Agent panel and choose the lat
               </BorderBeamButton>
             )}
             {isComplete && (
-              <span className="flex items-center gap-2 text-emerald-400 text-sm font-medium bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 rounded-lg animate-fade-in">
+              <span className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 text-sm font-medium bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 rounded-lg animate-fade-in">
                 <CheckCircle className="w-4 h-4" />
                 Done
               </span>

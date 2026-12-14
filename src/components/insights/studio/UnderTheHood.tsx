@@ -36,30 +36,30 @@ export function UnderTheHood({ tag, skill, industry, useCase, sessionId, prompt 
       <button
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="w-full flex items-center gap-2 px-6 sm:px-8 py-3.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+        className="w-full flex items-center gap-2 px-4 @xl:px-6 py-3.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
       >
         <Wrench className="w-3.5 h-3.5" />
         Under the hood
-        <span className="text-muted-foreground/60 font-normal">for the curious</span>
+        <span className="hidden @sm:inline text-muted-foreground/60 font-normal">for the curious</span>
         <ChevronDown className={`w-4 h-4 ml-auto transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <div className="px-6 sm:px-8 pb-6 space-y-3">
+            <div className="px-4 @xl:px-6 pb-5 space-y-3">
               {skill && skillName && (
                 <a
                   href={`/skills?skill=${encodeURIComponent(skill)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-2 text-ui-sm text-muted-foreground hover:text-foreground transition-colors"
+                  className="flex flex-wrap items-center gap-2 text-ui-sm text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   Follows the Genie Accelerator skill <span className="font-medium text-foreground/85">{skillName}</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </a>
               )}
-              <div className="inline-flex p-0.5 rounded-lg bg-secondary/60">
+              <div className="inline-flex flex-wrap p-0.5 rounded-lg bg-secondary/60">
                 {(['instructions', 'how'] as const).map(t => (
                   <button
                     key={t}
@@ -70,7 +70,7 @@ export function UnderTheHood({ tag, skill, industry, useCase, sessionId, prompt 
                   </button>
                 ))}
               </div>
-              <div className="rounded-xl bg-secondary/30 border border-border/60 p-4">
+              <div className="overflow-x-auto rounded-xl bg-secondary/30 border border-border/60 p-4">
                 {tab === 'instructions' ? (
                   prompt
                     ? <MarkdownContent content={prompt} maxPreviewLines={14} />

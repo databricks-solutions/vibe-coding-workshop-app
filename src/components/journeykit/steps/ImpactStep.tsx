@@ -39,7 +39,7 @@ export function ImpactStep({ flow }: { flow: IdeaFlow }) {
 
   if (impact.skipped) {
     return (
-      <div className="rounded-2xl border border-border bg-card/60 p-6 animate-slide-up-fade">
+      <div className="rounded-2xl border border-border bg-card/60 p-4 @2xl/step:p-5 animate-slide-up-fade">
         <p className="text-ui-base font-semibold text-foreground">Skipped for now</p>
         <p className="text-ui-sm text-muted-foreground mt-1 max-w-lg">
           Your business case will be a one-page narrative without dollar figures. Add rough numbers any time; it takes about a minute.
@@ -76,11 +76,13 @@ export function ImpactStep({ flow }: { flow: IdeaFlow }) {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-1.5">
+    <div className={`grid grid-cols-1 items-start gap-4 ${q && answeredCount ? '@5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-x-5' : ''}`}>
+      <div className="col-span-full flex items-center gap-1.5">
         {questions.map((x, i) => (
           <button
             key={x.key}
+            aria-label={`Question ${i + 1}: ${x.question}`}
+            aria-current={i === active ? 'step' : undefined}
             disabled={flow.readOnly}
             onClick={() => impact.answers[x.key] && setEditing(i)}
             className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -88,11 +90,9 @@ export function ImpactStep({ flow }: { flow: IdeaFlow }) {
             }`}
           />
         ))}
-        <span className="ml-2 text-ui-xs text-muted-foreground">{answeredCount} of {questions.length}</span>
+        <span className="ml-2 shrink-0 text-ui-xs text-muted-foreground">{answeredCount} of {questions.length}</span>
         {impact.scope && <span className="ml-auto text-ui-xs text-muted-foreground truncate">Sized for {impact.scope.charAt(0).toLowerCase() + impact.scope.slice(1)}</span>}
       </div>
-
-      {q && <AnswerTrail items={trail} activeIndex={editing} onEdit={setEditing} />}
 
       {q && (
         <QuestionCard
@@ -112,12 +112,17 @@ export function ImpactStep({ flow }: { flow: IdeaFlow }) {
         />
       )}
 
-      {q && answeredCount > 0 && <RunningEstimate flow={flow} />}
+      {q && answeredCount > 0 && (
+        <aside className="min-w-0 space-y-4">
+          <RunningEstimate flow={flow} />
+          <AnswerTrail items={trail} activeIndex={editing} onEdit={setEditing} />
+        </aside>
+      )}
 
       {!q && <ImpactRecap flow={flow} onEdit={setEditing} />}
 
       {typical && idea.sourceUseCase && (
-        <p className="text-ui-xs text-muted-foreground" title={typical.source === 'submitted' ? 'From a business case built for this use case' : 'Estimated from the use case description'}>
+        <p className="col-span-full max-w-prose text-ui-xs text-muted-foreground" title={typical.source === 'submitted' ? 'From a business case built for this use case' : 'Estimated from the use case description'}>
           Typical for {idea.sourceUseCase.label}: <span className="font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">{typicalRange(typical)}</span>
           {typical.rolloutFull && typical.rolloutUnit ? ` across about ${typical.rolloutFull} ${typical.rolloutUnit}` : ''}
           {typical.driverLabel ? `, mostly from ${typical.driverLabel.charAt(0).toLowerCase()}${typical.driverLabel.slice(1)}` : ''}.
@@ -136,7 +141,7 @@ function RunningEstimate({ flow }: { flow: IdeaFlow }) {
   const f = caseFigures({ ...idea, impact: { ...impact, answers } });
   if (!f) return null;
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-sm text-muted-foreground animate-fade-in">
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 text-ui-sm text-muted-foreground animate-fade-in">
       <TrendingUp className="w-4 h-4 text-emerald-500" />
       So far: <span className="text-foreground font-semibold">{money(f.value.expected)} a year</span>
       {f.rollout ? `at full rollout across ${units(f.rollout.units, f.rollout.unit)}` : ''}
@@ -189,7 +194,7 @@ function ImpactRecap({ flow, onEdit }: { flow: IdeaFlow; onEdit: (i: number) => 
         </p>
       )}
 
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-3 @sm/step:grid-cols-2 @4xl/step:grid-cols-4">
         {tiles.map((t, i) => (
           <div key={t.label} className="rounded-2xl border border-border bg-card p-4 animate-cascade-in" style={{ animationDelay: `${i * 70}ms` }}>
             <p className="text-ui-2xs uppercase tracking-wider font-semibold text-muted-foreground">{t.label}</p>
@@ -200,7 +205,7 @@ function ImpactRecap({ flow, onEdit }: { flow: IdeaFlow; onEdit: (i: number) => 
       </div>
 
       <div className="rounded-2xl border border-border bg-card p-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-ui-sm font-semibold text-foreground">Where the value comes from</p>
           <p className="text-ui-xs text-muted-foreground">
             <span className="text-emerald-600 dark:text-emerald-400 font-medium">{money(f.hard)} hard</span>
@@ -254,7 +259,7 @@ function ImpactRecap({ flow, onEdit }: { flow: IdeaFlow; onEdit: (i: number) => 
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="grid gap-2 @2xl/step:grid-cols-2 @6xl/step:grid-cols-3">
         {impact.questions.map((x, i) => {
           const a = impact.answers[x.key];
           return (

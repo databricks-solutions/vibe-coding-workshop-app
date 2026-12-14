@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, Loader2, ChevronDown, Maximize2, Minimize2, X, Check, RotateCcw, Library, PenLine, Palette, Globe, ArrowRight } from 'lucide-react';
 import { apiClient, type SelectOption } from '../api/client';
@@ -8,16 +8,17 @@ import { UseCaseBuilderPanel } from './UseCaseBuilderPanel';
 import { getLevelUIOverrides, type WorkshopLevel } from '../constants/workflowSections';
 import { IntentPathSelector, type IntentPath } from './IntentPathSelector';
 import { IndustryChips } from './IndustryChips';
+import { firstVisibleCollection } from './library/collectionHelpers';
 import { UseCaseCardGrid } from './UseCaseCardGrid';
 import { OutcomeMapGrid } from './OutcomeMapGrid';
 import { SkillPathPanel } from './SkillPathPanel';
 import { UseCaseDescriptionBox } from './UseCaseDescriptionBox';
-import { ContributionPanel } from './provenance/ContributionPanel';
-import { SupportingResourceCard } from './library/SupportingResourceCard';
-import { featuredResourceOf } from './library/supportingResource';
+import { LibraryUseCasePreview } from './LibraryUseCasePreview';
 import { SourceFilter } from './provenance/SourceFilter';
 import { filterBySource, hasContributions, type SourceFilterValue } from './provenance/provenance';
 import { BorderBeamButton } from './BorderBeamButton';
+import { WORKSHOP_WALKTHROUGH_VIDEO } from './build/focusBridge';
+import { QuickVideoPreviewButton, StepVideoCard } from './build/StepVideoCard';
 
 const SKILL_USE_CASES = new Set(['build_skill']);
 
@@ -26,6 +27,7 @@ type DefineMode = 'library' | 'custom';
 interface PromptGeneratorProps {
   onPromptGenerated: (prompt: string, industry: string, useCase: string, industryLabel?: string, useCaseLabel?: string, customDescription?: string, isCertified?: boolean) => void;
   onBrandUrlChange?: (url: string) => void;
+  onContinue?: () => void;
   initialIndustry?: string;
   initialUseCase?: string;
   initialPrompt?: string;
@@ -37,6 +39,8 @@ interface PromptGeneratorProps {
   prerequisitesCompleted?: boolean;
   dataRefreshKey?: number;
   workshopLevel?: WorkshopLevel;
+  /** When true (Focus mode), hides accordion collapse chrome and renders compact Apple-clean controls. */
+  embedded?: boolean;
 }
 
 function extractCompanyName(url: string): string | null {
@@ -58,6 +62,7 @@ function extractCompanyName(url: string): string | null {
 export function PromptGenerator({ 
   onPromptGenerated,
   onBrandUrlChange,
+  onContinue,
   initialIndustry = '',
   initialUseCase = '',
   initialPrompt = '',
@@ -69,6 +74,7 @@ export function PromptGenerator({
   prerequisitesCompleted = false,
   dataRefreshKey = 0,
   workshopLevel = 'end-to-end',
+  embedded = false,
 }: PromptGeneratorProps) {
   const levelOverrides = getLevelUIOverrides(workshopLevel);
   const defaultMode: DefineMode = levelOverrides.defaultUseCaseMode ?? 'library';
@@ -90,19 +96,19 @@ export function PromptGenerator({
 
   // Mode: library (pick from cards) or custom (define your own)
   const [mode, setMode] = useState<DefineMode>(defaultMode);
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
 
   // Library mode state
   const [selectedIndustry, setSelectedIndustry] = useState(initialIndustry);
-  const [selectedUsecase, setSelectedUsecase] = useState(initialUseCase);
+  const [explicitUseCase, setExplicitUseCase] = useState(initialUseCase);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilterValue>('all');
+  useEffect(() => setSourceFilter('all'), [selectedIndustry]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasStarted, setHasStarted] = useState(!!initialIndustry && !!initialUseCase);
 
-  // Edit mode for library selections
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [editedUseCaseLabel, setEditedUseCaseLabel] = useState('');
-  const [editedDescription, setEditedDescription] = useState('');
-  const [defaultUseCaseLabel, setDefaultUseCaseLabel] = useState('');
-  const [defaultDescription, setDefaultDescription] = useState('');
+  // Keep applied changes while comparing alternatives in the same session.
+  const [edits, setEdits] = useState<Record<string, { name: string; description: string }>>({});
+  const revealSelection = useRef(false);
 
   // Custom mode state
   const [customIndustry, setCustomIndustry] = useState('');
@@ -131,49 +137,28 @@ export function PromptGenerator({
     };
   }, [isBuilderExpanded]);
 
-  const isEdited = (editedUseCaseLabel && editedUseCaseLabel !== defaultUseCaseLabel) || 
-                   (editedDescription && editedDescription !== defaultDescription);
-
-  const handleEnterEditMode = () => {
-    builder.setOutputText(editedDescription || defaultDescription);
-    builder.setError(null);
-    setIsEditMode(true);
-  };
-
-  const handleResetEdits = () => {
-    setEditedUseCaseLabel(defaultUseCaseLabel);
-    setEditedDescription(defaultDescription);
-    builder.setOutputText(defaultDescription);
-    setIsEditMode(false);
-  };
-
-  const handleDoneEditing = () => {
-    const refinedText = builder.isEditing ? builder.editText : builder.outputText;
-    if (refinedText.trim()) {
-      setEditedDescription(refinedText);
-    }
-    setIsEditMode(false);
-  };
-
-  const displayContent = (editedDescription && editedDescription !== defaultDescription) 
-    ? editedDescription 
-    : (promptTemplates[selectedIndustry]?.[selectedUsecase] || '');
-  const displayLabel = (editedUseCaseLabel && editedUseCaseLabel !== defaultUseCaseLabel) 
-    ? editedUseCaseLabel 
-    : (availableUsecasesRef(useCases, selectedIndustry, selectedUsecase) || selectedUsecase);
+  const availableUsecases = (useCases[selectedIndustry] ?? []).filter(uc => uc.value && uc.path_type !== 'skill');
+  const showSourceFilter = hasContributions(availableUsecases);
+  const pickerUsecases = showSourceFilter ? filterBySource(availableUsecases, sourceFilter) : availableUsecases;
+  // A single result previews immediately, without replacing a choice hidden by a filter.
+  const browsing = mode === 'library' && selectedPath === 'use_case' && !hasStarted;
+  const selectedUsecase = browsing && pickerUsecases.length === 1 ? pickerUsecases[0].value : explicitUseCase;
+  const selectionKey = JSON.stringify([selectedIndustry, selectedUsecase]);
+  const activeUseCase = availableUsecases.find(u => u.value === selectedUsecase);
+  const defaultDescription = promptTemplates[selectedIndustry]?.[selectedUsecase] ?? '';
+  const restored = selectedIndustry === initialIndustry && selectedUsecase === initialUseCase;
+  const displayContent = edits[selectionKey]?.description ?? ((restored && initialCustomDescription) || defaultDescription);
+  const displayLabel = edits[selectionKey]?.name ?? ((restored && initialCustomUseCaseLabel) || activeUseCase?.label || selectedUsecase);
+  const isEdited = displayLabel !== activeUseCase?.label || displayContent !== defaultDescription;
 
   // Update state when initial props change (e.g., when loading a session or creating new session)
   useEffect(() => {
     if (!initialIndustry && !initialUseCase) {
       setSelectedPath('use_case');
       setSelectedIndustry('');
-      setSelectedUsecase('');
+      setExplicitUseCase('');
       setHasStarted(false);
-      setIsEditMode(false);
-      setEditedUseCaseLabel('');
-      setEditedDescription('');
-      setDefaultUseCaseLabel('');
-      setDefaultDescription('');
+      setEdits({});
       setMode(defaultMode);
       setCustomIndustry('');
       setCustomUseCaseName('');
@@ -191,7 +176,7 @@ export function PromptGenerator({
       setSelectedIndustry(initialIndustry);
     }
     if (initialUseCase) {
-      setSelectedUsecase(initialUseCase);
+      setExplicitUseCase(initialUseCase);
     }
     if (initialIndustry && initialUseCase) {
       setHasStarted(true);
@@ -232,23 +217,6 @@ export function PromptGenerator({
     }
   }, [industries, useCases, skills, initialIndustry, initialUseCase, initialCustomUseCaseLabel, initialCustomDescription]);
 
-  // Populate defaults when data loads and a use case is already selected (session restore)
-  useEffect(() => {
-    if (selectedIndustry && selectedUsecase && Object.keys(promptTemplates).length > 0) {
-      const template = promptTemplates[selectedIndustry]?.[selectedUsecase] || '';
-      const label = (useCases[selectedIndustry] || []).find(u => u.value === selectedUsecase)?.label || selectedUsecase;
-      setDefaultUseCaseLabel(label);
-      setDefaultDescription(template);
-      if (!editedUseCaseLabel) setEditedUseCaseLabel(label);
-      if (!editedDescription) setEditedDescription(template);
-    }
-  }, [promptTemplates, useCases, selectedIndustry, selectedUsecase]);
-
-  useEffect(() => {
-    if (initialCustomUseCaseLabel) setEditedUseCaseLabel(initialCustomUseCaseLabel);
-    if (initialCustomDescription) setEditedDescription(initialCustomDescription);
-  }, [initialCustomUseCaseLabel, initialCustomDescription]);
-
   useEffect(() => {
     if (mode !== 'custom') return;
     if (builder.industry) setCustomIndustry(builder.industry);
@@ -277,64 +245,55 @@ export function PromptGenerator({
     fetchData();
   }, [dataRefreshKey]);
 
-  // Auto-select single industry
+  // Default-open the first visible industry/collection tab on first visit,
+  // new session, or when an admin disables the session's previously stored
+  // collection (e.g. Sample) so the Use Case grid is immediately visible
+  // without an extra click.
   useEffect(() => {
-    if (hasStarted || selectedIndustry || mode !== 'library' || selectedPath !== 'use_case') return;
-    const filtered = industries.filter(i => i.value !== '');
-    if (filtered.length === 1) {
-      setSelectedIndustry(filtered[0].value);
-    }
-  }, [industries, hasStarted, selectedIndustry, mode, selectedPath]);
-
-  // Default to Sample / Booking App on first visit so the Library lands with
-  // the canonical use case pre-selected. Only fires when there's no
-  // session-restored selection AND the user hasn't started yet AND the data
-  // confirms the row exists.
-  useEffect(() => {
-    if (initialIndustry || initialUseCase) return;            // session restore wins
     if (hasStarted) return;                                   // user already moved on
-    if (selectedIndustry || selectedUsecase) return;          // something else already set
     if (mode !== 'library' || selectedPath !== 'use_case') return;
-    const sampleUsecases = useCases['sample'] || [];
-    const bookingOption = sampleUsecases.find(u => u.value === 'booking') ?? sampleUsecases[0];
-    if (!bookingOption) return;
-    setSelectedIndustry('sample');
-    setSelectedUsecase(bookingOption.value);
-    const template = promptTemplates['sample']?.[bookingOption.value] || '';
-    const label = bookingOption.label || bookingOption.value;
-    setDefaultUseCaseLabel(label);
-    setDefaultDescription(template);
-    setEditedUseCaseLabel(label);
-    setEditedDescription(template);
-  }, [useCases, promptTemplates, initialIndustry, initialUseCase, hasStarted, selectedIndustry, selectedUsecase, mode, selectedPath]);
+    const validIndustries = industries.filter(i => i.value !== '');
+    if (validIndustries.length === 0) return;
+
+    // Session restore wins when the stored industry is still visible in the catalog.
+    const restoredIndustryValid = Boolean(
+      initialIndustry && validIndustries.some(i => i.value === initialIndustry),
+    );
+    if (restoredIndustryValid) return;
+    if (!initialIndustry && initialUseCase) return;
+
+    const currentStillValid = selectedIndustry && validIndustries.some(i => i.value === selectedIndustry);
+    const targetIndustry = currentStillValid
+      ? selectedIndustry
+      : firstVisibleCollection(validIndustries)?.value;
+    if (!targetIndustry) return;
+
+    if (targetIndustry !== selectedIndustry) {
+      setSelectedIndustry(targetIndustry);
+      if (explicitUseCase && !(useCases[targetIndustry] || []).some(u => u.value === explicitUseCase)) {
+        setExplicitUseCase('');
+      }
+    }
+
+  }, [industries, useCases, initialIndustry, initialUseCase, hasStarted, selectedIndustry, explicitUseCase, mode, selectedPath]);
 
   const handleIndustryChange = (value: string) => {
-    setSelectedIndustry(value === selectedIndustry ? '' : value);
-    setSelectedUsecase('');
-    setIsEditMode(false);
-    setEditedUseCaseLabel('');
-    setEditedDescription('');
-    setDefaultUseCaseLabel('');
-    setDefaultDescription('');
+    if (value === selectedIndustry) return;
+    setSelectedIndustry(value);
+    setExplicitUseCase('');
   };
 
   const handleUsecaseChange = (value: string) => {
-    setSelectedUsecase(value);
-    setIsEditMode(false);
-    if (selectedIndustry && value) {
-      const template = promptTemplates[selectedIndustry]?.[value] || '';
-      const label = (useCases[selectedIndustry] || []).find(u => u.value === value)?.label || value;
-      setDefaultUseCaseLabel(label);
-      setDefaultDescription(template);
-      setEditedUseCaseLabel(label);
-      setEditedDescription(template);
-    } else {
-      setDefaultUseCaseLabel('');
-      setDefaultDescription('');
-      setEditedUseCaseLabel('');
-      setEditedDescription('');
-    }
+    if (value === selectedUsecase) return;
+    revealSelection.current = true;
+    setExplicitUseCase(value);
   };
+
+  const previewRef = useCallback((node: HTMLElement | null) => {
+    if (!node || !revealSelection.current) return;
+    revealSelection.current = false;
+    node.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }, []);
 
   const handleModeChange = (newMode: DefineMode) => {
     if (hasStarted) return;
@@ -347,15 +306,15 @@ export function PromptGenerator({
     if (mode === 'library') {
       if (!selectedIndustry || !selectedUsecase) return;
       setIsGenerating(true);
+      setExplicitUseCase(selectedUsecase);
       setHasStarted(true);
-      setIsEditMode(false);
       
       try {
-        const prompt = editedDescription || promptTemplates[selectedIndustry]?.[selectedUsecase] || '';
+        const prompt = displayContent;
         const industryLabel = industries.find(i => i.value === selectedIndustry)?.label || selectedIndustry;
-        const selectedOption = availableUsecases.find(u => u.value === selectedUsecase);
-        const useCaseLabel = editedUseCaseLabel || selectedOption?.label || selectedUsecase;
-        const customDesc = (editedDescription && editedDescription !== defaultDescription) ? editedDescription : undefined;
+        const selectedOption = activeUseCase;
+        const useCaseLabel = displayLabel;
+        const customDesc = displayContent !== defaultDescription ? displayContent : undefined;
         const isCertified = !!selectedOption?.is_certified;
         const homeIndustry = selectedOption?.home_industry || selectedIndustry;
         const homeLabel = selectedOption?.home_industry ? (selectedOption.home_label || selectedOption.home_industry) : industryLabel;
@@ -375,7 +334,7 @@ export function PromptGenerator({
         const industrySlug = toSlug(customIndustry);
         const useCaseSlug = toSlug(customUseCaseName);
         setSelectedIndustry(industrySlug);
-        setSelectedUsecase(useCaseSlug);
+        setExplicitUseCase(useCaseSlug);
         
         onPromptGenerated(
           customUseCaseDescription.trim(),
@@ -400,24 +359,46 @@ export function PromptGenerator({
 
   const handleSkillGetStarted = (industry: string, useCase: string, industryLabel: string, useCaseLabel: string, description: string) => {
     setSelectedIndustry(industry);
-    setSelectedUsecase(useCase);
+    setExplicitUseCase(useCase);
     setHasStarted(true);
     onPromptGenerated(description, industry, useCase, industryLabel, useCaseLabel);
     if (onBrandUrlChange) onBrandUrlChange(brandUrl.trim());
   };
 
-  const availableUsecases = selectedIndustry ? (useCases[selectedIndustry] || []) : [];
-  const [sourceFilter, setSourceFilter] = useState<SourceFilterValue>('all');
-  useEffect(() => setSourceFilter('all'), [selectedIndustry]);
-  const showSourceFilter = hasContributions(availableUsecases);
-  const pickerUsecases = showSourceFilter ? filterBySource(availableUsecases, sourceFilter) : availableUsecases;
-  const activeUseCase = availableUsecases.find(u => u.value === selectedUsecase);
-  const selectedContribution = activeUseCase?.contribution;
-  const selectedResource = activeUseCase ? featuredResourceOf(activeUseCase) : null;
-
   const canStart = mode === 'library'
-    ? prerequisitesCompleted && !!selectedIndustry && !!selectedUsecase && !hasStarted && !isGenerating
+    ? prerequisitesCompleted && !!activeUseCase && !!displayContent.trim() && !hasStarted && !isGenerating
     : prerequisitesCompleted && !!customIndustry.trim() && !!customUseCaseName.trim() && !!customUseCaseDescription.trim() && !hasStarted && !isGenerating && !builder.isStreaming;
+
+  const Picker = pickerUsecases.some(uc => uc.category) ? OutcomeMapGrid : UseCaseCardGrid;
+  const continuation = onContinue && (hasStarted || (!initialUseCase && initialPrompt)) && (
+    <button type="button" onClick={onContinue} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-ui-sm font-semibold text-primary-foreground hover:opacity-90">
+      Continue to Assistant <ArrowRight className="size-4" />
+    </button>
+  );
+  const preview = activeUseCase && (
+    <LibraryUseCasePreview
+      key={selectionKey}
+      previewRef={previewRef}
+      option={activeUseCase}
+      title={displayLabel}
+      content={displayContent}
+      brandUrl={brandUrl}
+      edited={isEdited || brandUrl !== initialBrandUrl}
+      started={hasStarted}
+      continuation={continuation}
+      canStart={canStart}
+      onStart={handleGeneratePrompt}
+      onChange={() => setHasStarted(false)}
+      onApply={(name, description, url) => {
+        setEdits(prev => ({ ...prev, [selectionKey]: { name, description } }));
+        setBrandUrl(url);
+      }}
+      onReset={() => {
+        setEdits(prev => ({ ...prev, [selectionKey]: { name: activeUseCase.label, description: defaultDescription } }));
+        setBrandUrl(initialBrandUrl);
+      }}
+    />
+  );
 
   if (isLoading) {
     return (
@@ -441,58 +422,136 @@ export function PromptGenerator({
           >
             Retry
           </button>
+          {continuation && <div className="mt-4">{continuation}</div>}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="bg-card rounded-lg border border-border overflow-hidden">
-      {/* Clickable Header */}
-      <button
-        onClick={onToggleExpand}
-        className="group w-full p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors cursor-pointer"
-      >
-        <div className="p-2 rounded-md bg-primary/20">
-          <Sparkles className="w-5 h-5 text-primary" />
-        </div>
-        <div className="flex-1 text-left">
-          <div className="flex items-center gap-2">
-            <h2 className={`text-ui-lg font-semibold text-foreground ${hasStarted ? 'line-through opacity-50' : ''}`}>
-              Define Your Intent
-            </h2>
-            {hasStarted && (
-              <span className="text-emerald-400 text-ui-xs font-medium bg-emerald-900/30 px-1.5 py-0.5 rounded">Done</span>
-            )}
+    <div className={embedded ? 'rounded-2xl border border-border/80 bg-card studio-sheet overflow-hidden' : 'bg-card rounded-lg border border-border overflow-hidden'}>
+      {/* Header */}
+      {embedded ? (
+        <div className="px-3 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-4 border-b border-border/60">
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-ui-2xl font-semibold tracking-tight text-foreground">
+                    Define your intent
+                  </h2>
+                  {hasStarted && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-ui-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      <Check className="w-3 h-3" />
+                      Selected
+                    </span>
+                  )}
+                </div>
+                {!hasStarted && <p className="text-ui-base text-muted-foreground max-w-[60ch] leading-relaxed">
+                  Choose what you want to build and set the direction for your workshop.
+                </p>}
+              </div>
+              {!hasStarted && selectedPath === 'use_case' && (
+                <div
+                  className="inline-flex items-center rounded-full bg-secondary/90 p-1 border border-border/60"
+                  role="group"
+                  aria-label="Use case source"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleModeChange('library')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
+                      mode === 'library'
+                        ? 'bg-card text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Library className="w-3.5 h-3.5" />
+                    Choose from Library
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModeChange('custom')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-ui-xs font-medium transition-all ${
+                      mode === 'custom'
+                        ? 'bg-card text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <PenLine className="w-3.5 h-3.5" />
+                    Create Your Own
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <QuickVideoPreviewButton
+              video={WORKSHOP_WALKTHROUGH_VIDEO}
+              open={showWalkthrough}
+              onToggle={() => setShowWalkthrough(v => !v)}
+              testId="define-video-preview-btn"
+            />
           </div>
-          <p className={`text-muted-foreground text-ui-base ${hasStarted ? 'line-through opacity-50' : ''}`}>
-            Choose your path and set the direction for your workshop
-          </p>
+
+          {showWalkthrough && (
+            <div className="mt-4">
+              <StepVideoCard
+                video={WORKSHOP_WALKTHROUGH_VIDEO}
+                variant="inline"
+                onClose={() => setShowWalkthrough(false)}
+              />
+            </div>
+          )}
         </div>
-        <span className="inline-flex items-center gap-1 text-ui-xs font-medium text-muted-foreground border border-border rounded-full px-2.5 py-1 bg-secondary/40 group-hover:bg-secondary group-hover:text-foreground transition-colors">
-          <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-          {isExpanded ? 'Collapse' : 'Expand'}
-        </span>
-      </button>
+      ) : (
+        <button
+          onClick={onToggleExpand}
+          className="group w-full p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors cursor-pointer"
+        >
+          <div className="p-2 rounded-md bg-primary/15">
+            <Sparkles className="w-5 h-5 text-primary" />
+          </div>
+          <div className="flex-1 text-left">
+            <div className="flex items-center gap-2">
+              <h2 className={`text-ui-lg font-semibold text-foreground ${hasStarted ? 'opacity-70' : ''}`}>
+                Define Your Intent
+              </h2>
+              {hasStarted && (
+                <span className="text-emerald-700 dark:text-emerald-300 text-ui-xs font-medium bg-emerald-500/12 px-2 py-0.5 rounded-full">
+                  Done
+                </span>
+              )}
+            </div>
+            <p className={`text-muted-foreground text-ui-base ${hasStarted ? 'opacity-70' : ''}`}>
+              Choose your path and set the direction for your workshop
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-ui-xs font-medium text-muted-foreground border border-border rounded-full px-2.5 py-1 bg-secondary/40 group-hover:bg-secondary group-hover:text-foreground transition-colors">
+            <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+            {isExpanded ? 'Collapse' : 'Expand'}
+          </span>
+        </button>
+      )}
 
       {/* Collapsible Content */}
       <div className={`transition-all duration-300 ease-in-out ${
-        isExpanded ? 'max-h-[3000px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'
+        embedded || isExpanded ? 'opacity-100' : 'hidden'
       }`}>
-        <div className="px-5 pb-5">
+        <div className={embedded ? 'px-3 sm:px-6 lg:px-8 py-4' : 'px-3 sm:px-5 pb-5'}>
           {/* Path Selector */}
           {!hasStarted && (
             <IntentPathSelector
               selectedPath={selectedPath}
               onSelectPath={setSelectedPath}
               disabled={hasStarted}
+              compact={embedded}
             />
           )}
 
           {/* Done badge with path info */}
-          {hasStarted && (
+          {hasStarted && (mode !== 'library' || selectedPath === 'skill') && (
             <div className="flex items-center gap-1.5 mb-4">
-              <span className="text-ui-xs text-muted-foreground bg-secondary/50 px-2 py-0.5 rounded-full flex items-center gap-1">
+              <span className="text-ui-xs text-muted-foreground bg-secondary/70 px-2.5 py-0.5 rounded-full flex items-center gap-1">
                 {selectedPath === 'skill' ? 'Skill' : mode === 'library' ? 'From Library' : 'Custom Use Case'}
               </span>
             </div>
@@ -501,14 +560,14 @@ export function PromptGenerator({
           {/* ====== USE CASE PATH ====== */}
           {selectedPath === 'use_case' && (
             <>
-              {/* Mode Toggle */}
-              {!hasStarted && (
-                <div className="flex items-center gap-1 p-1 bg-secondary/30 rounded-lg border border-border/50 mb-5">
+              {/* Mode Toggle (Classic layout only — embedded shows it inline in header) */}
+              {!hasStarted && !embedded && (
+                <div className="inline-flex items-center gap-1 p-1 bg-secondary/60 rounded-full border border-border/60 mb-5">
                   <button
                     onClick={() => handleModeChange('library')}
-                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-ui-sm font-medium transition-all duration-200 ${
+                    className={`flex items-center justify-center gap-2 px-4 py-1.5 rounded-full text-ui-sm font-medium transition-all duration-200 ${
                       mode === 'library'
-                        ? 'bg-card text-foreground shadow-sm border border-border/50'
+                        ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -517,9 +576,9 @@ export function PromptGenerator({
                   </button>
                   <button
                     onClick={() => handleModeChange('custom')}
-                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-ui-sm font-medium transition-all duration-200 ${
+                    className={`flex items-center justify-center gap-2 px-4 py-1.5 rounded-full text-ui-sm font-medium transition-all duration-200 ${
                       mode === 'custom'
-                        ? 'bg-card text-foreground shadow-sm border border-border/50'
+                        ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -530,114 +589,29 @@ export function PromptGenerator({
               )}
 
               {/* LIBRARY MODE */}
-              {mode === 'library' && (
+              {mode === 'library' && (hasStarted ? preview : (
                 <>
-                  {hasStarted && (
-                    <div className="space-y-3 mb-5">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-ui-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Industry</label>
-                          <p className="text-ui-base text-foreground bg-muted/50 rounded-md px-3 py-1.5">
-                            {industries.find(i => i.value === selectedIndustry)?.label || selectedIndustry || '—'}
-                          </p>
-                        </div>
-                        <div>
-                          <label className="block text-ui-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Use Case</label>
-                          <p className="text-ui-base text-foreground bg-muted/50 rounded-md px-3 py-1.5">
-                            {displayLabel || selectedUsecase || '—'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+                  <IndustryChips
+                    industries={industries}
+                    selectedIndustry={selectedIndustry}
+                    onSelect={handleIndustryChange}
+                    disabled={false}
+                  />
+                  {selectedIndustry && showSourceFilter && (
+                    <SourceFilter items={availableUsecases} value={sourceFilter} onChange={setSourceFilter} />
                   )}
-
-                  {!hasStarted && (
-                    <>
-                      <IndustryChips
-                        industries={industries}
-                        selectedIndustry={selectedIndustry}
-                        onSelect={handleIndustryChange}
-                        disabled={hasStarted}
-                      />
-                      {selectedIndustry && showSourceFilter && (
-                        <SourceFilter items={availableUsecases} value={sourceFilter} onChange={setSourceFilter} />
-                      )}
-                      {selectedIndustry && (
-                        pickerUsecases.some(uc => uc.category) ? (
-                          <OutcomeMapGrid
-                            useCases={pickerUsecases}
-                            selectedUseCase={selectedUsecase}
-                            onSelect={handleUsecaseChange}
-                            disabled={hasStarted}
-                            promptTemplates={promptTemplates[selectedIndustry] || {}}
-                          />
-                        ) : (
-                          <UseCaseCardGrid
-                            useCases={pickerUsecases}
-                            selectedUseCase={selectedUsecase}
-                            onSelect={handleUsecaseChange}
-                            disabled={hasStarted}
-                          />
-                        )
-                      )}
-                    </>
-                  )}
-
-                  {selectedIndustry && selectedUsecase && promptTemplates[selectedIndustry]?.[selectedUsecase] && (
-                    isEditMode && !hasStarted ? (
-                      <div className="mb-5 space-y-3 animate-slide-up-fade">
-                        <div>
-                          <label className="block text-ui-base font-medium text-foreground mb-1.5">Use Case Name</label>
-                          <input
-                            type="text"
-                            value={editedUseCaseLabel}
-                            maxLength={30}
-                            onChange={(e) => setEditedUseCaseLabel(e.target.value)}
-                            className={`w-full px-3 py-2 text-ui-base border rounded-md focus:ring-2 outline-none transition-all bg-input text-foreground ${
-                              editedUseCaseLabel.length >= 30
-                                ? 'border-red-400/70 focus:ring-red-400/50 focus:border-red-400/70'
-                                : editedUseCaseLabel.length >= 25
-                                  ? 'border-amber-400/70 focus:ring-amber-400/50 focus:border-amber-400/70'
-                                  : 'border-border focus:ring-primary focus:border-primary'
-                            }`}
-                            placeholder="Enter use case name..."
-                          />
-                          <div className="flex items-center justify-between mt-1 min-h-[1.125rem]">
-                            <span className="text-ui-2xs text-muted-foreground/60">Short, descriptive name</span>
-                            {editedUseCaseLabel.length >= 20 && (
-                              <span className={`text-ui-2xs font-medium transition-colors ${
-                                editedUseCaseLabel.length >= 30 ? 'text-red-500' : editedUseCaseLabel.length >= 25 ? 'text-amber-500' : 'text-muted-foreground/60'
-                              }`}>
-                                {editedUseCaseLabel.length >= 30 ? '30/30 — Try a shorter name' : `${editedUseCaseLabel.length}/30`}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <UseCaseBuilderPanel builder={builder} compact hideInputs hideSave />
-                        <div className="flex items-center gap-2">
-                          <button onClick={handleDoneEditing} className="px-3 py-1.5 text-ui-sm font-medium rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-all">Done</button>
-                          <button onClick={handleResetEdits} className="flex items-center gap-1 px-3 py-1.5 text-ui-sm rounded text-muted-foreground hover:text-foreground hover:bg-secondary transition-all">
-                            <RotateCcw className="w-3 h-3" />
-                            Reset to default
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="transition-opacity duration-300 animate-slide-up-fade">
-                        <UseCaseDescriptionBox 
-                          content={displayContent}
-                          useCase={displayLabel}
-                          isEdited={!!isEdited}
-                          onEdit={!hasStarted ? handleEnterEditMode : undefined}
-                          onContentChange={!hasStarted ? (text) => setEditedDescription(text) : undefined}
-                        />
-                        {selectedResource && <SupportingResourceCard resource={selectedResource} />}
-                        {selectedContribution && <ContributionPanel key={selectedContribution.key} contribution={selectedContribution} />}
-                      </div>
-                    )
+                  {selectedIndustry && (
+                    <Picker
+                      useCases={pickerUsecases}
+                      selectedUseCase={selectedUsecase}
+                      onSelect={handleUsecaseChange}
+                      disabled={false}
+                      promptTemplates={promptTemplates[selectedIndustry]}
+                      preview={preview}
+                    />
                   )}
                 </>
-              )}
+              ))}
 
               {/* CUSTOM MODE */}
               {mode === 'custom' && (
@@ -708,8 +682,8 @@ export function PromptGenerator({
                 </div>
               )}
 
-              {/* Branding (shared across library/custom) */}
-              {selectedPath === 'use_case' && (() => {
+              {/* Library branding is part of Customize. */}
+              {mode === 'custom' && (() => {
                 if (hasStarted && !brandUrl.trim()) return null;
                 const parsedName = brandUrl.trim() ? extractCompanyName(brandUrl.trim()) : null;
                 if (hasStarted && brandUrl.trim()) {
@@ -754,8 +728,7 @@ export function PromptGenerator({
                 );
               })()}
 
-              {/* Get Started Button for Use Case path */}
-              <div className="flex justify-end pt-2">
+              {mode === 'custom' && <div className="flex justify-end pt-2">
                 {(() => {
                   const cls = 'flex items-center gap-2 px-5 py-2.5 text-ui-base font-medium';
                   if (!prerequisitesCompleted) {
@@ -782,7 +755,7 @@ export function PromptGenerator({
                         className={`${cls} !bg-emerald-900/40 !text-emerald-300 border border-emerald-500/30 hover:!bg-emerald-900/60`}
                       >
                         <RotateCcw className="w-4 h-4" />
-                        <span>Get Started</span>
+                        <span>Change use case</span>
                       </BorderBeamButton>
                     );
                   }
@@ -801,7 +774,7 @@ export function PromptGenerator({
                     </BorderBeamButton>
                   );
                 })()}
-              </div>
+              </div>}
             </>
           )}
 
@@ -814,16 +787,12 @@ export function PromptGenerator({
               hasStarted={hasStarted}
             />
           )}
+          {continuation && !(mode === 'library' && selectedPath === 'use_case' && preview) && (
+            <div className="mt-4 flex justify-end">{continuation}</div>
+          )}
         </div>
       </div>
     </div>
   );
-}
-
-// Helper to look up the use case label from the useCases map
-function availableUsecasesRef(useCases: Record<string, SelectOption[]>, industry: string, useCase: string): string {
-  if (!industry || !useCase) return '';
-  const list = useCases[industry] || [];
-  return list.find(u => u.value === useCase)?.label || '';
 }
 

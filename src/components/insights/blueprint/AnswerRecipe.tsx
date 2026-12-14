@@ -90,16 +90,16 @@ export function AnswerRecipe({ index, recipe: initial, path, digest, pinned, onT
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
-      className="rounded-2xl border border-border bg-card overflow-hidden"
+      className="@container flex min-w-0 flex-col rounded-2xl border border-border bg-card overflow-hidden"
     >
-      <div className="flex items-start gap-3 px-5 pt-4">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] @lg:grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 px-5 pt-4">
         <span className="flex items-center justify-center w-7 h-7 rounded-full bg-primary/10 text-primary text-ui-sm font-semibold shrink-0">{index + 1}</span>
         <p className="flex-1 text-ui-md font-medium text-foreground leading-snug pt-0.5">{recipe.question}</p>
-        <span title={conf.note} className={`shrink-0 px-2 py-0.5 rounded-full text-ui-xs font-semibold ${conf.className}`}>{conf.label}</span>
+        <span title={conf.note} className={`col-start-2 @lg:col-start-3 justify-self-start px-2 py-0.5 rounded-full text-ui-xs font-semibold ${conf.className}`}>{conf.label}</span>
       </div>
 
       {kpi && recipe.measure ? (
-        <div className="grid sm:grid-cols-[1fr_auto] gap-4 px-5 py-4">
+        <div className="grid grid-cols-1 @lg:grid-cols-[minmax(0,1fr)_auto] gap-4 px-5 py-4">
           <div className="space-y-3 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 text-ui-sm">
               <span className="text-muted-foreground">Measure</span>
@@ -156,7 +156,7 @@ export function AnswerRecipe({ index, recipe: initial, path, digest, pinned, onT
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 px-3 py-2 border-t border-border/70 bg-secondary/20">
+      <div className="mt-auto flex flex-wrap items-center gap-1 px-3 py-2 border-t border-border/70 bg-secondary/20">
         {kpi && (
           <button
             onClick={() => onTogglePin(kpi.id)}

@@ -81,8 +81,8 @@ export function IndustryTabs({ industries, selectedIndustry, onSelect, disabled 
   return (
     <div className="mb-5 animate-slide-up-fade">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/15 text-primary text-ui-2xs font-bold">1</span>
-        <label className="text-ui-xs font-medium text-muted-foreground uppercase tracking-wider">{multiKind ? 'Explore by' : 'Industry'}</label>
+        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-secondary text-foreground text-ui-2xs font-semibold tabular-nums">1</span>
+        <label className="text-ui-xs font-semibold text-muted-foreground tracking-wide">{multiKind ? 'Explore by' : 'Industry'}</label>
         {multiKind && (
           <div role="radiogroup" aria-label="Explore by" className="inline-flex items-center gap-0.5 rounded-lg bg-secondary/60 p-0.5 ring-1 ring-border/60 ml-1">
             {kinds.map(k => {

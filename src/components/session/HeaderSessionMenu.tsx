@@ -21,6 +21,7 @@ interface HeaderSessionMenuProps {
   currentUser: string;
   completedSteps: number;
   totalSteps: number;
+  showProgress: boolean;
   onSave: () => void;
   onLoadSession: () => void;
   onNewSession: () => void;
@@ -36,6 +37,7 @@ export function HeaderSessionMenu({
   currentUser,
   completedSteps,
   totalSteps,
+  showProgress,
   onSave,
   onLoadSession,
   onNewSession,
@@ -43,17 +45,29 @@ export function HeaderSessionMenu({
 }: HeaderSessionMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Close menu when clicking outside
   useEffect(() => {
+    if (!isOpen) return;
     function handleClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
 
   const safeUser = currentUser || 'user@databricks.com';
   const displayName = safeUser.split('@')[0].replace('.', ' ');
@@ -66,10 +80,10 @@ export function HeaderSessionMenu({
     .slice(0, 2) || 'U';
 
   return (
-    <div className="flex items-center gap-1.5 sm:gap-2">
+    <div className="ml-auto flex items-center gap-1.5 @min-[42rem]/studio:gap-2">
       {/* Session Status Badge - Hidden on small screens */}
       {sessionId && (
-        <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 bg-secondary/50 rounded-md border border-border/50">
+        <div className="hidden @min-[78rem]/studio:flex items-center gap-1.5 px-2.5 py-1.5 bg-secondary/50 rounded-md border border-border/50">
           {sessionName && sessionSaved ? (
             <>
               <FileText className="h-3.5 w-3.5 text-primary" />
@@ -91,31 +105,26 @@ export function HeaderSessionMenu({
       )}
 
       {/* Steps Progress Indicator */}
-      {totalSteps > 0 && (
-      <div className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 bg-primary/10 rounded-md border border-primary/20">
-        <span className="hidden sm:inline text-ui-2xs text-muted-foreground font-medium">Steps:</span>
-        <span className={`text-ui-xs font-semibold ${completedSteps > 0 ? 'text-primary' : 'text-muted-foreground'}`}>
-          [{completedSteps}/{totalSteps}]
-        </span>
-        {completedSteps > 0 && (
-          <div className="hidden sm:flex w-10 h-1 bg-secondary rounded-full overflow-hidden">
-            <div 
-              className="h-full bg-primary rounded-full transition-all duration-300"
-              style={{ width: `${totalSteps > 0 ? (completedSteps / totalSteps) * 100 : 0}%` }}
-            />
-          </div>
-        )}
-      </div>
+      {showProgress && totalSteps > 0 && (
+        <div className="hidden @min-[36rem]/studio:flex items-center gap-1.5 px-2 py-1.5 text-ui-sm text-muted-foreground">
+          Steps <span className="font-semibold tabular-nums text-foreground">{completedSteps}/{totalSteps}</span>
+          {completedSteps > 0 && (
+            <div className="hidden @min-[70rem]/studio:flex w-10 h-1 bg-secondary rounded-full overflow-hidden">
+              <div
+                className="h-full bg-primary rounded-full motion-safe:transition-[width]"
+                style={{ width: `${(completedSteps / totalSteps) * 100}%` }}
+              />
+            </div>
+          )}
+        </div>
       )}
-
-      {/* Divider */}
-      <div className="hidden sm:block h-6 w-px bg-border/50" />
 
       {/* Save Session Button */}
       <button
         onClick={onSave}
         disabled={isSaving || !sessionId}
-        className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md text-ui-xs font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow"
+        aria-label={isSaving ? 'Saving session' : sessionSaved ? 'Update session' : 'Save session'}
+        className="flex items-center justify-center h-9 min-w-9 gap-1.5 px-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-ui-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         title={sessionSaved ? 'Update session' : 'Save session'}
       >
         {isSaving ? (
@@ -123,44 +132,41 @@ export function HeaderSessionMenu({
         ) : (
           <Save className="h-3.5 w-3.5" />
         )}
-        <span className="hidden sm:inline">{sessionSaved ? 'Update' : 'Save'}</span>
+        <span className="hidden @min-[23rem]/studio:inline">{isSaving ? 'Saving…' : sessionSaved ? 'Update' : 'Save'}</span>
       </button>
 
       {/* Start New Session Button */}
       <button
         onClick={onNewSession}
         disabled={!sessionId}
-        className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-md text-ui-xs font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow"
+        aria-label="Start new session"
+        className="flex items-center justify-center h-9 min-w-9 gap-1.5 px-2 border border-border bg-card text-foreground hover:bg-secondary rounded-lg text-ui-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         title="Start a fresh session"
       >
         <Plus className="h-3.5 w-3.5" />
-        <span className="hidden md:inline">Start New Session</span>
+        <span className="hidden @min-[48rem]/studio:inline">New session</span>
       </button>
 
       {/* User Menu Dropdown */}
       <div className="relative" ref={menuRef}>
         <button
+          ref={triggerRef}
+          aria-expanded={isOpen}
+          aria-label={`Session menu for ${displayName}`}
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-secondary/50 hover:bg-secondary border border-border/50 hover:border-border transition-all duration-200"
+          className="flex items-center h-9 gap-1.5 px-1 rounded-lg hover:bg-secondary transition-colors"
         >
           {/* Avatar */}
           <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-emerald-500 flex items-center justify-center text-white text-ui-xs font-semibold">
             {initials}
           </div>
-          <div className="hidden md:flex flex-col items-start">
-            <span className="text-ui-sm font-medium text-foreground capitalize leading-tight">
-              {displayName}
-            </span>
-            <span className="text-ui-2xs text-muted-foreground leading-tight">
-              Logged in
-            </span>
-          </div>
+          <span className="hidden @min-[70rem]/studio:block max-w-32 truncate text-ui-sm font-medium capitalize">{displayName}</span>
           <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
         </button>
 
         {/* Dropdown Menu */}
         {isOpen && (
-          <div className="absolute right-0 top-full mt-1.5 w-56 bg-card rounded-lg border border-border shadow-lg z-50 overflow-hidden animate-fade-in">
+          <div className="absolute right-0 top-full mt-1.5 w-64 max-w-[calc(100vw-2rem)] max-h-[65dvh] overflow-y-auto bg-card rounded-xl border border-border shadow-lg z-50 animate-fade-in">
             {/* User Info Header */}
             <div className="px-3 py-2.5 border-b border-border bg-secondary/30">
               <div className="flex items-center gap-2.5">
@@ -180,9 +186,11 @@ export function HeaderSessionMenu({
 
             {/* Session Section */}
             <div className="px-1.5 py-1.5 border-b border-border">
-              <p className="px-2 py-1 text-ui-2xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Session
-              </p>
+              <div className="px-2 py-1.5 text-ui-xs text-muted-foreground">
+                <p className="font-semibold text-foreground truncate">{sessionSaved && sessionName ? sessionName : 'Session'}</p>
+                {sessionId && <p className="font-mono">#{sessionId.slice(0, 8)}</p>}
+                {totalSteps > 0 && <p>Build steps: {completedSteps}/{totalSteps}</p>}
+              </div>
               
               <button
                 onClick={() => { onSave(); setIsOpen(false); }}

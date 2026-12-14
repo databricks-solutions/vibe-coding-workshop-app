@@ -534,19 +534,17 @@ export function useIdeaFlow(ideaId: string) {
     const current = ideaRef.current;
     if (!current || readOnly) return;
     const promptFeedback = feedback?.trim()
-      || 'Sharpen the problem statement and proposed outcome, and surface concrete affected_systems, hard constraints (PII, auth, latency, human approval), and open_questions. Keep the core intent intact.';
+      || 'Clarify the wording of confirmedIntent without changing its decision, scope, users or limits. Put possible missing systems and guardrails in open_questions, never in confirmed fields.';
     const r = await call<WithAssumptions<SparkResult>>('spark', 'spark', buildContext(current, 'spark'), promptFeedback);
     if (!r) return;
     const { assumptions, ...spark } = r;
     revise('spark', i => ({
       spark: {
-        ...i.spark,
         ...spark,
-        affectedSystems: spark.affectedSystems?.length ? spark.affectedSystems : i.spark?.affectedSystems,
-        constraints: spark.constraints?.length ? spark.constraints : i.spark?.constraints,
-        openQuestions: spark.openQuestions?.length ? spark.openQuestions : i.spark?.openQuestions,
+        ...i.spark,
+        statement: spark.statement,
+        openQuestions: [...new Set([...(i.spark?.openQuestions ?? []), ...(spark.openQuestions ?? [])])],
       },
-      title: spark.title || i.title,
     }), 'Sharpened intent & constraints with AI');
     mergeAssumptions('spark', assumptions);
   }, [call, mergeAssumptions, readOnly, revise]);

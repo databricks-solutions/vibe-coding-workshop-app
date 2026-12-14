@@ -85,7 +85,7 @@ export function StartScreen({ industryId, onIndustryChange, replacingExisting, o
       <FadeIn>
         <Headline
           art={ART.hero}
-          eyebrow="Insights"
+          eyebrow="Idea-to-Build"
           title="What do you want to build?"
           subtitle="First we shape your idea in a few short steps. Then you pick your data and build a Genie your team can chat with, plus a dashboard to match."
         />

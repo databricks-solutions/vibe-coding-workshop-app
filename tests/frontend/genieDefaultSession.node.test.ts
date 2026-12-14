@@ -125,9 +125,9 @@ test('a network error falls back the same way', async () => {
   });
 });
 
-test('FALLBACK_WORKSHOP_DEFAULTS: end-to-end default, genie-accelerator for Genie Code & Recommended, ontology on', () => {
+test('FALLBACK_WORKSHOP_DEFAULTS: unified genie-accelerator default for all assistants, ontology on', () => {
   assert.deepEqual(client.FALLBACK_WORKSHOP_DEFAULTS, {
-    defaultTrack: 'end-to-end',
+    defaultTrack: 'genie-accelerator',
     genieCodeDefaultTrack: 'genie-accelerator',
     recommendedTrack: 'genie-accelerator',
     includeGenieOntology: true,
@@ -137,28 +137,22 @@ test('FALLBACK_WORKSHOP_DEFAULTS: end-to-end default, genie-accelerator for Geni
 });
 
 // ---------------------------------------------------------------------------
-// Per-assistant default track resolution
+// Unified default track across all coding assistants
 // ---------------------------------------------------------------------------
 
-test('resolveDefaultTrackForAssistant: Genie Code -> genie-accelerator, all others -> end-to-end', () => {
-  assert.equal(
-    resolveDefaultTrackForAssistant('genie-code', client.FALLBACK_WORKSHOP_DEFAULTS, DEFAULT_CODING_ASSISTANTS_CONFIG),
-    'genie-accelerator',
-  );
-  for (const other of ['cursor', 'ai-gateway', 'coda', 'copilot', 'vscode', 'omnigent', null, undefined]) {
+test('resolveDefaultTrackForAssistant: every coding assistant resolves to the unified default track (genie-accelerator)', () => {
+  for (const assistant of ['genie-code', 'cursor', 'ai-gateway', 'coda', 'copilot', 'vscode', 'omnigent', null, undefined]) {
     assert.equal(
-      resolveDefaultTrackForAssistant(other, client.FALLBACK_WORKSHOP_DEFAULTS, DEFAULT_CODING_ASSISTANTS_CONFIG),
-      'end-to-end',
-      `assistant=${String(other)}`,
+      resolveDefaultTrackForAssistant(assistant, client.FALLBACK_WORKSHOP_DEFAULTS, DEFAULT_CODING_ASSISTANTS_CONFIG),
+      'genie-accelerator',
+      `assistant=${String(assistant)}`,
     );
   }
-  // Custom admin override on a specific assistant wins
-  const customConfig = [
-    { id: 'cursor' as const, recommended: true, defaultTrack: 'agents-accelerator' },
-    { id: 'genie-code' as const, recommended: true, defaultTrack: 'lakehouse-di' },
-  ];
-  assert.equal(resolveDefaultTrackForAssistant('cursor', client.FALLBACK_WORKSHOP_DEFAULTS, customConfig), 'agents-accelerator');
-  assert.equal(resolveDefaultTrackForAssistant('genie-code', client.FALLBACK_WORKSHOP_DEFAULTS, customConfig), 'lakehouse-di');
+  assert.equal(DEFAULT_CODING_ASSISTANTS_CONFIG[0]?.id, 'genie-code', 'Genie Code is first in default config');
+  assert.equal(DEFAULT_CODING_ASSISTANTS_CONFIG[0]?.recommended, true, 'Genie Code is recommended');
+  for (const entry of DEFAULT_CODING_ASSISTANTS_CONFIG.slice(1)) {
+    assert.equal(entry.recommended, false, `${entry.id} is not starred by default`);
+  }
 });
 
 test('every workshop level defaults Define Your Intent to "library" mode (never "custom")', () => {
@@ -231,10 +225,10 @@ test('a first-time default session (nothing stored) takes the defaults; one with
   assert.match(appBlock('getOrCreateDefaultSession'), /if \(isPristineSession\(response\)\) \{\s*applyNewSessionDefaults\(/);
 });
 
-test('a failed default-session fetch lands on end-to-end with ontology and lakehouse off, and writes nothing', () => {
+test('a failed default-session fetch lands on genie-accelerator with ontology and lakehouse off, and writes nothing', () => {
   const failed = bracedBody(appBlock('getOrCreateDefaultSession'), '} catch (err) {');
   assert.match(failed, /applyNewSessionState\(newSessionLevel\(FALLBACK_WORKSHOP_DEFAULTS\), false\);/);
-  assert.equal(client.FALLBACK_WORKSHOP_DEFAULTS.defaultTrack, 'end-to-end');
+  assert.equal(client.FALLBACK_WORKSHOP_DEFAULTS.defaultTrack, 'genie-accelerator');
   assert.doesNotMatch(failed, /setWorkshopLevel|setIncludeGenieOntology|includeGenieOntology/);
   assert.doesNotMatch(failed, /apiClient\.|updateSessionMetadata|fetchOutline|applyNewSessionDefaults/);
 
@@ -259,13 +253,11 @@ test('switching into Genie Accelerator resets ontology to the facilitator defaul
   assert.doesNotMatch(block, /setIncludeGenieOntology\(false\)/);
 });
 
-test('only shouldApplyAssistantDefault lets an assistant pick move the level', () => {
+test('changing coding assistant never silently flips workshopLevel', () => {
   const block = appBlock('handleCodingAssistantChange');
-  const guarded = bracedBody(block, 'if (shouldApplyAssistantDefault) {');
-  assert.match(guarded, /setWorkshopLevel\(nextLevel\);/);
-  assert.match(guarded, /workshop_level: nextLevel,/);
-  const unguarded = block.replace(guarded, '');
-  assert.doesNotMatch(unguarded, /setWorkshopLevel|workshop_level/, 'no level change outside the guard');
+  assert.doesNotMatch(block, /setWorkshopLevel|workshop_level/, 'IDE selection is decoupled from workshop track');
+  assert.match(block, /setCodingAssistant\(assistantId\);/);
+  assert.match(block, /setCodingAssistantExplicit\(true\);/);
 });
 
 // ---------------------------------------------------------------------------

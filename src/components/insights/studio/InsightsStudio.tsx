@@ -167,11 +167,11 @@ export function InsightsStudio(props: InsightsStudioProps) {
   const unavailable = !!addOnOf(moment) && availability.loaded && availability.known && !availability.has(tag);
 
   return (
-    <div ref={topRef} className="max-w-6xl mx-auto py-2 sm:py-4 space-y-6 scroll-mt-24">
+    <div ref={topRef} className="@container/studio min-w-0 py-2 space-y-5 scroll-mt-24">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary">Insights</p>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground truncate">{name || 'Your Genie'}</h1>
+          <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary">Idea-to-Build</p>
+          <h1 className="text-2xl @2xl/studio:text-3xl font-semibold tracking-tight text-foreground wrap-anywhere">{name || 'Your Genie'}</h1>
         </div>
         <p className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
           <Clock className="w-3.5 h-3.5" />
@@ -179,11 +179,11 @@ export function InsightsStudio(props: InsightsStudioProps) {
         </p>
       </div>
 
-      <div className="rounded-2xl border border-border bg-card/70 backdrop-blur px-4 sm:px-5 py-4">
+      <div className="@container rounded-2xl border border-border bg-card/70 backdrop-blur px-3 py-3 @2xl/studio:px-5">
         <ChapterRail moments={moments} activeStep={moment.step} isDone={isDone} reachableUpTo={reachableUpTo} onSelect={goTo} />
       </div>
 
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+      <div className="grid grid-cols-1 @5xl/studio:grid-cols-[minmax(0,1fr)_clamp(21rem,30cqi,25rem)] gap-4 @5xl/studio:gap-6 items-start">
         <div className="space-y-3 min-w-0">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -260,7 +260,7 @@ export function InsightsStudio(props: InsightsStudioProps) {
           )}
         </div>
 
-        <aside className="lg:sticky lg:top-24">
+        <aside className="min-w-0 @5xl/studio:sticky @5xl/studio:top-4 @5xl/studio:max-h-[calc(100dvh-2rem)] @5xl/studio:overflow-y-auto">
           <GenieCompanion moments={moments} name={name} questions={questions} isDone={isDone} isSkipped={step => skippedSteps.has(step) && !completedSteps.has(step)} genieLink={links.genie} />
         </aside>
       </div>

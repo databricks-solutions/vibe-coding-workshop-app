@@ -58,8 +58,8 @@ export function PathChooser({ mode, onChoose }: { mode: WorkflowViewMode; onChoo
     {
       id: 'insights' as const,
       icon: Sparkles,
-      title: 'Insights',
-      promise: 'A Genie your team can chat with, plus a dashboard, on data you already have.',
+      title: 'Idea-to-Build',
+      promise: 'Shape your idea, pick your data, and launch a Genie your team can chat with plus a matching dashboard.',
       who: 'Analysts and business teams',
       time: `About ${formatMinutes(TOTAL_MINUTES)}`,
       stages: INSIGHTS_STAGES,
@@ -84,7 +84,7 @@ export function PathChooser({ mode, onChoose }: { mode: WorkflowViewMode; onChoo
       </div>
       <p className="flex items-center gap-2 text-ui-sm text-muted-foreground">
         <span className="inline-block w-2 h-2 rounded-full bg-primary" />
-        Stages marked like this are shared: Insights runs the Genie steps of the Technical workshop. Both use the same project, so you can switch at any time.
+        Stages marked like this are shared: Idea-to-Build runs the Genie steps of the Technical workshop. Both use the same project, so you can switch at any time.
       </p>
     </div>
   );

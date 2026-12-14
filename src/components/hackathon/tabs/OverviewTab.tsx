@@ -1,9 +1,22 @@
 /** Overview tab — read-only summary + role-aware "what you can do" hints. */
 
 import { motion } from 'framer-motion';
-import { Users, FileCode2, Gavel, Trophy, Calendar, Award, MapPin, Clock, DollarSign, Tag, Sparkles } from 'lucide-react';
+import {
+  Users,
+  FileCode2,
+  Gavel,
+  Trophy,
+  Calendar,
+  Award,
+  MapPin,
+  Clock,
+  DollarSign,
+  Tag,
+  EyeOff,
+  Settings2,
+} from 'lucide-react';
 import type { HackathonDetail } from '../../../api/client';
-import { displayName } from '../hackathonStyles';
+import { displayName, isDeadlinePassed } from '../hackathonStyles';
 
 function fmtDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -23,7 +36,7 @@ export function OverviewTab({
   onGoToTab,
 }: {
   detail: HackathonDetail;
-  onGoToTab: (t: 'teams' | 'submissions' | 'judging' | 'results') => void;
+  onGoToTab: (t: 'teams' | 'submissions' | 'judging' | 'results' | 'manage') => void;
 }) {
   const stats = [
     { icon: Users, label: 'Teams', value: detail.teams.length, grad: 'from-emerald-500/15 to-emerald-500/5', ring: 'border-emerald-500/20', accent: 'text-emerald-400' },
@@ -32,6 +45,7 @@ export function OverviewTab({
   ];
 
   const nextSteps = roleNextSteps(detail);
+  const deadlinePassed = isDeadlinePassed(detail.submission_deadline);
 
   return (
     <div className="space-y-6">
@@ -79,8 +93,8 @@ export function OverviewTab({
           )}
           <Row
             icon={Users}
-            label="Team size"
-            value={`${detail.min_team_size}–${detail.max_team_size} members · up to ${detail.max_participants} participants`}
+            label="Team size & capacity"
+            value={`${detail.min_team_size}–${detail.max_team_size} members · ${detail.participant_count}/${detail.max_participants} participants`}
           />
           {(fmtDate(detail.registration_start) || fmtDate(detail.registration_end)) && (
             <Row
@@ -97,7 +111,11 @@ export function OverviewTab({
             />
           )}
           {fmtDate(detail.submission_deadline) && (
-            <Row icon={Clock} label="Submission deadline" value={fmtDate(detail.submission_deadline)!} />
+            <Row
+              icon={Clock}
+              label="Submission deadline"
+              value={`${fmtDate(detail.submission_deadline)!}${deadlinePassed ? ' (closed)' : ''}`}
+            />
           )}
           {detail.total_prize_pool > 0 && (
             <Row
@@ -114,16 +132,15 @@ export function OverviewTab({
             label="Voting"
             value={detail.has_voting ? 'Community voting enabled' : 'Judge-only scoring'}
           />
-          {(() => {
-            const feats = [
-              detail.has_team_matching && 'Team matching',
-              detail.has_chat && 'In-event chat',
-              detail.has_voting && 'Community voting',
-            ].filter(Boolean) as string[];
-            return feats.length > 0 ? (
-              <Row icon={Sparkles} label="Features" value={feats.join(' · ')} />
-            ) : null;
-          })()}
+          <Row
+            icon={EyeOff}
+            label="Results reveal"
+            value={
+              detail.hide_results_until_completed
+                ? 'Hidden until Completed'
+                : 'Live leaderboard'
+            }
+          />
           {detail.topics.length > 0 && (
             <div className="pt-1">
               <span className="text-ui-2xs uppercase tracking-wider text-muted-foreground flex items-center gap-1">
@@ -197,11 +214,11 @@ export function OverviewTab({
 
 function roleNextSteps(detail: HackathonDetail) {
   const onTeam = detail.my_team_ids.length > 0;
-  if (detail.your_role === 'organizer') {
+  if (detail.can_manage) {
     return [
-      { label: 'Manage judges & status', hint: 'Add judges and advance the hackathon', tab: 'judging' as const, icon: Gavel },
+      { label: 'Manage judges & status', hint: 'Edit settings, assign judges, and advance the hackathon', tab: 'manage' as const, icon: Settings2 },
       { label: 'Review submissions', hint: 'See what teams have shipped', tab: 'submissions' as const, icon: FileCode2 },
-      { label: 'View results', hint: 'Track the live leaderboard', tab: 'results' as const, icon: Trophy },
+      { label: 'View results', hint: 'Track the leaderboard and judge feedback', tab: 'results' as const, icon: Trophy },
     ];
   }
   if (detail.your_role === 'judge') {
@@ -215,8 +232,10 @@ function roleNextSteps(detail: HackathonDetail) {
     onTeam
       ? { label: 'Submit your project', hint: 'Add repo, demo, and video links', tab: 'submissions' as const, icon: FileCode2 }
       : { label: 'Create or join a team', hint: 'Team up before submitting', tab: 'teams' as const, icon: Users },
-    { label: 'Vote on submissions', hint: 'Back your favorite projects', tab: 'submissions' as const, icon: FileCode2 },
-    { label: 'View results', hint: 'See the live leaderboard', tab: 'results' as const, icon: Trophy },
+    ...(detail.has_voting
+      ? [{ label: 'Vote on submissions', hint: 'Back your favorite projects', tab: 'submissions' as const, icon: FileCode2 }]
+      : []),
+    { label: 'View results', hint: 'See the leaderboard and feedback', tab: 'results' as const, icon: Trophy },
   ];
 }
 

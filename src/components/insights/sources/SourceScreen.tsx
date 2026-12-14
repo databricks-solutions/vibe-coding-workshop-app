@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowUpRight, BadgeCheck, Check, ChevronDown, Database, HelpCircle, Info, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { FadeIn, GhostButton, SecondaryButton } from '../../journeykit';
+import { BuildStep } from '../studio/BuildStep';
 import { ErrorState, ExplorerHeader, LoadingState, ModelExplorer, type ExplorerCopy, type ExplorerPick } from '../blueprint/ModelExplorer';
 import type { BlueprintDigest, SourceChoice } from '../blueprint/types';
 import { sourceKey, sourcesApi, useApprovedSources, useCheckedSources, useSourceDigest, type ApprovedSource } from './sourcesApi';
@@ -49,11 +50,11 @@ function SourcePicker({ approved, value, onChange }: { approved: ApprovedSource[
     if (next.length) onChange(next);
   };
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative w-full max-w-[35rem]">
       <button
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="inline-flex items-center gap-2 h-9 pl-3 pr-2.5 rounded-xl border border-border bg-card text-ui-md font-semibold text-foreground hover:border-foreground/30 transition-colors"
+        className="inline-flex w-full items-center justify-between gap-2 min-h-10 py-1.5 pl-3 pr-2.5 rounded-xl border border-border bg-card text-left text-ui-md font-semibold text-foreground hover:border-foreground/30 transition-colors"
       >
         {value.length === 1 ? labelOf(value[0]) : `${value.length} sources`} <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -63,7 +64,7 @@ function SourcePicker({ approved, value, onChange }: { approved: ApprovedSource[
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="absolute z-40 left-0 mt-2 w-[min(92vw,440px)] max-h-[60vh] overflow-auto rounded-2xl border border-border bg-card shadow-xl p-3"
+            className="absolute z-40 left-0 mt-2 w-full max-h-[60dvh] overflow-auto rounded-2xl border border-border bg-card shadow-xl p-3"
           >
             <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Approved sources</p>
             {approved.map(a => (
@@ -77,9 +78,11 @@ function SourcePicker({ approved, value, onChange }: { approved: ApprovedSource[
                 <span className={`flex items-center justify-center w-4 h-4 rounded border shrink-0 ${value.includes(a.id) ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}>
                   {value.includes(a.id) && <Check className="w-3 h-3" strokeWidth={3} />}
                 </span>
-                <span className="flex-1 min-w-0 truncate">{a.label}</span>
-                <span className="font-mono text-ui-xs text-muted-foreground">{a.id}</span>
-                <span className="text-ui-xs text-muted-foreground tabular-nums">{a.readable ? `${a.tableCount} tables` : 'no access'}</span>
+                <span className="flex-1 min-w-0">
+                  {a.label}
+                  <span className="block font-mono text-ui-xs text-muted-foreground">{a.id}</span>
+                </span>
+                <span className="shrink-0 text-ui-xs text-muted-foreground tabular-nums">{a.readable ? `${a.tableCount} tables` : 'no access'}</span>
               </button>
             ))}
             {typed.length > 0 && (
@@ -88,7 +91,7 @@ function SourcePicker({ approved, value, onChange }: { approved: ApprovedSource[
                 {checked.map(s => (
                   <button key={s.id} onClick={() => toggle(s.id)} title={s.error || s.id} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-ui-sm bg-primary/10 text-primary font-medium">
                     <span className="flex items-center justify-center w-4 h-4 rounded border border-primary bg-primary text-primary-foreground shrink-0"><Check className="w-3 h-3" strokeWidth={3} /></span>
-                    <span className="flex-1 font-mono truncate">{s.id}</span>
+                    <span className="flex-1 min-w-0 font-mono">{s.id}</span>
                     <span className="text-ui-xs text-muted-foreground font-normal tabular-nums">
                       {s.loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : s.readable ? `${s.tableCount} tables` : 'no access'}
                     </span>
@@ -120,8 +123,8 @@ function CatalogPill({ digest }: { digest: BlueprintDigest }) {
       className="inline-flex items-center gap-1.5 h-7 pl-2 pr-2.5 rounded-full border border-border bg-card text-ui-xs text-muted-foreground hover:text-foreground hover:border-foreground/25 transition-colors max-w-full"
     >
       <Database className="w-3.5 h-3.5 shrink-0" />
-      <span className="truncate min-w-0">Unity Catalog</span>
-      <span className="shrink-0 font-mono text-[11px] px-1.5 rounded bg-secondary text-foreground/80">{(digest.sources ?? []).join(', ')}</span>
+      <span className="shrink-0">Unity Catalog</span>
+      <span className="truncate font-mono text-[11px] px-1.5 rounded bg-secondary text-foreground/80" title={(digest.sources ?? []).join(', ')}>{(digest.sources ?? []).join(', ')}</span>
       {digest.source.repoUrl && <ArrowUpRight className="w-3 h-3 shrink-0 opacity-60" />}
     </a>
   );
@@ -246,8 +249,8 @@ export function SourceScreen({ questions, context, sources, initialChoice, certi
         }}
         onBack={onBack}
         footerStatus={(
-          <span className="inline-flex items-center gap-1.5 text-ui-xs text-emerald-500 font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Live in your workspace <span className="font-mono text-muted-foreground font-normal">{(d.sources ?? []).join(', ')}</span>
+          <span className="flex items-center gap-1.5 text-ui-xs text-emerald-500 font-medium">
+            <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" /> Live in your workspace <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground font-normal" title={(d.sources ?? []).join(', ')}>{(d.sources ?? []).join(', ')}</span>
           </span>
         )}
         sourceFooter={(
@@ -262,12 +265,7 @@ export function SourceScreen({ questions, context, sources, initialChoice, certi
 
   const certified = d?.trust.certified;
   return (
-    <div className="max-w-5xl mx-auto px-1 py-6 sm:py-10 space-y-6">
-      <FadeIn className="flex items-center justify-between gap-4">
-        {progress}
-        <GhostButton onClick={onBack}><ArrowLeft className="w-4 h-4" /> Back</GhostButton>
-      </FadeIn>
-
+    <BuildStep progress={progress} onBack={onBack}>
       <ExplorerHeader
         eyebrow="Unity Catalog · Domains & Subdomains"
         title="Explore your domains & tables"
@@ -309,7 +307,7 @@ export function SourceScreen({ questions, context, sources, initialChoice, certi
       />
 
       {body}
-    </div>
+    </BuildStep>
   );
 }
 

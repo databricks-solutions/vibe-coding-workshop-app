@@ -164,8 +164,8 @@ export function JourneyProgress({ phases, steps, onSelectStep, onSelectPhase, tr
   const anyExpanded = phases.some(p => p.state === 'current' && !!p.steps?.length);
 
   return (
-    <nav aria-label="Progress" className="min-w-0 flex-1">
-      <ol className="hidden sm:flex items-center gap-2">
+    <nav aria-label="Progress" className="@container/progress min-w-0 flex-1">
+      <ol className="hidden @min-[32rem]/progress:flex items-center gap-2">
         {phases.map((p, i) => {
           const expanded = p.state === 'current' && !!p.steps?.length;
           const last = i === phases.length - 1;
@@ -201,9 +201,9 @@ export function JourneyProgress({ phases, steps, onSelectStep, onSelectPhase, tr
             </li>
           );
         })}
-        {trailing && <li className="hidden lg:block pl-1 text-ui-xs text-muted-foreground/60 whitespace-nowrap">{trailing}</li>}
+        {trailing && <li className="hidden @min-[45rem]/progress:block pl-1 text-ui-xs text-muted-foreground whitespace-nowrap">{trailing}</li>}
       </ol>
-      <p className="sm:hidden text-ui-sm font-medium text-muted-foreground">
+      <p className="@min-[32rem]/progress:hidden text-ui-sm font-medium text-muted-foreground">
         <span className="text-primary">●</span> {mobileSummary(phases)}
       </p>
     </nav>

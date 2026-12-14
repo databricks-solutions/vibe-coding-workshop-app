@@ -38,17 +38,17 @@ export function CopyRow({ n, icon: Icon, title, body, text, onCopied }: {
   const { copied, handleCopy } = useCopyToClipboard();
   const [used, setUsed] = useState(false);
   return (
-    <li className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] @xl:grid-cols-[auto_minmax(0,1fr)_auto] items-start @xl:items-center gap-3 @xl:gap-4 rounded-2xl border border-border bg-card p-4 @xl:p-5">
       <span className={`flex items-center justify-center w-9 h-9 rounded-full text-ui-md font-semibold shrink-0 transition-colors ${used ? 'bg-emerald-500 text-white' : 'bg-secondary text-foreground'}`}>
         {used ? <Check className="w-4 h-4" strokeWidth={3} /> : n}
       </span>
       <div className="flex-1 min-w-0">
-        <p className="flex items-center gap-2 text-ui-md font-semibold text-foreground"><Icon className="w-4 h-4 text-muted-foreground" /> {title}</p>
+        <p className="flex items-center gap-2 text-ui-md font-semibold text-foreground"><Icon className="hidden @sm:block w-4 h-4 shrink-0 text-muted-foreground" /> {title}</p>
         <p className="text-ui-sm text-muted-foreground mt-0.5">{body}</p>
       </div>
       <button
         onClick={async () => { if (await handleCopy(text)) { setUsed(true); onCopied?.(); } }}
-        className={`inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-ui-md font-semibold transition-all active:scale-[0.98] ${
+        className={`col-span-full @xl:col-span-1 inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-ui-md font-semibold transition-all active:scale-[0.98] ${
           copied ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground hover:opacity-90'
         }`}
       >

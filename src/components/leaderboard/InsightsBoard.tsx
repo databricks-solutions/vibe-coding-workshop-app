@@ -23,8 +23,8 @@ const STATUS_LABEL: Record<InsightsLeaderboardEntry['status'], { label: string; 
 
 const SOURCES: { key: Source; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'ideate', label: 'Ideate' },
-  { key: 'insights', label: 'Insights builds' },
+  { key: 'ideate', label: 'Idea Studio' },
+  { key: 'insights', label: 'Idea-to-Build' },
 ];
 
 function QualityBars({ dims }: { dims: InsightsLeaderboardEntry['dimensions'] }) {
@@ -72,7 +72,7 @@ function IdeaRow({ entry, index, onOpen }: { entry: Row; index: number; onOpen: 
         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-ui-2xs font-medium bg-secondary text-muted-foreground">
             {entry.mode === 'insights' ? <Mountain className="w-2.5 h-2.5" /> : <Lightbulb className="w-2.5 h-2.5" />}
-            {entry.mode === 'insights' ? 'Insights build' : 'Ideate'}
+            {entry.mode === 'insights' ? 'Idea-to-Build' : 'Idea Studio'}
           </span>
           <span className={`px-2 py-0.5 rounded-full text-ui-2xs font-semibold ${status.cls}`}>{status.label}</span>
           <TierBadge total={entry.total} size="xs" />
@@ -195,7 +195,7 @@ export function InsightsBoard({ refreshTick, onRefreshing, onUpdated, frozen }: 
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <Mountain className="w-16 h-16 text-muted-foreground/30 mb-4" />
           <h2 className="text-xl font-semibold text-foreground mb-2">No ideas on the board yet</h2>
-          <p className="text-muted-foreground max-w-md mb-5">Shape an idea in Ideate or the Insights flow. Every stop on the climb earns points, and a sharp brief earns the most.</p>
+          <p className="text-muted-foreground max-w-md mb-5">Shape an idea in Idea Studio or Idea-to-Build. Every stop on the climb earns points, and a sharp brief earns the most.</p>
           <button onClick={() => navigate('/ideate')} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-ui-sm font-medium hover:bg-primary/90">
             <Lightbulb className="w-4 h-4" /> Start an idea
           </button>

@@ -20,7 +20,7 @@ export function buildTargetFor(idea: Idea): BuildTarget {
   return 'technical';
 }
 
-export const BUILD_TARGET_LABEL: Record<BuildTarget, string> = { insights: 'Insights', technical: 'Technical workflow' };
+export const BUILD_TARGET_LABEL: Record<BuildTarget, string> = { insights: 'Idea-to-Build', technical: 'Technical workflow' };
 
 /** Starts a new project for the idea, or reopens the one it is linked to. */
 export const startBuildHref = (idea: Idea) => `/?buildIdea=${encodeURIComponent(idea.id)}`;

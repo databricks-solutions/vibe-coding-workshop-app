@@ -1,10 +1,9 @@
 /**
- * JudgeSelector — organizer control for assigning judges to a hackathon.
+ * JudgeSelector — organizer/admin control for assigning judges to a hackathon.
  *
  * Pick from workshop users (fetched via getJudgeCandidates), or invite anyone
  * by typing an email. Selected emails are bulk-assigned via assignJudges; the
- * current roster is shown as removable violet chips. Components-only file to
- * satisfy react-refresh/only-export-components.
+ * current roster is shown as removable violet chips with inline confirmation.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -45,6 +44,8 @@ export function JudgeSelector({
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const fetchCandidates = useCallback(async () => {
@@ -73,8 +74,6 @@ export function JudgeSelector({
       )
     : candidates;
 
-  // Offer an "Invite <email>" row when the typed text is an email that matches
-  // no candidate (and isn't already an assigned judge or selected).
   const typed = search.trim();
   const typedLower = typed.toLowerCase();
   const noCandidateMatch = !candidates.some((c) => c.email.toLowerCase() === typedLower);
@@ -134,13 +133,17 @@ export function JudgeSelector({
   };
 
   const removeJudge = async (email: string) => {
-    if (!window.confirm(`Remove ${email} as a judge?`)) return;
+    setRemoving(email);
     setError(null);
     try {
       await apiClient.removeJudge(hackathonId, email);
+      setConfirmRemove(null);
       await onChanged();
+      await fetchCandidates();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to remove judge');
+    } finally {
+      setRemoving(null);
     }
   };
 
@@ -167,7 +170,7 @@ export function JudgeSelector({
       </div>
 
       <p className="text-ui-2xs text-muted-foreground/80">
-        Pick from workshop users below, or type an email to invite anyone.
+        Pick from workshop users below, or type an email to invite anyone. Competing team members cannot be assigned as judges.
       </p>
 
       {/* Candidate list */}
@@ -279,26 +282,53 @@ export function JudgeSelector({
           <p className="text-ui-xs text-muted-foreground/70">No judges assigned yet.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
-            {judges.map((j) => (
-              <motion.span
-                key={j.email}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.12 }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-ui-2xs font-medium text-violet-400"
-              >
-                <Gavel className="w-3 h-3" />
-                {j.name || j.email}
-                <button
-                  type="button"
-                  onClick={() => void removeJudge(j.email)}
-                  className="ml-0.5 rounded-full hover:bg-violet-500/25 p-0.5 transition-colors"
-                  aria-label={`Remove ${j.email} as judge`}
+            {judges.map((j) => {
+              const isConfirming = confirmRemove === j.email;
+              const isRemoving = removing === j.email;
+              return (
+                <motion.span
+                  key={j.email}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.12 }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-ui-2xs font-medium text-violet-400"
                 >
-                  <X className="w-3 h-3" />
-                </button>
-              </motion.span>
-            ))}
+                  <Gavel className="w-3 h-3" />
+                  <span>{j.name || j.email}</span>
+                  {isConfirming ? (
+                    <span className="inline-flex items-center gap-1 ml-1 pl-1 border-l border-violet-500/30">
+                      <button
+                        type="button"
+                        disabled={isRemoving}
+                        onClick={() => void removeJudge(j.email)}
+                        className="text-rose-400 hover:underline font-semibold"
+                        data-testid={`confirm-remove-judge-${j.email}`}
+                      >
+                        {isRemoving ? 'Removing…' : 'Remove'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRemoving}
+                        onClick={() => setConfirmRemove(null)}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemove(j.email)}
+                      className="ml-0.5 rounded-full hover:bg-violet-500/25 p-0.5 transition-colors"
+                      aria-label={`Remove ${j.email} as judge`}
+                      data-testid={`remove-judge-${j.email}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </motion.span>
+              );
+            })}
           </div>
         )}
       </div>

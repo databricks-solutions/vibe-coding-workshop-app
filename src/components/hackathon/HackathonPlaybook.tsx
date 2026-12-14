@@ -2,9 +2,8 @@
  * HackathonPlaybook — the "Playbook" destination under the Hackathons accordion.
  *
  * A how-to guide for running and participating in a hackathon, organized by
- * persona. Illustrated with screenshots + a walkthrough video captured by the
- * Playwright e2e suite (saved under public/hackathon-docs/). Pure presentational
- * page in the V2V theme.
+ * persona. Illustrated with screenshots + a walkthrough video saved under
+ * public/hackathon-docs/.
  */
 
 import { useState } from 'react';
@@ -28,7 +27,7 @@ type Section = {
   id: string;
   title: string;
   icon: typeof Users;
-  accent: string; // text color
+  accent: string;
   blurb: string;
   steps: Step[];
 };
@@ -39,13 +38,13 @@ const SECTIONS: Section[] = [
     title: 'Organizer',
     icon: Trophy,
     accent: 'text-rose-400',
-    blurb: 'Create a hackathon, configure it, assign judges, and drive it through its lifecycle.',
+    blurb: 'Create a hackathon, configure rules & visibility, assign judges, and drive it through its lifecycle.',
     steps: [
-      { text: 'From the front page (or sidebar), open Hackathons and click "Create Hackathon".', shot: '02-hackathons-list' },
-      { text: 'Fill in the details — title, description (AI can draft it), format, team sizes, schedule, prize, topics, judging criteria, and feature toggles.', shot: '04-create-form' },
-      { text: 'You become the organizer. The detail page shows everything you entered.', shot: '05-detail-overview' },
-      { text: 'Open the Manage tab to advance the lifecycle (draft → registration open → in progress → judging → completed).', shot: '06-manage-tab' },
-      { text: 'Assign judges: search workshop users or invite anyone by email, select several, and assign in one click.', shot: '07-judge-selector' },
+      { text: 'Open Hackathons from the left sidebar and click "Create Hackathon".', shot: '02-hackathons-list' },
+      { text: 'Fill in the details — title, description (AI can draft it), format, team sizes, schedule, prize, topics, judging criteria, community voting, and whether results stay hidden until Completed.', shot: '04-create-form' },
+      { text: 'New hackathons start in Draft (private to you and app admins) so you can configure everything before opening registration.', shot: '05-detail-overview' },
+      { text: 'Open the Manage tab to edit details anytime, advance or step back the lifecycle (Draft → Registration Open → In Progress → Judging → Completed), or delete an event.', shot: '06-manage-tab' },
+      { text: 'Assign judges: search workshop users or invite anyone by email, select several, and assign in one click. Competing team members are automatically excluded to prevent conflicts of interest.', shot: '07-judge-selector' },
       { text: 'Assigned judges appear as removable chips under "Current judges".', shot: '08-judge-assigned' },
     ],
   },
@@ -54,10 +53,10 @@ const SECTIONS: Section[] = [
     title: 'Participant',
     icon: Users,
     accent: 'text-emerald-400',
-    blurb: 'Form or join a team, then submit your project before the deadline.',
+    blurb: 'Form or join a team while registration is open, manage your roster, and submit your project before the deadline.',
     steps: [
-      { text: 'Open the hackathon and go to the Teams tab. Create a team (you become leader) or join an open one.', shot: '09-team-created' },
-      { text: 'On the Submissions tab, the team leader submits the project — title, description (AI-assisted), and repo / demo / video / slides links.', shot: '10-submission' },
+      { text: 'Open an active hackathon and go to the Teams tab. Create a team (you become leader), join an open one, or leave/manage your team while registration is open or in progress.', shot: '09-team-created' },
+      { text: 'On the Submissions tab, the team leader submits the project — title, description (AI-assisted), and validated http(s) repo / demo / video / slides links. Re-submitting updates the existing entry.', shot: '10-submission' },
     ],
   },
   {
@@ -65,10 +64,10 @@ const SECTIONS: Section[] = [
     title: 'Judge',
     icon: Gavel,
     accent: 'text-violet-400',
-    blurb: 'Score each submission against the hackathon’s criteria and leave feedback.',
+    blurb: 'Score each submission against the hackathon’s criteria during In Progress and Judging, and leave constructive feedback.',
     steps: [
-      { text: 'Once an organizer assigns you, the Judging tab appears. Score each submission 0–10 per criterion; the overall is the average.', shot: '11-judging' },
-      { text: 'AI can draft constructive feedback from your scores — edit and submit.', shot: '11-judging' },
+      { text: 'Once an organizer assigns you, the Judging tab appears. Score each submission 0–10 per criterion; the overall score is their average.', shot: '11-judging' },
+      { text: 'AI can draft constructive feedback from your scores. AI-drafted comments carry a transparent "AI-assisted" label until you edit them yourself.', shot: '11-judging' },
     ],
   },
   {
@@ -76,10 +75,10 @@ const SECTIONS: Section[] = [
     title: 'Voter & Results',
     icon: Heart,
     accent: 'text-amber-400',
-    blurb: 'Cast community (people’s-choice) votes and watch the live leaderboard.',
+    blurb: 'Cast community (people’s-choice) votes, track the leaderboard, and read judge feedback.',
     steps: [
-      { text: 'Anyone can vote on submissions (if community voting is enabled). Tap the heart on a submission card.' },
-      { text: 'The Results tab ranks submissions by average judge score, tie-broken by votes. The winner gets a spotlight.', shot: '12-results' },
+      { text: 'When community voting is enabled, any user can toggle a vote on submissions during In Progress and Judging.' },
+      { text: 'The Results tab ranks submissions by average judge score, tie-broken by votes, with expandable per-judge reviews and feedback. Organizers can optionally hide results until the hackathon is Completed.', shot: '12-results' },
     ],
   },
 ];
@@ -104,9 +103,8 @@ export function HackathonPlaybook() {
               <BookOpen className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
+              <h1 className="text-xl font-bold text-foreground tracking-tight">
                 Hackathon Playbook
-                <span className="text-ui-2xs font-semibold uppercase tracking-wide text-amber-400 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 leading-none">Beta</span>
               </h1>
               <p className="text-ui-xs text-muted-foreground">
                 How to run and take part in a hackathon, end to end
@@ -117,18 +115,11 @@ export function HackathonPlaybook() {
       </div>
 
       <div className="max-w-4xl mx-auto px-6 py-6 space-y-6">
-        {/* Walkthrough video */}
         <WalkthroughVideo />
 
-        {/* Persona sections */}
         {SECTIONS.map((s, i) => (
           <PlaybookSection key={s.id} section={s} defaultOpen={i === 0} />
         ))}
-
-        <p className="text-ui-2xs text-muted-foreground/60 text-center pt-2">
-          Screenshots and the walkthrough video are generated automatically by the
-          Playwright end-to-end test suite — so this guide always matches the live app.
-        </p>
       </div>
     </div>
   );
@@ -149,8 +140,7 @@ function WalkthroughVideo() {
       </div>
       {failed ? (
         <div className="px-5 py-8 text-center text-ui-xs text-muted-foreground">
-          Walkthrough video not found. Generate it by running the e2e suite:
-          <code className="block mt-2 text-primary">npx playwright test</code>
+          Walkthrough video is currently unavailable. Follow the step-by-step guide below.
         </div>
       ) : (
         <video

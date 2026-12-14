@@ -10,7 +10,7 @@ interface LeaderboardsConfigProps {
 
 const BOARDS: { key: LeaderboardBoard; label: string; icon: typeof Code2; counts: string }[] = [
   { key: 'technical', label: 'Technical', icon: Code2, counts: 'workshop sessions' },
-  { key: 'insights', label: 'Insights', icon: Mountain, counts: 'Ideate and Insights ideas' },
+  { key: 'insights', label: 'Idea-to-Build', icon: Mountain, counts: 'Idea Studio and Idea-to-Build ideas' },
 ];
 
 type Pending =

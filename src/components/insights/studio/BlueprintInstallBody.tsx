@@ -94,7 +94,7 @@ export function BlueprintInstallBody({ blueprint, questions, currentUser, links,
   } else if (state === 'installing') {
     installCard = (
       <div className="rounded-2xl border border-primary/25 bg-primary/[0.04] p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-ui-md font-semibold text-foreground">
             <Loader2 className="w-4 h-4 animate-spin text-primary" /> Setting up {blueprint.catalog}
           </p>
@@ -103,7 +103,7 @@ export function BlueprintInstallBody({ blueprint, questions, currentUser, links,
         <div className="h-1.5 rounded-full bg-border overflow-hidden">
           <motion.div className="h-full bg-primary rounded-full" initial={false} animate={{ width: `${Math.max(3, status.percent)}%` }} transition={{ duration: 0.8 }} />
         </div>
-        <ol className="grid sm:grid-cols-3 gap-x-4 gap-y-1.5">
+        <ol className="grid grid-cols-1 @2xl:grid-cols-3 gap-x-4 gap-y-1.5">
           {phases.map((p, i) => (
             <li key={p.id} className={`flex items-center gap-2 text-ui-sm ${i < phaseIdx ? 'text-foreground/80' : i === phaseIdx ? 'text-foreground font-medium' : 'text-muted-foreground/70'}`}>
               {i < phaseIdx ? <Check className="w-3.5 h-3.5 text-emerald-500" strokeWidth={3} /> : i === phaseIdx ? <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" /> : <Circle className="w-3.5 h-3.5" />}

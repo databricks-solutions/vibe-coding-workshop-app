@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { Check, ChevronDown, CircleDollarSign, MapPin, Plus, Sparkles, Waypoints, X } from 'lucide-react';
 import type { IdeaFlow } from '../engine/useIdeaFlow';
 import { alsoLeaves, placedLeaf } from '../engine/ideaContext';
@@ -14,6 +15,7 @@ export function MapStep({ flow }: { flow: IdeaFlow }) {
   const map = idea.map;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [why, setWhy] = useState(false);
+  const reduceMotion = useReducedMotion();
   if (!map) return null;
   const placed = placedLeaf(idea);
   const also = alsoLeaves(idea);
@@ -46,43 +48,45 @@ export function MapStep({ flow }: { flow: IdeaFlow }) {
     }), `Made ${leaf?.name ?? 'a spot'} the main spot on the industry map`);
   };
 
-  const scrollToGrid = () => document.getElementById('industry-map-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollToGrid = () => document.getElementById('industry-map-grid')?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' });
 
   let order = 0;
   return (
-    <div className="space-y-6">
-      <p className="text-ui-md text-muted-foreground animate-fade-in">
+    <div className="space-y-4">
+      <p className="max-w-[90ch] text-ui-base text-muted-foreground animate-fade-in">
         Your idea is pinned where I think it lives in {idea.spark?.industry || 'your industry'}.
         {!flow.readOnly && <> <span className="text-foreground font-medium">Tap any other spot it also covers</span> (up to {MAX_ALSO_LEAVES}).</>}
       </p>
 
       {placed && (
-        <div key={placed.id} className="rounded-2xl border border-primary/30 bg-primary/5 p-5 animate-slide-up-fade">
-          <p className="flex items-center gap-1.5 text-ui-2xs uppercase tracking-wider font-semibold text-primary mb-1.5">
-            <MapPin className="w-3 h-3" /> {placed.branch} · Main spot
-          </p>
-          <p className="text-ui-lg font-semibold text-foreground">{placed.name}</p>
-          <p className="text-ui-base text-muted-foreground mt-1">{placed.problem}</p>
-          {placed.valuePool && (
-            <p className="flex items-start gap-1.5 text-ui-sm text-emerald-700 dark:text-emerald-400 mt-2">
-              <CircleDollarSign className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {placed.valuePool}
+        <div key={placed.id} className="flex flex-wrap items-start gap-3 @4xl/step:gap-x-5 rounded-2xl border border-primary/30 bg-primary/5 p-4 animate-slide-up-fade">
+          <div className="min-w-0 flex-1 basis-full @4xl/step:basis-96">
+            <p className="flex items-center gap-1.5 text-ui-2xs uppercase tracking-wider font-semibold text-primary mb-1.5">
+              <MapPin className="w-3 h-3" /> {placed.branch} · Main spot
             </p>
-          )}
-          {adjacent.length > 0 && (
-            <p className="flex items-start gap-1.5 text-ui-xs text-muted-foreground mt-1.5">
-              <Waypoints className="w-3.5 h-3.5 mt-0.5 shrink-0 text-primary/70" />
-              <span>Unlocks next on the same data: <span className="text-foreground/80">{adjacent.map(l => l.name).join(', ')}</span></span>
-            </p>
-          )}
+            <p className="text-ui-lg font-semibold text-foreground">{placed.name}</p>
+            <p className="max-w-prose text-ui-base text-muted-foreground mt-1">{placed.problem}</p>
+            {placed.valuePool && (
+              <p className="flex items-start gap-1.5 text-ui-sm text-emerald-700 dark:text-emerald-400 mt-2">
+                <CircleDollarSign className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {placed.valuePool}
+              </p>
+            )}
+            {adjacent.length > 0 && (
+              <p className="flex items-start gap-1.5 text-ui-xs text-muted-foreground mt-1.5">
+                <Waypoints className="w-3.5 h-3.5 mt-0.5 shrink-0 text-primary/70" />
+                <span>Unlocks next on the same data: <span className="text-foreground/80">{adjacent.map(l => l.name).join(', ')}</span></span>
+              </p>
+            )}
+          </div>
 
           {(also.length > 0 || !flow.readOnly) && (
-            <div className="mt-4 pt-4 border-t border-primary/15">
+            <div className="min-w-0 basis-full pt-3 border-t border-primary/15 @4xl/step:basis-2/5 @4xl/step:border-l @4xl/step:border-t-0 @4xl/step:pl-5 @4xl/step:pt-0">
               <p className="text-ui-2xs uppercase tracking-wider font-semibold text-muted-foreground mb-2">
                 Also covers{!flow.readOnly && <span className="normal-case tracking-normal font-normal"> · {also.length} of {MAX_ALSO_LEAVES}</span>}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 {also.map(l => (
-                  <span key={l.id} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-card pl-3 pr-1 py-1 text-ui-sm text-foreground animate-scale-in">
+                  <span key={l.id} className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-primary/40 bg-card pl-3 pr-1 py-1 text-ui-sm text-foreground animate-scale-in">
                     <Check className="w-3.5 h-3.5 text-primary" />
                     <span className="text-muted-foreground">{l.branch} ·</span> <span className="font-medium">{l.name}</span>
                     {!flow.readOnly && (
@@ -106,18 +110,18 @@ export function MapStep({ flow }: { flow: IdeaFlow }) {
             </div>
           )}
 
-          {personas.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 mt-3">
+          {(personas.length > 0 || placed.surfaces.length > 0 || map.rationale) && (
+            <div className="flex basis-full flex-wrap items-center gap-1.5">
               {personas.map(p => <PersonaChip key={p} name={p} />)}
+              {(placed.surfaces.length > 0 || map.rationale) && (
+                <button onClick={() => setWhy(w => !w)} className="inline-flex items-center gap-1 text-ui-xs font-medium text-primary hover:underline" aria-expanded={why}>
+                  Why here? <ChevronDown className={`w-3.5 h-3.5 transition-transform ${why ? 'rotate-180' : ''}`} />
+                </button>
+              )}
             </div>
           )}
-          {(placed.surfaces.length > 0 || map.rationale) && (
-            <button onClick={() => setWhy(w => !w)} className="mt-3 inline-flex items-center gap-1 text-ui-xs font-medium text-primary hover:underline" aria-expanded={why}>
-              Why here? <ChevronDown className={`w-3.5 h-3.5 transition-transform ${why ? 'rotate-180' : ''}`} />
-            </button>
-          )}
           {why && (
-            <div className="mt-2 space-y-2 animate-fade-in">
+            <div className="basis-full max-w-prose space-y-2 animate-fade-in">
               {map.rationale && (
                 <p className="flex items-start gap-1.5 text-ui-sm text-muted-foreground">
                   <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-primary/70" /> {map.rationale}
@@ -131,7 +135,7 @@ export function MapStep({ flow }: { flow: IdeaFlow }) {
         </div>
       )}
 
-      <div id="industry-map-grid" className="grid gap-4 md:grid-cols-3 scroll-mt-24">
+      <div id="industry-map-grid" className="grid grid-cols-1 gap-4 @2xl/step:grid-cols-2 @5xl/step:grid-cols-3 scroll-mt-40">
         {map.branches.map((b, bi) => {
           const important = (id: string) => id === map.placedLeafId || alsoIds.includes(id) || map.adjacentLeafIds.includes(id);
           const open = expanded[b.id];

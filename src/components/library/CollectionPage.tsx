@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { BadgeCheck, Eye, EyeOff, HeartHandshake, LayoutGrid, Link2, List as ListIcon, Pencil, Plus, Search, Settings2, SearchX, Target } from 'lucide-react';
+import { Eye, LayoutGrid, List as ListIcon, Pencil, Plus, Search, Settings2, SearchX, Target } from 'lucide-react';
 import type { LibraryCollection, LibraryUseCase } from '../../api/library';
 import { columnsFor, keyOf, UNCATEGORIZED, type Column, type Entry, type LibraryModel } from './model';
 import { focusPlan, isContributed, isRepositoryManagedCollection } from './curation';
@@ -10,8 +9,8 @@ import { BulkBar } from './BulkBar';
 import { UseCaseCard } from './UseCaseCard';
 import { UseCaseTable } from './UseCaseTable';
 import { ContributionGuide } from './ContributionGuide';
-import { KIND_BY_ID, categoryTint, collectionIcon, collectionTint, relativeTime, tintStyle } from './theme';
-import { Avatar, CollectionGlyph, EmptyState, KindBadge, Meter, SegmentedControl, Switch } from './ui';
+import { KIND_BY_ID, categoryTint, collectionIcon, tintStyle } from './theme';
+import { CollectionGlyph, EmptyState, SegmentedControl, Switch } from './ui';
 import { cx } from './cx';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../skills/uiStyles';
 
@@ -96,7 +95,7 @@ export function CollectionPage({ model, collection, actions, onOpen, onNewUseCas
 
   const id = collection.collection_id;
   const repositoryManaged = isRepositoryManagedCollection(id);
-  const tint = collectionTint(collection);
+  const visible = model.attendeeCollections.includes(collection);
   const kind = KIND_BY_ID[collection.kind];
   const stats = model.stats[id] || { total: 0, live: 0, hidden: 0, certified: 0, crossListed: 0, contributed: 0 };
   const allEntries = useMemo(() => model.entriesByCollection[id] || [], [model, id]);
@@ -111,7 +110,6 @@ export function CollectionPage({ model, collection, actions, onOpen, onNewUseCas
   const entries = useMemo(() => allEntries.filter(e => matches(e, q, filter, model)), [allEntries, q, filter, model]);
   const columns = useMemo(() => columnsFor(entries, q || filter !== 'all' ? [] : extraCats), [entries, extraCats, q, filter]);
   const canDrag = !q && filter === 'all';
-  const lastEdit = allEntries.reduce<Entry | null>((best, e) => (!best || (e.uc.updated_at || '') > (best.uc.updated_at || '') ? e : best), null);
   const selectedUcs = allEntries.filter(e => selected.has(e.key)).map(e => e.uc).filter((u, i, a) => a.findIndex(x => keyOf(x) === keyOf(u)) === i);
 
   const toggle = (key: string) => setSelected(s => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
@@ -152,99 +150,59 @@ export function CollectionPage({ model, collection, actions, onOpen, onNewUseCas
 
   return (
     <div className="min-h-full flex flex-col">
-      {/* Hero */}
-      <section style={tintStyle(tint)} className="relative lib-wash border-b border-border">
-        <div className="px-8 pt-7 pb-5">
-          <div className="flex items-center gap-2 mb-4 text-ui-xs text-muted-foreground">
-            <KindBadge kind={collection.kind} />
-            <span>{kind.blurb}</span>
-          </div>
-          <div className="flex items-start gap-5">
-            <CollectionGlyph collection={collection} size="xl" off={!collection.is_enabled} />
-            <div className="flex-1 min-w-0">
+      <section className="border-b border-border px-4 md:px-6 py-4">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex flex-1 basis-72 items-start gap-3 min-w-0">
+            <CollectionGlyph collection={collection} off={!collection.is_enabled} />
+            <div className="flex flex-col items-start flex-1 min-w-0 [overflow-wrap:anywhere]">
+              <span className="text-ui-xs text-muted-foreground">{kind.singular}</span>
               {repositoryManaged ? (
                 <>
-                  <h1 className="text-ui-3xl font-semibold tracking-tight text-foreground">{collection.label}</h1>
-                  <p className="mt-1 text-ui-md text-muted-foreground max-w-2xl">{collection.description}</p>
+                  <h2 className="text-ui-lg font-semibold text-foreground">{collection.label}</h2>
+                  <p className="mt-1 text-ui-sm text-muted-foreground max-w-2xl">{collection.description}</p>
                 </>
               ) : (
                 <>
-                  <InlineText value={collection.label} onSave={v => v && void actions.updateCollection(id, { label: v })} className="text-ui-3xl font-semibold tracking-tight text-foreground" />
+                  <h2 className="max-w-full text-ui-lg font-semibold text-foreground">
+                    <InlineText value={collection.label} onSave={v => v && void actions.updateCollection(id, { label: v })} />
+                  </h2>
                   <InlineText
                     value={collection.description || ''}
                     placeholder="Add a one-line description attendees will see under the tab…"
                     multiline
                     onSave={v => void actions.updateCollection(id, { description: v || null })}
-                    className="mt-1 text-ui-md text-muted-foreground max-w-2xl"
+                    className="mt-1 text-ui-sm text-muted-foreground"
                   />
                 </>
               )}
             </div>
-            <div className={cx('shrink-0 rounded-2xl p-4 w-72 ring-1 backdrop-blur', collection.is_enabled ? 'bg-card/70 ring-border' : 'bg-card/50 ring-amber-500/30')}>
-              <div className="flex items-center gap-3">
-                <span className={cx('w-9 h-9 rounded-xl inline-flex items-center justify-center', collection.is_enabled ? 'bg-emerald-500/15 text-emerald-500' : 'bg-muted-foreground/10 text-muted-foreground')}>
-                  {collection.is_enabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                </span>
-                <div className="flex-1">
-                  <div className="text-ui-sm font-semibold text-foreground">Visible to attendees</div>
-                  <div className="text-ui-xs text-muted-foreground">
-                    {collection.is_enabled ? (stats.live ? `${stats.live} use case${stats.live === 1 ? '' : 's'} showing` : 'On, but nothing is live yet') : 'Hidden from the workshop'}
-                  </div>
-                </div>
-                <Switch size="lg" checked={collection.is_enabled} tint={tint} label="Visible to attendees" onChange={v => void actions.updateCollection(id, { is_enabled: v })} />
-              </div>
-            </div>
           </div>
-
-          <div className="mt-6 flex items-center gap-6 flex-wrap">
-            <div className="w-56">
-              <Meter live={stats.live} total={stats.total} tint={tint} />
+          <div className="flex items-center gap-3">
+            <Switch size="lg" checked={collection.is_enabled} label="Enable collection for attendees" onChange={v => void actions.updateCollection(id, { is_enabled: v })} />
+            <div aria-live="polite">
+              <div className="text-ui-sm font-medium">
+                {visible ? 'Visible to attendees' : collection.is_enabled ? 'Enabled, no live content' : 'Hidden from attendees'}
+              </div>
+              <div className="text-ui-xs text-muted-foreground">{stats.live} of {stats.total} use cases live</div>
             </div>
-            <div className="flex items-center gap-4 text-ui-sm text-muted-foreground tabular-nums">
-              <span><span className="text-foreground font-semibold">{stats.live}</span> live</span>
-              <span><span className="text-foreground font-semibold">{stats.hidden}</span> hidden</span>
-              <span className="inline-flex items-center gap-1"><BadgeCheck className="w-3.5 h-3.5 text-amber-500" /><span className="text-foreground font-semibold">{stats.certified}</span> certified</span>
-              <span className="inline-flex items-center gap-1"><Link2 className="w-3.5 h-3.5" /><span className="text-foreground font-semibold">{stats.crossListed}</span> cross-listed</span>
-              {stats.contributed > 0 && (
-                <button onClick={() => setFilter('contributed')} className="inline-flex items-center gap-1 hover:text-foreground">
-                  <HeartHandshake className="w-3.5 h-3.5 text-violet-500" /><span className="text-foreground font-semibold">{stats.contributed}</span> contributed
-                </button>
-              )}
-            </div>
-            {lastEdit?.uc.updated_at && (
-              <span className="ml-auto inline-flex items-center gap-2 text-ui-xs text-muted-foreground">
-                <Avatar email={lastEdit.uc.created_by} size="xs" />
-                Last edit {relativeTime(lastEdit.uc.updated_at)}
-              </span>
-            )}
           </div>
         </div>
-
-        <AnimatePresence>
-          {!collection.is_enabled && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-              <div className="mx-8 mb-5 flex items-center gap-3 rounded-xl bg-amber-500/10 ring-1 ring-amber-500/25 px-4 py-2.5">
-                <EyeOff className="w-4 h-4 text-amber-500 shrink-0" />
-                <p className="flex-1 text-ui-sm text-foreground">
-                  Hidden from attendees. Its {stats.total} use case{stats.total === 1 ? '' : 's'} keep their own settings and come back when you turn it on.
-                </p>
-                <button className="px-3 py-1 rounded-lg bg-amber-500 text-white text-ui-sm font-medium hover:bg-amber-600" onClick={() => void actions.updateCollection(id, { is_enabled: true })}>Turn on</button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {!collection.is_enabled && (
+          <p className="mt-3 text-ui-sm text-muted-foreground">Hiding this collection keeps its live settings. Live use cases can still appear in other enabled collections.</p>
+        )}
       </section>
 
       {/* Toolbar */}
-      <div className="sticky top-0 z-20 px-8 py-3 bg-background/85 backdrop-blur border-b border-border flex items-center gap-3 flex-wrap">
-        <div className="relative">
+      <div className="lg:sticky top-0 z-20 px-4 md:px-6 py-3 bg-background border-b border-border flex items-center gap-2 flex-wrap">
+        <div className="relative w-full sm:w-56">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder={`Search ${collection.label}…`}
+            aria-label={`Search ${collection.label}`}
             data-library-filter
-            className="w-56 pl-8 pr-3 py-1.5 rounded-lg bg-card ring-1 ring-border text-ui-sm outline-none focus:ring-primary/50"
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-card ring-1 ring-border text-ui-sm outline-none focus:ring-primary/50"
           />
         </div>
         <SegmentedControl id={`filter-${id}`} size="sm" options={filters} value={filter} onChange={setFilter} />
@@ -262,12 +220,12 @@ export function CollectionPage({ model, collection, actions, onOpen, onNewUseCas
             <Target className="w-4 h-4" />Focus on certified
           </button>
         )}
-        <button className={BTN_SECONDARY} onClick={() => onPreview(id)}><Eye className="w-4 h-4" />Preview</button>
-        {!repositoryManaged && <button className={BTN_PRIMARY} onClick={() => onNewUseCase(id)}><Plus className="w-4 h-4" />New use case</button>}
+        <button className={BTN_PRIMARY} onClick={() => onPreview(id)}><Eye className="w-4 h-4" />Preview as attendee</button>
+        {!repositoryManaged && <button className={BTN_SECONDARY} onClick={() => onNewUseCase(id)}><Plus className="w-4 h-4" />New use case</button>}
       </div>
 
       {/* Body */}
-      <div className="flex-1 px-8 py-6">
+      <div className="flex-1 min-w-0 px-4 md:px-6 py-5">
         {repositoryManaged && <div className="mb-6"><ContributionGuide onCatalogReload={actions.reload} /></div>}
         {allEntries.length === 0 ? (
           <EmptyState
@@ -278,11 +236,6 @@ export function CollectionPage({ model, collection, actions, onOpen, onNewUseCas
               : collection.kind === 'industry'
               ? 'Build a use case with the AI builder, or add existing ones from other collections.'
               : `Cross-list use cases from your industries into ${collection.label}, or build a new play from scratch.`}
-            action={!repositoryManaged ? (
-              <div className="flex gap-2">
-                <button className={BTN_PRIMARY} onClick={() => onNewUseCase(id)}><Plus className="w-4 h-4" />Build a use case</button>
-              </div>
-            ) : undefined}
           />
         ) : entries.length === 0 ? (
           <EmptyState icon={<SearchX className="w-6 h-6" />} title="Nothing matches" body="Try a different search or filter." action={<button className={BTN_SECONDARY} onClick={() => { setQuery(''); setFilter('all'); }}>Clear filters</button>} />
@@ -308,7 +261,7 @@ export function CollectionPage({ model, collection, actions, onOpen, onNewUseCas
                   style={tintStyle(ct)}
                   onDragOver={e => { if (drag) { e.preventDefault(); setOver(o => (o?.col === col.id && o.before === null ? o : { col: col.id, before: null })); } }}
                   onDrop={onDropColumn(col)}
-                  className={cx('lib-column w-[19rem] shrink-0 rounded-2xl p-2.5 transition-colors', isOver && drag && 'lib-dropzone')}
+                  className={cx('lib-column w-[19rem] max-w-full shrink-0 rounded-2xl p-2.5 transition-colors', isOver && drag && 'lib-dropzone')}
                 >
                   <div className={cx('flex items-center gap-2 px-3 py-2 rounded-xl mb-2.5', col.id === UNCATEGORIZED ? 'bg-secondary/70 text-foreground' : 'lib-band shadow-md')}>
                     {col.id === UNCATEGORIZED ? (

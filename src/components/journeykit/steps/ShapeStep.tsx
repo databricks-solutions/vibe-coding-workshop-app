@@ -36,19 +36,21 @@ export function ShapeStep({ flow }: { flow: IdeaFlow }) {
   }, [chooseShape, readOnly, shapes, rec, idea.chosenShapeId]);
 
   return (
-    <div className="space-y-5">
-      <div className="animate-fade-in">
-        <p className="text-ui-xl font-semibold text-foreground leading-snug">Which approach should we take?</p>
-        <p className="flex items-center gap-1.5 text-ui-xs text-muted-foreground mt-1.5">
-          <Info className="w-3 h-3 shrink-0" /> Decides who does the work, what we build, and how the value is sized.
-        </p>
-        <p className="text-ui-sm text-muted-foreground mt-3">
+    <div className="space-y-4">
+      <div className="grid gap-2 @4xl/step:grid-cols-[1fr_2fr] @4xl/step:gap-4 animate-fade-in">
+        <div>
+          <p className="text-ui-lg font-semibold text-foreground leading-snug">Which approach should we take?</p>
+          <p className="flex items-start gap-1.5 text-ui-xs text-muted-foreground mt-1">
+            <Info className="w-3 h-3 mt-0.5 shrink-0" /> Decides who does the work, what we build, and how the value is sized.
+          </p>
+        </div>
+        <p className="max-w-[90ch] text-ui-sm text-muted-foreground">
           {rec ? <>We recommend <span className="text-foreground font-medium">{rec.title}</span>. </> : 'Pick one. '}
           Every approach comes with Genie, so people can ask their own questions. Tap <span className="text-foreground">What to validate</span> to see the key assumption and a simple first test.
-          {!readOnly && <span className="hidden md:inline text-muted-foreground/70"> Press 1 to {shapes.length}{rec && !idea.chosenShapeId ? ', or Enter for the recommended one' : ''}.</span>}
+          {!readOnly && <span className="hidden @3xl/step:inline text-muted-foreground/80"> Press 1 to {shapes.length}{rec && !idea.chosenShapeId ? ', or Enter for the recommended one' : ''}.</span>}
         </p>
       </div>
-      <div className="grid gap-4 md:grid-cols-3 items-stretch">
+      <div className="grid grid-cols-1 gap-4 @2xl/step:grid-cols-2 @5xl/step:grid-cols-3 items-stretch">
         {shapes.map((s, i) => {
           const k = SHAPE_KINDS[s.kind] ?? SHAPE_KINDS.copilot;
           const Icon = k.icon;
@@ -83,14 +85,14 @@ export function ShapeStep({ flow }: { flow: IdeaFlow }) {
                 <div
                   inert={isFlipped}
                   aria-hidden={isFlipped}
-                  className={`ideate-flip-face rounded-2xl border p-5 flex flex-col bg-card transition-colors ${ring} ${isRec && !chosen ? 'bg-primary/[0.03]' : ''}`}
+                  className={`ideate-flip-face rounded-2xl border p-4 flex flex-col bg-card transition-colors ${ring} ${isRec && !chosen ? 'bg-primary/[0.03]' : ''}`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${k.tint}`}>
                       <Icon className="w-5 h-5" />
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-ui-sm font-semibold text-foreground truncate">{k.label}</span>
+                    <span className="flex-auto basis-24">
+                      <span className="block text-ui-sm font-semibold text-foreground">{k.label}</span>
                       <span className="block text-ui-2xs text-muted-foreground">{EFFORT[s.effort] ?? s.effort} effort</span>
                     </span>
                     {isRec ? (
@@ -101,7 +103,7 @@ export function ShapeStep({ flow }: { flow: IdeaFlow }) {
                       <kbd className="shrink-0 w-6 h-6 rounded-md bg-secondary text-ui-2xs font-semibold text-muted-foreground flex items-center justify-center">{i + 1}</kbd>
                     )}
                   </div>
-                  <p className="text-ui-lg font-semibold text-foreground mt-4 leading-snug break-words">{s.title}</p>
+                  <p className="text-ui-lg font-semibold text-foreground mt-3 leading-snug break-words">{s.title}</p>
                   <p className="text-ui-sm text-muted-foreground mt-2 break-words">{s.value}</p>
                   {isRec && s.recommendedWhy && <p className="text-ui-xs text-primary/90 mt-2 break-words">{s.recommendedWhy}</p>}
 
@@ -170,7 +172,7 @@ export function ShapeStep({ flow }: { flow: IdeaFlow }) {
                 <div
                   inert={!isFlipped}
                   aria-hidden={!isFlipped}
-                  className={`ideate-flip-face ideate-flip-back rounded-2xl border p-5 flex flex-col bg-card ${chosen ? 'border-primary ring-2 ring-primary/30' : 'border-amber-500/30'}`}
+                  className={`ideate-flip-face ideate-flip-back rounded-2xl border p-4 flex flex-col bg-card ${chosen ? 'border-primary ring-2 ring-primary/30' : 'border-amber-500/30'}`}
                 >
                   <p className="text-ui-2xs uppercase tracking-wider font-semibold text-amber-500">Key assumption to validate</p>
                   <p className="text-ui-base text-foreground mt-2 break-words">{s.riskiestAssumption}</p>

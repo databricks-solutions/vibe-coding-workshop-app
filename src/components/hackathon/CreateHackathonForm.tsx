@@ -1,15 +1,14 @@
 /**
- * CreateHackathonForm — modal for creating a hackathon (organizer flow).
+ * CreateHackathonForm — modal for creating or editing a hackathon (organizer/admin flow).
  *
- * Mirrors the detail level of HackathonHive's CreateHackathon.tsx, rebuilt in
- * V2V's Tailwind idiom and grouped into sections: Basics, Schedule, Logistics,
- * Prize, Topics, Judging criteria, and Feature toggles. Dates use native
- * datetime-local inputs (no extra deps). AI-assist drafts the descriptions.
+ * Grouped into sections: Basics, Format & logistics, Schedule, Prize, Topics,
+ * Rules, Judging criteria, and Feature toggles. Dates use native datetime-local
+ * inputs (no extra deps). AI-assist drafts descriptions and taglines.
  */
 
 import { useState } from 'react';
-import { X, Plus, Loader2, AlertCircle } from 'lucide-react';
-import { apiClient } from '../../api/client';
+import { X, Plus, Save, Loader2, AlertCircle } from 'lucide-react';
+import { apiClient, type HackathonDetail } from '../../api/client';
 import { PrimaryButton, GhostButton } from './hackathonShared';
 import { inputClass } from './hackathonStyles';
 import { AIGenerateButton } from './AIGenerateButton';
@@ -23,44 +22,63 @@ function toIso(local: string): string | null {
   return isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+/** ISO string -> YYYY-MM-DDTHH:mm for datetime-local input. */
+function fromIso(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function CreateHackathonForm({
+  initial,
   onClose,
   onCreated,
+  onSaved,
 }: {
+  /** Provide an existing hackathon to open in Edit mode. */
+  initial?: HackathonDetail;
   onClose: () => void;
-  onCreated: (hackathonId: string) => void;
+  onCreated?: (hackathonId: string) => void;
+  onSaved?: () => Promise<void> | void;
 }) {
+  const isEdit = !!initial;
+
   // Basics
-  const [title, setTitle] = useState('');
-  const [shortDescription, setShortDescription] = useState('');
-  const [description, setDescription] = useState('');
-  const [hackathonType, setHackathonType] = useState('online');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [shortDescription, setShortDescription] = useState(initial?.short_description ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [hackathonType, setHackathonType] = useState(initial?.hackathon_type ?? 'online');
   // Logistics
-  const [location, setLocation] = useState('');
-  const [venue, setVenue] = useState('');
-  const [maxParticipants, setMaxParticipants] = useState(100);
-  const [maxTeamSize, setMaxTeamSize] = useState(4);
-  const [minTeamSize, setMinTeamSize] = useState(1);
+  const [location, setLocation] = useState(initial?.location ?? '');
+  const [venue, setVenue] = useState(initial?.venue ?? '');
+  const [maxParticipants, setMaxParticipants] = useState(initial?.max_participants ?? 100);
+  const [maxTeamSize, setMaxTeamSize] = useState(initial?.max_team_size ?? 4);
+  const [minTeamSize, setMinTeamSize] = useState(initial?.min_team_size ?? 1);
   // Schedule
-  const [registrationStart, setRegistrationStart] = useState('');
-  const [registrationEnd, setRegistrationEnd] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [submissionDeadline, setSubmissionDeadline] = useState('');
+  const [registrationStart, setRegistrationStart] = useState(fromIso(initial?.registration_start));
+  const [registrationEnd, setRegistrationEnd] = useState(fromIso(initial?.registration_end));
+  const [startDate, setStartDate] = useState(fromIso(initial?.start_date));
+  const [endDate, setEndDate] = useState(fromIso(initial?.end_date));
+  const [submissionDeadline, setSubmissionDeadline] = useState(fromIso(initial?.submission_deadline));
   // Prize
-  const [totalPrizePool, setTotalPrizePool] = useState(0);
-  const [prizeDescription, setPrizeDescription] = useState('');
+  const [totalPrizePool, setTotalPrizePool] = useState(initial?.total_prize_pool ?? 0);
+  const [prizeDescription, setPrizeDescription] = useState(initial?.prize_description ?? '');
   // Rules / topics
-  const [rules, setRules] = useState('');
-  const [topics, setTopics] = useState<string[]>([]);
+  const [rules, setRules] = useState(initial?.rules ?? '');
+  const [topics, setTopics] = useState<string[]>(initial?.topics ? [...initial.topics] : []);
   const [newTopic, setNewTopic] = useState('');
   // Judging
-  const [criteria, setCriteria] = useState<string[]>([...DEFAULT_CRITERIA]);
+  const [criteria, setCriteria] = useState<string[]>(
+    initial?.judging_criteria?.length ? [...initial.judging_criteria] : [...DEFAULT_CRITERIA],
+  );
   const [newCriterion, setNewCriterion] = useState('');
   // Features
-  const [hasTeamMatching, setHasTeamMatching] = useState(true);
-  const [hasChat, setHasChat] = useState(true);
-  const [hasVoting, setHasVoting] = useState(true);
+  const [hasVoting, setHasVoting] = useState(initial?.has_voting ?? true);
+  const [hideResultsUntilCompleted, setHideResultsUntilCompleted] = useState(
+    initial?.hide_results_until_completed ?? false,
+  );
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,40 +103,50 @@ export function CreateHackathonForm({
       setError('A title is required.');
       return;
     }
+    if (minTeamSize > maxTeamSize) {
+      setError('Minimum team size cannot exceed maximum team size.');
+      return;
+    }
     if (criteria.length === 0) {
       setError('Add at least one judging criterion.');
       return;
     }
     setSaving(true);
     setError(null);
+    const payload = {
+      title: title.trim(),
+      short_description: shortDescription.trim(),
+      description: description.trim(),
+      hackathon_type: hackathonType,
+      location: isInPerson ? location.trim() : '',
+      venue: isInPerson ? venue.trim() : '',
+      registration_start: toIso(registrationStart),
+      registration_end: toIso(registrationEnd),
+      start_date: toIso(startDate),
+      end_date: toIso(endDate),
+      submission_deadline: toIso(submissionDeadline),
+      max_participants: maxParticipants,
+      max_team_size: maxTeamSize,
+      min_team_size: minTeamSize,
+      total_prize_pool: totalPrizePool,
+      prize_description: prizeDescription.trim(),
+      rules: rules.trim(),
+      topics,
+      judging_criteria: criteria,
+      has_voting: hasVoting,
+      hide_results_until_completed: hideResultsUntilCompleted,
+    };
+
     try {
-      const { hackathon_id } = await apiClient.createHackathon({
-        title: title.trim(),
-        short_description: shortDescription.trim(),
-        description: description.trim(),
-        hackathon_type: hackathonType,
-        location: location.trim(),
-        venue: venue.trim(),
-        registration_start: toIso(registrationStart),
-        registration_end: toIso(registrationEnd),
-        start_date: toIso(startDate),
-        end_date: toIso(endDate),
-        submission_deadline: toIso(submissionDeadline),
-        max_participants: maxParticipants,
-        max_team_size: maxTeamSize,
-        min_team_size: minTeamSize,
-        total_prize_pool: totalPrizePool,
-        prize_description: prizeDescription.trim(),
-        rules: rules.trim(),
-        topics,
-        judging_criteria: criteria,
-        has_team_matching: hasTeamMatching,
-        has_chat: hasChat,
-        has_voting: hasVoting,
-      });
-      onCreated(hackathon_id);
+      if (isEdit && initial) {
+        await apiClient.updateHackathon(initial.hackathon_id, payload);
+        await onSaved?.();
+      } else {
+        const { hackathon_id } = await apiClient.createHackathon(payload);
+        onCreated?.(hackathon_id);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create hackathon');
+      setError(e instanceof Error ? e.message : `Failed to ${isEdit ? 'update' : 'create'} hackathon`);
       setSaving(false);
     }
   };
@@ -128,9 +156,12 @@ export function CreateHackathonForm({
       <div className="w-full max-w-2xl max-h-[90vh] overflow-auto rounded-2xl border border-border bg-card shadow-2xl">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 border-b border-border bg-card">
-          <h2 className="text-ui-md font-semibold text-foreground">Create a Hackathon</h2>
+          <h2 className="text-ui-md font-semibold text-foreground">
+            {isEdit ? 'Edit Hackathon' : 'Create a Hackathon'}
+          </h2>
           <button
             onClick={onClose}
+            aria-label="Close dialog"
             className="p-1.5 rounded-md text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors"
           >
             <X className="w-4 h-4" />
@@ -192,7 +223,7 @@ export function CreateHackathonForm({
 
           {/* Logistics */}
           <Section title="Format & logistics">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Field label="Format">
                 <select
                   className={inputClass}
@@ -210,13 +241,13 @@ export function CreateHackathonForm({
                   min={1}
                   className={inputClass}
                   value={maxParticipants}
-                  onChange={(e) => setMaxParticipants(Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => setMaxParticipants(Math.max(1, Number(e.target.value) || 1))}
                 />
               </Field>
-              <div />
+              <div className="hidden sm:block" />
             </div>
             {isInPerson && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="Location">
                   <input
                     className={inputClass}
@@ -240,18 +271,20 @@ export function CreateHackathonForm({
                 <input
                   type="number"
                   min={1}
+                  max={50}
                   className={inputClass}
                   value={minTeamSize}
-                  onChange={(e) => setMinTeamSize(Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => setMinTeamSize(Math.max(1, Number(e.target.value) || 1))}
                 />
               </Field>
               <Field label="Max team size">
                 <input
                   type="number"
                   min={1}
+                  max={50}
                   className={inputClass}
                   value={maxTeamSize}
-                  onChange={(e) => setMaxTeamSize(Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => setMaxTeamSize(Math.max(1, Number(e.target.value) || 1))}
                 />
               </Field>
             </div>
@@ -259,7 +292,7 @@ export function CreateHackathonForm({
 
           {/* Schedule */}
           <Section title="Schedule (optional)">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Registration opens">
                 <input type="datetime-local" className={inputClass} value={registrationStart} onChange={(e) => setRegistrationStart(e.target.value)} />
               </Field>
@@ -280,17 +313,17 @@ export function CreateHackathonForm({
 
           {/* Prize */}
           <Section title="Prize">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Field label="Prize pool ($)">
                 <input
                   type="number"
                   min={0}
                   className={inputClass}
                   value={totalPrizePool}
-                  onChange={(e) => setTotalPrizePool(Math.max(0, Number(e.target.value)))}
+                  onChange={(e) => setTotalPrizePool(Math.max(0, Number(e.target.value) || 0))}
                 />
               </Field>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <Field label="Prize description">
                   <input
                     className={inputClass}
@@ -340,14 +373,20 @@ export function CreateHackathonForm({
             </p>
           </Section>
 
-          {/* Features */}
-          <Section title="Features">
-            <Toggle label="Team matching" checked={hasTeamMatching} onChange={setHasTeamMatching} />
-            <Toggle label="In-event chat" checked={hasChat} onChange={setHasChat} />
+          {/* Features & Visibility */}
+          <Section title="Voting & results visibility">
             <Toggle
               label="Community (people's-choice) voting"
+              hint="Allow attendees to upvote submissions during In Progress and Judging."
               checked={hasVoting}
               onChange={setHasVoting}
+            />
+            <Toggle
+              label="Hide results until Completed"
+              hint="Keep the leaderboard hidden from participants until you mark the hackathon Completed."
+              checked={hideResultsUntilCompleted}
+              onChange={setHideResultsUntilCompleted}
+              testId="hk-hide-results-toggle"
             />
           </Section>
         </div>
@@ -359,8 +398,14 @@ export function CreateHackathonForm({
           </GhostButton>
           <span data-testid="hk-create-submit">
             <PrimaryButton onClick={handleSubmit} disabled={saving}>
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              Create
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isEdit ? (
+                <Save className="w-4 h-4" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              {isEdit ? 'Save changes' : 'Create'}
             </PrimaryButton>
           </span>
         </div>
@@ -425,7 +470,12 @@ function ChipEditor({
               className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-ui-2xs font-medium text-foreground"
             >
               {c}
-              <button onClick={() => onRemove(c)} className="text-muted-foreground hover:text-rose-400">
+              <button
+                type="button"
+                onClick={() => onRemove(c)}
+                className="text-muted-foreground hover:text-rose-400"
+                aria-label={`Remove ${c}`}
+              >
                 <X className="w-3 h-3" />
               </button>
             </span>
@@ -455,19 +505,26 @@ function ChipEditor({
 
 function Toggle({
   label,
+  hint,
   checked,
   onChange,
+  testId,
 }: {
   label: string;
+  hint?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  testId?: string;
 }) {
   return (
-    <label className="flex items-center gap-3 cursor-pointer select-none">
+    <label className="flex items-start gap-3 cursor-pointer select-none">
       <button
         type="button"
+        role="switch"
+        aria-checked={checked}
+        data-testid={testId}
         onClick={() => onChange(!checked)}
-        className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${
+        className={`relative mt-0.5 w-10 h-5 rounded-full transition-colors flex-shrink-0 ${
           checked ? 'bg-primary' : 'bg-secondary'
         }`}
       >
@@ -477,7 +534,10 @@ function Toggle({
           }`}
         />
       </button>
-      <span className="text-ui-sm text-foreground">{label}</span>
+      <span className="min-w-0">
+        <span className="block text-ui-sm text-foreground">{label}</span>
+        {hint && <span className="block text-ui-2xs text-muted-foreground mt-0.5">{hint}</span>}
+      </span>
     </label>
   );
 }

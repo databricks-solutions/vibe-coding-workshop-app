@@ -1,12 +1,34 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronLeft, Lock, Map, ArrowRight } from 'lucide-react';
-import { LevelSelectorContent } from './LevelSelector';
+import { useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  ChevronUp,
+  Lock,
+  Map,
+  ArrowLeft,
+  ArrowRight,
+  Layers,
+} from 'lucide-react';
+import { GeniePathBlueprint, LevelSelectorContent } from './LevelSelector';
 import { ArchitectureDiagramContent } from './ArchitectureDiagram';
 import { BorderBeamButton } from './BorderBeamButton';
 import { NewBadge } from './NewBadge';
 import { CopyLinkButton } from './CopyLinkButton';
 import { PathDurationBar } from './PathDurationBar';
-import { ALL_AI_MODULES, ALL_MEDALLION_LAYERS, type WorkshopLevel, type WorkflowDirection, type AIAgentModule, type MedallionLayer, type ChainContext } from '../constants/workflowSections';
+import {
+  ALL_AI_MODULES,
+  ALL_MEDALLION_LAYERS,
+  WORKSHOP_LEVELS,
+  type WorkshopLevel,
+  type WorkflowDirection,
+  type AIAgentModule,
+  type MedallionLayer,
+  type ChainContext,
+} from '../constants/workflowSections';
+import { computeBuildTime, formatHM } from '../constants/pathDurations';
+import { useReadOnly } from '../contexts/ReadOnlyContext';
 
 interface PathAndArchitectureProps {
   selectedLevel: WorkshopLevel;
@@ -16,7 +38,13 @@ interface PathAndArchitectureProps {
   levelExplicitlySelected?: boolean;
   forceCollapsed?: boolean;
   forceExpanded?: boolean;
+  /** When true (Focus mode), renders as a clean non-collapsible sheet with no Collapse chrome
+   *  and uses the 2-beat "Pick Track -> Review Build Plan -> Start Building" flow. */
+  embedded?: boolean;
+  onBack?: () => void;
   onContinue?: () => void;
+  activeAssistantLabel?: string | null;
+  hasBuildProgress?: boolean;
   useCaseLockedLevel?: WorkshopLevel | null;
   hasUseCaseSelected?: boolean;
   direction?: WorkflowDirection;
@@ -44,7 +72,11 @@ export function PathAndArchitecture({
   completedSteps,
   forceCollapsed = false,
   forceExpanded = false,
+  embedded = false,
+  onBack,
   onContinue,
+  activeAssistantLabel,
+  hasBuildProgress = false,
   useCaseLockedLevel,
   hasUseCaseSelected,
   direction = 'forward',
@@ -62,6 +94,9 @@ export function PathAndArchitecture({
 }: PathAndArchitectureProps) {
   const [userOverride, setUserOverride] = useState<boolean | null>(null);
   const [prevForceCollapsed, setPrevForceCollapsed] = useState(forceCollapsed);
+  const [reviewExpanded, setReviewExpanded] = useState<boolean>(hasBuildProgress);
+  const blueprintRef = useRef<HTMLDivElement | null>(null);
+  const readOnly = useReadOnly();
 
   if (forceCollapsed !== prevForceCollapsed) {
     setPrevForceCollapsed(forceCollapsed);
@@ -71,196 +106,232 @@ export function PathAndArchitecture({
   // forceExpanded is authoritative; forceCollapsed sets the default (user can still override)
   const isExpanded = forceExpanded ? true : (userOverride ?? (forceCollapsed ? false : true));
 
-  // The Path Duration Bar consumes all four state inputs. Some callers may
-  // omit chip/module sets, so we fall back to the all-on defaults that match
-  // the rest of the app's defaulting logic in App.tsx.
   const effectiveAIModules = aiAgentsModules ?? new Set(ALL_AI_MODULES);
   const effectiveMedallionLayers = medallionLayers ?? new Set(ALL_MEDALLION_LAYERS);
 
+  const selectedLevelMeta = WORKSHOP_LEVELS[selectedLevel];
+  const isGeniePathView = selectedLevel === 'genie-accelerator' && direction !== 'reverse';
+  const estimatedMinutes = computeBuildTime({
+    level: selectedLevel,
+    direction,
+    aiModules: effectiveAIModules,
+    medallionLayers: effectiveMedallionLayers,
+    completedSteps,
+    chainContext,
+    includeLakehouse,
+    includeGenieOntology,
+  }).total;
+
+  const openBlueprintReview = () => {
+    setReviewExpanded(true);
+    window.setTimeout(() => {
+      blueprintRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
   return (
-    <div id="path-architecture-section" className="bg-card rounded-lg border border-border overflow-hidden">
-      {/* Clickable Header */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={isExpanded}
-        onClick={() => setUserOverride(!isExpanded)}
-        onKeyDown={event => {
-          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
-          event.preventDefault();
-          setUserOverride(!isExpanded);
-        }}
-        className="group w-full p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors cursor-pointer"
-      >
-        <div className="p-2 rounded-md bg-primary/20">
-          <Map className="w-5 h-5 text-primary" />
+    <div id="path-architecture-section" className={embedded ? 'rounded-2xl border border-border/80 bg-card studio-sheet overflow-hidden' : 'bg-card rounded-lg border border-border overflow-hidden'}>
+      {/* Header */}
+      {embedded ? (
+        <div className="px-6 sm:px-8 pt-6 sm:pt-7 pb-5 flex flex-wrap items-start justify-between gap-3 border-b border-border/60">
+          <div className="space-y-1">
+            <h2 className="text-ui-2xl font-semibold tracking-tight text-foreground">
+              Workshop track &amp; architecture
+            </h2>
+            <p className="text-ui-base text-muted-foreground max-w-[62ch] leading-relaxed">
+              Choose your path, then review your build blueprint and architecture before starting.
+            </p>
+          </div>
+          <CopyLinkButton sectionId="path-architecture-section" />
         </div>
-        <div className="flex-1 text-left">
-          <h2 className="text-ui-md2 font-semibold text-foreground">
-            Workshop Path & Architecture
-          </h2>
-          <p className="text-muted-foreground text-ui-base">
-            Choose your track and preview the services you'll build
-          </p>
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={isExpanded}
+          onClick={() => setUserOverride(!isExpanded)}
+          onKeyDown={event => {
+            if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+            event.preventDefault();
+            setUserOverride(!isExpanded);
+          }}
+          className="group w-full p-4 flex items-center gap-3 hover:bg-secondary/30 transition-colors cursor-pointer"
+        >
+          <div className="p-2 rounded-md bg-primary/15">
+            <Map className="w-5 h-5 text-primary" />
+          </div>
+          <div className="flex-1 text-left">
+            <h2 className="text-ui-md2 font-semibold text-foreground">
+              Workshop Path &amp; Architecture
+            </h2>
+            <p className="text-muted-foreground text-ui-base">
+              Choose your track and preview the services you&apos;ll build
+            </p>
+          </div>
+
+          {!isExpanded && (
+            <PathDurationBar
+              level={selectedLevel}
+              direction={direction}
+              aiModules={effectiveAIModules}
+              medallionLayers={effectiveMedallionLayers}
+              completedSteps={completedSteps}
+              chainContext={chainContext}
+              includeLakehouse={includeLakehouse}
+              includeGenieOntology={includeGenieOntology}
+              variant="compact"
+            />
+          )}
+
+          <CopyLinkButton sectionId="path-architecture-section" />
+
+          <span className="inline-flex items-center gap-1 text-ui-xs font-medium text-muted-foreground border border-border rounded-full px-2.5 py-1 bg-secondary/40 group-hover:bg-secondary group-hover:text-foreground transition-colors">
+            <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+            {isExpanded ? 'Collapse' : 'Expand'}
+          </span>
         </div>
-
-        {/* Compact duration bar — replaces the legacy path-name pill when collapsed */}
-        {!isExpanded && (
-          <PathDurationBar
-            level={selectedLevel}
-            direction={direction}
-            aiModules={effectiveAIModules}
-            medallionLayers={effectiveMedallionLayers}
-            completedSteps={completedSteps}
-            chainContext={chainContext}
-            includeLakehouse={includeLakehouse}
-            includeGenieOntology={includeGenieOntology}
-            variant="compact"
-          />
-        )}
-
-        <CopyLinkButton sectionId="path-architecture-section" />
-
-        <span className="inline-flex items-center gap-1 text-ui-xs font-medium text-muted-foreground border border-border rounded-full px-2.5 py-1 bg-secondary/40 group-hover:bg-secondary group-hover:text-foreground transition-colors">
-          <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-          {isExpanded ? 'Collapse' : 'Expand'}
-        </span>
-      </div>
+      )}
 
       {/* Collapsible Content */}
       <div className={`transition-all duration-300 ease-in-out ${
-        isExpanded ? 'max-h-[3000px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'
+        embedded || isExpanded ? 'max-h-[4200px] opacity-100' : 'max-h-0 opacity-0 overflow-hidden'
       }`}>
-        <div className="px-4 pb-4 space-y-4">
-          {/* Estimated Build Time bar moved into LevelSelectorGrid — it now
-              renders right under the "Choose Your Workshop Path" header so it
-              sits adjacent to the controls that drive it, instead of leading
-              the entire card. The compact variant in the collapsed-card header
-              still surfaces the total when this section is folded. */}
+        <div className={embedded ? 'px-6 sm:px-8 py-6 space-y-6' : 'px-4 pb-4 space-y-4'}>
+          {/* Direction Switcher — compact 2-tile Apple selection cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-3xl mx-auto">
+            {/* Build Forward */}
+            {(() => {
+              const isSelected = direction === 'forward';
+              const isLockedOut = directionLocked && !isSelected;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isLockedOut) return;
+                    onDirectionChange?.('forward');
+                  }}
+                  disabled={isLockedOut}
+                  aria-pressed={isSelected}
+                  className={`group relative flex items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-all duration-150 ${
+                    isLockedOut
+                      ? 'border-border/50 bg-secondary/25 opacity-55 cursor-not-allowed'
+                      : isSelected
+                        ? 'border-foreground bg-secondary/55 ring-1 ring-foreground/15 shadow-xs cursor-pointer'
+                        : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/25 cursor-pointer'
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      isSelected
+                        ? 'bg-foreground text-background'
+                        : 'bg-secondary text-muted-foreground group-hover:text-foreground'
+                    }`}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-ui-md font-semibold tracking-tight text-foreground leading-snug">
+                        Build Forward
+                      </span>
+                    </div>
+                    <p className="text-ui-xs text-muted-foreground mt-0.5 line-clamp-1">
+                      App + Lakebase → Lakehouse Bronze–Gold → AI, dashboards &amp; agents
+                    </p>
+                  </div>
+                  <span className="flex-shrink-0">
+                    {directionLocked && isSelected ? (
+                      <Lock className="w-3.5 h-3.5 text-muted-foreground/70 animate-lock-icon-enter" aria-hidden="true" />
+                    ) : (
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full transition-all ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white'
+                            : 'border border-border bg-background/60'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })()}
 
-          {/* Direction Toggle */}
-          <div className="flex justify-center mb-4">
-            <div
-              className={`relative inline-flex items-center p-1 rounded-full bg-secondary/70 dark:bg-slate-800/80 backdrop-blur-sm border border-border/70 direction-toggle-press ${
-                directionLocked ? 'animate-direction-lock-pulse' : ''
-              }`}
-              style={
-                {
-                  '--lock-accent':
-                    direction === 'forward' ? 'rgba(139, 92, 246, 0.4)' : 'rgba(52, 211, 153, 0.4)',
-                } as React.CSSProperties
-              }
-            >
-              {/* Forward Tab — selected styling lives directly on the
-                  button (no separate sliding indicator) so each button
-                  can be any width without breaking layout math. */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (directionLocked && direction !== 'forward') return;
-                  onDirectionChange?.('forward');
-                }}
-                className={`relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-medium transition-all duration-200 ${
-                  direction === 'forward'
-                    ? 'bg-violet-500/15 border border-violet-500/40 shadow-lg shadow-violet-500/10 text-foreground font-semibold'
-                    : `border border-transparent ${
-                        directionLocked
-                          ? 'text-muted-foreground/40 cursor-not-allowed'
-                          : 'text-muted-foreground hover:text-foreground/70'
-                      }`
-                }`}
-              >
-                <ChevronRight
-                  className={`w-3.5 h-3.5 transition-transform duration-300 ${direction === 'forward' ? '' : 'rotate-180'}`}
-                />
-                <span>Build Forward</span>
-              </button>
-
-              {/* Reverse Tab — same shape as Build Forward, plus an inline
-                  <NewBadge /> matching the Agents Accelerator pattern. The
-                  badge animates while still fresh (Forward direction) and
-                  switches to inverted tone + static state once the user
-                  has clicked into Reverse. */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (directionLocked && direction !== 'reverse') return;
-                  onDirectionChange?.('reverse');
-                }}
-                title={
-                  direction === 'forward' && !directionLocked
-                    ? 'Try Reverse ETL — flip the flow to start from Lakehouse Gold and sync into a Lakebase-powered analytics app.'
-                    : undefined
-                }
-                className={`relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-medium transition-all duration-200 ${
-                  direction === 'reverse'
-                    ? 'bg-emerald-500/15 border border-emerald-500/40 shadow-lg shadow-emerald-500/10 text-foreground font-semibold'
-                    : `border border-transparent ${
-                        directionLocked
-                          ? 'text-muted-foreground/40 cursor-not-allowed'
-                          : 'text-muted-foreground hover:text-foreground/70'
-                      }`
-                }`}
-              >
-                <ChevronLeft
-                  className={`w-3.5 h-3.5 transition-transform duration-300 ${direction === 'reverse' ? '' : 'rotate-180'}`}
-                />
-                <span>Reverse ETL</span>
-                {!directionLocked && (
-                  <NewBadge
-                    tone={direction === 'reverse' ? 'inverted' : 'emerald'}
-                    animated={direction === 'forward'}
-                  />
-                )}
-              </button>
-
-              {/* Lock Icon */}
-              {directionLocked && (
-                <div className="absolute -right-7 top-1/2 -translate-y-1/2 animate-lock-icon-enter">
-                  <Lock className="w-3.5 h-3.5 text-muted-foreground/60" />
-                </div>
-              )}
-            </div>
+            {/* Reverse ETL */}
+            {(() => {
+              const isSelected = direction === 'reverse';
+              const isLockedOut = directionLocked && !isSelected;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isLockedOut) return;
+                    onDirectionChange?.('reverse');
+                  }}
+                  disabled={isLockedOut}
+                  aria-pressed={isSelected}
+                  title={
+                    direction === 'forward' && !directionLocked
+                      ? 'Try Reverse ETL — flip the flow to start from Lakehouse Gold and sync into a Lakebase-powered analytics app.'
+                      : undefined
+                  }
+                  className={`group relative flex items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-all duration-150 ${
+                    isLockedOut
+                      ? 'border-border/50 bg-secondary/25 opacity-55 cursor-not-allowed'
+                      : isSelected
+                        ? 'border-foreground bg-secondary/55 ring-1 ring-foreground/15 shadow-xs cursor-pointer'
+                        : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/25 cursor-pointer'
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                      isSelected
+                        ? 'bg-foreground text-background'
+                        : 'bg-secondary text-muted-foreground group-hover:text-foreground'
+                    }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-ui-md font-semibold tracking-tight text-foreground leading-snug">
+                        Reverse ETL
+                      </span>
+                      {!directionLocked && (
+                        <NewBadge
+                          tone="emerald"
+                          animated={direction === 'forward'}
+                        />
+                      )}
+                    </div>
+                    <p className="text-ui-xs text-muted-foreground mt-0.5 line-clamp-1">
+                      Curated Gold tables → Synced Tables into Lakebase → Analytics app
+                    </p>
+                  </div>
+                  <span className="flex-shrink-0">
+                    {directionLocked && isSelected ? (
+                      <Lock className="w-3.5 h-3.5 text-muted-foreground/70 animate-lock-icon-enter" aria-hidden="true" />
+                    ) : (
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full transition-all ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white'
+                            : 'border border-border bg-background/60'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })()}
           </div>
 
-          {/* Direction description — short write-up so users understand what
-              each mode means before picking one. The currently-selected mode's
-              description is highlighted; the other is dimmed to signal it's
-              the alternate option. */}
-          <div className="grid grid-cols-2 gap-3 max-w-2xl mx-auto -mt-2 mb-2 text-center">
-            <div
-              className={`rounded-lg px-3 py-2 border transition-all duration-200 ${
-                direction === 'forward'
-                  ? 'border-violet-500/40 bg-violet-500/[0.06] text-foreground'
-                  : 'border-border/50 bg-muted/50 dark:bg-slate-800/30 text-muted-foreground opacity-75'
-              }`}
-            >
-              <p className="text-ui-xs font-semibold mb-0.5 flex items-center justify-center gap-1.5">
-                <ChevronRight className="w-3 h-3" /> Build Forward
-              </p>
-              <p className="text-ui-3xs leading-snug">
-                Start with a Databricks App + Lakebase, layer in Bronze → Silver → Gold in the Lakehouse,
-                and activate AI/BI dashboards, Genie Spaces, and agents on top.
-              </p>
-            </div>
-            <div
-              className={`rounded-lg px-3 py-2 border transition-all duration-200 ${
-                direction === 'reverse'
-                  ? 'border-emerald-500/40 bg-emerald-500/[0.06] text-foreground'
-                  : 'border-emerald-500/20 bg-emerald-500/[0.02] text-muted-foreground'
-              }`}
-            >
-              <p className="text-ui-xs font-semibold mb-0.5 flex items-center justify-center gap-1.5">
-                <ChevronLeft className="w-3 h-3" /> Reverse ETL
-              </p>
-              <p className="text-ui-3xs leading-snug">
-                Start with curated Gold data in the Lakehouse, sync it back into Lakebase via Synced Tables,
-                and build an analytics-serving app powered by that data.
-              </p>
-            </div>
-          </div>
-
-          {/* Level Selector Grid */}
+          {/* Beat 1: Track Chooser Grid */}
           <LevelSelectorContent
             selectedLevel={selectedLevel}
             chainContext={chainContext}
@@ -278,37 +349,184 @@ export function PathAndArchitecture({
             includeGenieOntology={includeGenieOntology}
             onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
             disabledWorkshopLevels={disabledWorkshopLevels}
+            showBlueprint={!embedded}
           />
 
-          {/* Interactive Architecture Diagram — directly follows path selection */}
-          <div id="interactive-architecture-diagram" className="pt-1">
-            <ArchitectureDiagramContent
-              workshopLevel={selectedLevel}
-              chainContext={chainContext}
-              completedSteps={completedSteps}
-              direction={direction}
-              aiAgentsModules={aiAgentsModules}
-              medallionLayers={medallionLayers}
-              includeLakehouse={includeLakehouse}
-              includeGenieOntology={includeGenieOntology}
-            />
-          </div>
+          {/* Beat 1 -> Beat 2 Transition Bar (Focus/embedded mode) */}
+          {embedded && !reviewExpanded && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border/70">
+              {onBack ? (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="group inline-flex items-center gap-1.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+                  <span>Back to Assistant</span>
+                </button>
+              ) : <span />}
 
-          {/* Continue CTA */}
-          {onContinue && (
-            <div className="flex justify-end pt-2">
-              <BorderBeamButton
-                active
-                onClick={() => {
-                  setUserOverride(null);
-                  onContinue();
-                }}
-                className="flex items-center gap-2 px-5 py-2.5 text-ui-base font-medium"
+              <div className="hidden md:flex items-center gap-2 text-ui-sm text-muted-foreground">
+                <span>Selected:</span>
+                <strong className="font-semibold text-foreground">{selectedLevelMeta?.label ?? selectedLevel}</strong>
+                <span className="text-muted-foreground/50">·</span>
+                <span className="tabular-nums">~{formatHM(estimatedMinutes)}</span>
+              </div>
+
+              <button
+                type="button"
+                data-testid="review-build-plan-btn"
+                onClick={openBlueprintReview}
+                className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-all cursor-pointer"
               >
-                <span>Start Building</span>
-                <ArrowRight className="w-4 h-4" />
-              </BorderBeamButton>
+                <span>Review Build Plan</span>
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+              </button>
             </div>
+          )}
+
+          {/* Beat 2: Unified Build Blueprint Review Sheet (Focus/embedded mode) */}
+          {embedded && reviewExpanded && (
+            <div
+              ref={blueprintRef}
+              id="build-blueprint-review"
+              data-testid="build-blueprint-review"
+              className="rounded-2xl border border-border/80 bg-secondary/15 p-5 sm:p-6 space-y-6 scroll-mt-6"
+            >
+              {/* Review Sheet Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-border/70">
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                    <Layers className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-ui-lg font-semibold tracking-tight text-foreground">
+                      Your Build Blueprint
+                    </h3>
+                    <p className="text-ui-xs text-muted-foreground mt-0.5">
+                      Review the stages and Databricks services for{' '}
+                      <strong className="font-medium text-foreground">{selectedLevelMeta?.label ?? selectedLevel}</strong>
+                      {' '}({formatHM(estimatedMinutes)} est.) before starting.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReviewExpanded(false)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card hover:bg-secondary px-3 py-1.5 text-ui-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  <span>Hide blueprint</span>
+                </button>
+              </div>
+
+              {/* Selected Track Stage Pipeline (Genie) or Concise Track Summary */}
+              {isGeniePathView ? (
+                <GeniePathBlueprint
+                  embedded
+                  includeLakehouse={includeLakehouse}
+                  onIncludeLakehouseChange={onIncludeLakehouseChange}
+                  includeGenieOntology={includeGenieOntology}
+                  onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
+                  readOnly={readOnly}
+                />
+              ) : (
+                <div className="rounded-xl border border-border/70 bg-card px-4 py-3.5">
+                  <div className="text-ui-md font-semibold text-foreground">
+                    {selectedLevelMeta?.label ?? selectedLevel}
+                  </div>
+                  {selectedLevelMeta?.description && (
+                    <p className="text-ui-xs text-muted-foreground mt-1 leading-relaxed">
+                      {selectedLevelMeta.description}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Interactive Architecture Diagram */}
+              <div id="interactive-architecture-diagram">
+                <ArchitectureDiagramContent
+                  workshopLevel={selectedLevel}
+                  chainContext={chainContext}
+                  completedSteps={completedSteps}
+                  direction={direction}
+                  aiAgentsModules={aiAgentsModules}
+                  medallionLayers={medallionLayers}
+                  includeLakehouse={includeLakehouse}
+                  includeGenieOntology={includeGenieOntology}
+                />
+              </div>
+
+              {/* Embedded Commit Footer inside the Blueprint Sheet */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border/70">
+                <div className="flex items-center gap-4">
+                  {onBack && (
+                    <button
+                      type="button"
+                      onClick={onBack}
+                      className="group inline-flex items-center gap-1.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+                      <span>Back to Assistant</span>
+                    </button>
+                  )}
+                </div>
+
+                <span className="hidden md:inline text-ui-sm text-muted-foreground">
+                  Ready to build <strong className="font-medium text-foreground">{selectedLevelMeta?.label ?? selectedLevel}</strong>
+                  {activeAssistantLabel ? <> with <strong className="font-medium text-foreground">{activeAssistantLabel}</strong></> : null}
+                </span>
+
+                {onContinue && (
+                  <button
+                    type="button"
+                    data-testid="start-building-btn"
+                    onClick={() => {
+                      setUserOverride(null);
+                      onContinue();
+                    }}
+                    className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-all cursor-pointer"
+                  >
+                    <span>{hasBuildProgress ? 'Resume Building' : 'Start Building'}</span>
+                    <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Classic (non-embedded) Mode: Interactive Architecture & Continue CTA */}
+          {!embedded && (
+            <>
+              <div id="interactive-architecture-diagram" className="pt-1">
+                <ArchitectureDiagramContent
+                  workshopLevel={selectedLevel}
+                  chainContext={chainContext}
+                  completedSteps={completedSteps}
+                  direction={direction}
+                  aiAgentsModules={aiAgentsModules}
+                  medallionLayers={medallionLayers}
+                  includeLakehouse={includeLakehouse}
+                  includeGenieOntology={includeGenieOntology}
+                />
+              </div>
+
+              {onContinue && (
+                <div className="flex justify-end pt-2">
+                  <BorderBeamButton
+                    active
+                    onClick={() => {
+                      setUserOverride(null);
+                      onContinue();
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 text-ui-base font-medium"
+                  >
+                    <span>Start Building</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </BorderBeamButton>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

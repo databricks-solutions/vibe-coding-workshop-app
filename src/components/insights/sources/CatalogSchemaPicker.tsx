@@ -186,7 +186,7 @@ export function SearchSelect({
         <ChevronDown className={`w-4 h-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute z-50 left-0 right-0 min-w-[14rem] mt-1 rounded-xl border border-border bg-card shadow-xl overflow-hidden">
+        <div className="absolute z-50 left-0 right-0 min-w-[14rem] @max-2xl/picker:static @max-2xl/picker:min-w-0 mt-1 rounded-xl border border-border bg-card shadow-xl overflow-hidden">
           <div className="flex items-center gap-2 px-3 border-b border-border/70">
             <Search className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <input
@@ -294,8 +294,8 @@ export function CatalogSchemaPicker({ onAdd, existing, compact = false }: Catalo
   };
 
   return (
-    <div className="space-y-2">
-      <div className={`flex gap-2 ${compact ? 'flex-col' : 'flex-col sm:flex-row sm:items-start'}`}>
+    <div className="@container/picker space-y-2">
+      <div className={`flex gap-2 ${compact ? 'flex-col' : 'flex-col @2xl/picker:flex-row @2xl/picker:items-start'}`}>
         <SearchSelect
           label="Catalog"
           value={catalog}
@@ -324,7 +324,7 @@ export function CatalogSchemaPicker({ onAdd, existing, compact = false }: Catalo
           type="button"
           onClick={add}
           disabled={!catalog || !schema}
-          className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-ui-sm font-semibold hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${compact ? '' : 'sm:mt-[22px]'}`}
+          className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg bg-primary text-primary-foreground text-ui-sm font-semibold hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${compact ? '' : '@2xl/picker:mt-[22px]'}`}
         >
           <Plus className="w-4 h-4" /> Add and scan
         </button>

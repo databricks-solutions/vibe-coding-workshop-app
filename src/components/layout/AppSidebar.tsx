@@ -1,11 +1,10 @@
 /**
  * AppSidebar - left navigation shared by the desktop rail and the mobile drawer.
  *
- * Layout: brand header, Workshop and Admin groups, a pinned Resources group,
- * and a footer with connection status, version, and the collapse toggle.
+ * The brand stays visible while destinations and utilities scroll together.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Award,
@@ -13,13 +12,13 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronLeft,
+  FolderOpen,
   GraduationCap,
   LibraryBig,
   Lightbulb,
   List,
   MessageSquare,
-  PanelLeft,
-  PanelLeftClose,
   Plus,
   Rocket,
   ThumbsDown,
@@ -28,7 +27,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { BetaChip, SidebarNavItem, SidebarSectionLabel } from './SidebarNavItem';
+import { BetaChip, RailLabel, SidebarNavItem, SidebarSectionLabel } from './SidebarNavItem';
 import { ThemeToggle } from '../ThemeToggle';
 
 export interface SidebarBrand {
@@ -103,11 +102,15 @@ function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     <button
       type="button"
       onClick={onToggle}
-      className="p-1.5 rounded-md text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground transition-colors flex-shrink-0"
       aria-label={label}
-      title={label}
+      aria-expanded={!collapsed}
+      title={collapsed ? undefined : label}
+      className="group/rail absolute -right-3 top-5 z-30 flex size-6 items-center justify-center rounded-full border border-sidebar-border bg-card text-muted-foreground shadow-sm hover:border-foreground/30 hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
     >
-      {collapsed ? <PanelLeft className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+      <ChevronLeft
+        className={`size-3.5 motion-safe:transition-transform ${collapsed ? 'rotate-180' : ''}`}
+      />
+      {collapsed && <RailLabel>{label}</RailLabel>}
     </button>
   );
 }
@@ -118,6 +121,7 @@ function ConfigHint({ onDismiss }: { onDismiss?: () => void }) {
       to="/config"
       className="absolute right-1 top-1/2 -translate-y-1/2 animate-bounce-horizontal flex items-center cursor-pointer z-20"
       onClick={onDismiss}
+      aria-label="Configure prompts here!"
       title="Configure prompts here!"
     >
       <div className="bg-primary rounded-full p-0.5 animate-pulse-glow">
@@ -126,6 +130,63 @@ function ConfigHint({ onDismiss }: { onDismiss?: () => void }) {
         </svg>
       </div>
     </Link>
+  );
+}
+
+function Resources({ collapsed, active, onNavigate }: {
+  collapsed: boolean;
+  active: boolean;
+  onNavigate?: () => void;
+}) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const followLink = () => {
+    panel.current?.hidePopover();
+    onNavigate?.();
+  };
+
+  // Native popovers escape the scroll container and handle Escape and outside clicks.
+  return (
+    <div
+      className="group/resources"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && panel.current?.matches(':popover-open')) {
+          panel.current.hidePopover();
+        }
+      }}
+    >
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-label="Resources"
+        className={`group/rail relative flex h-9 w-full items-center rounded-md text-ui-sm hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+          collapsed ? 'justify-center' : 'gap-2.5 px-2.5'
+        } ${active ? 'bg-primary/10 text-sidebar-foreground' : 'text-muted-foreground hover:text-sidebar-foreground'}`}
+      >
+        {active && <span className="absolute left-0 inset-y-2 w-1 rounded-full bg-primary" aria-hidden="true" />}
+        <FolderOpen className="size-4" />
+        {collapsed ? <RailLabel>Resources</RailLabel> : (
+          <>
+            Resources
+            <ChevronDown className="ml-auto size-3.5 rotate-180 motion-safe:transition-transform group-has-[:popover-open]/resources:rotate-0" />
+          </>
+        )}
+      </button>
+      <div
+        ref={panel}
+        id={id}
+        popover="auto"
+        role="group"
+        aria-label="Resources"
+        className={`fixed inset-auto bottom-2 left-2 m-0 w-60 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-sidebar-border bg-popover p-2 shadow-lg max-md:[@media(min-height:24rem)]:bottom-40 ${collapsed ? 'md:left-16' : 'md:left-62'}`}
+      >
+        <SidebarNavItem size="sm" href="https://github.com/databricks-solutions/vibe-coding-workshop-app" icon={GithubIcon} label="App Repo" onClick={followLink} />
+        <SidebarNavItem size="sm" href="https://github.com/databricks-solutions/vibe-coding-workshop-template" icon={GithubIcon} label="Skills Repo" onClick={followLink} />
+        <SidebarNavItem size="sm" href="https://docs.databricks.com" icon={DocsIcon} label="Databricks Docs" onClick={followLink} />
+        <SidebarNavItem size="sm" href="https://github.com/databricks-solutions/vibe-coding-workshop-app/issues/new" icon={IdeaIcon} label="Submit Feature Request" onClick={followLink} />
+        <SidebarNavItem size="sm" to="/release-notes" icon={<Rocket />} label="Release Notes" active={active} onClick={followLink} />
+      </div>
+    </div>
   );
 }
 
@@ -157,59 +218,63 @@ export function AppSidebar({
     icon: ReactNode;
     label: string;
     active: boolean;
-    badge?: ReactNode;
     trailing?: ReactNode;
-  }) => <SidebarNavItem {...props} collapsed={collapsed} onClick={onNavigate} />;
+  }) => <SidebarNavItem {...props} size="sm" collapsed={collapsed} onClick={onNavigate} />;
 
-  const subLink = (to: string, icon: ReactNode, label: string, active: boolean) => (
-    <Link
-      to={to}
-      onClick={onNavigate}
-      className={`flex items-center gap-2 h-8 px-2.5 rounded-md text-ui-sm transition-colors duration-150 ${
-        active ? 'text-sidebar-primary font-medium' : 'text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/40'
-      }`}
-    >
-      <span className="flex-shrink-0 [&_svg]:w-3.5 [&_svg]:h-3.5">{icon}</span>
-      <span className="truncate">{label}</span>
-    </Link>
-  );
+  const showHackathonLinks = !collapsed && hackathonsExpanded;
+  const creatingHackathon = new URLSearchParams(location.search).get('create') === '1';
 
   const brandName = brand?.company_name || 'V2V: Vibe-to-Value';
+  const version = `v${__APP_VERSION__}`;
+  const feedback = (rating: 'thumbs_up' | 'thumbs_down' | null) => {
+    onNavigate?.();
+    onOpenFeedback?.(rating);
+  };
 
   return (
     <aside
-      className={
+      className={`flex-col border-r border-sidebar-border bg-sidebar motion-reduce:animate-none! motion-reduce:transition-none! motion-reduce:[&_*]:animate-none! motion-reduce:[&_*]:transition-none! ${
         isMobile
-          ? 'relative w-60 h-full bg-sidebar border-r border-sidebar-border flex flex-col animate-slide-in-left'
-          : `hidden md:flex sticky top-0 h-screen ${collapsed ? 'w-14' : 'w-60'} bg-sidebar border-r border-sidebar-border flex-col flex-shrink-0 transition-[width] duration-300 ease-in-out overflow-hidden`
-      }
+          ? 'relative flex h-full w-60 max-w-full animate-slide-in-left'
+          : `hidden md:flex sticky top-0 h-dvh ${collapsed ? 'w-14' : 'w-60'} shrink-0 transition-[width] duration-200 ease-in-out z-20`
+      }`}
     >
+      {!isMobile && onToggleCollapsed && (
+        <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />
+      )}
+
       {/* Brand */}
       <div
-        className={`${collapsed ? 'px-2 py-3 flex-col justify-center' : 'pl-4 pr-2 h-16'} flex items-center gap-2 border-b border-sidebar-border flex-shrink-0`}
+        className={`${collapsed ? 'px-2 justify-center' : 'px-4'} h-16 flex items-center gap-2 border-b border-sidebar-border flex-shrink-0 overflow-hidden`}
       >
         <Link
           to="/"
           onClick={onNavigate}
-          title={brandName}
-          className={`flex items-center min-w-0 ${collapsed ? 'justify-center' : 'gap-2.5 flex-1'}`}
+          title={collapsed ? undefined : `${brandName} · ${version}`}
+          aria-label={`${brandName}, Vibe Coding Workshop, version ${__APP_VERSION__}`}
+          className={`group/rail flex items-center min-w-0 rounded-lg focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? 'flex-col justify-center gap-1' : 'gap-2.5 flex-1'}`}
         >
           <BrandMark brand={brand} />
-          {!collapsed && (
+          {collapsed ? (
+            <>
+              <span className="max-w-full truncate text-[10px] font-medium leading-tight tabular-nums text-sidebar-foreground">{version}</span>
+              <RailLabel>{brandName} · {version}</RailLabel>
+            </>
+          ) : (
             <div className="min-w-0">
               <p className="font-semibold text-sidebar-foreground text-ui-md tracking-tight truncate leading-tight">{brandName}</p>
-              <p className="text-ui-xs text-muted-foreground truncate leading-tight mt-0.5">Vibe Coding Workshop</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight text-muted-foreground">
+                <span className="truncate">{isMobile ? 'Workshop' : 'Vibe Coding Workshop'}</span>
+                <span className="shrink-0 rounded bg-sidebar-accent px-1 py-0.5 font-medium tabular-nums text-sidebar-foreground">{version}</span>
+              </p>
             </div>
           )}
         </Link>
-        {!isMobile && onToggleCollapsed && (
-          <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />
-        )}
         {isMobile && (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-md text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors flex-shrink-0"
+            className="p-2.5 rounded-md text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors flex-shrink-0"
             aria-label="Close navigation"
             title="Close navigation"
           >
@@ -218,160 +283,122 @@ export function AppSidebar({
         )}
       </div>
 
-      {/* Main navigation */}
-      <nav className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${collapsed ? 'px-1.5' : 'px-2.5'} pb-3`}>
-        <SidebarSectionLabel label="Workshop" collapsed={collapsed} />
-        <div className="space-y-0.5">
-          {item({ to: sessionId ? `/?sessionId=${sessionId}` : '/', icon: WorkflowIcon, label: 'Build Studio', active: path === '/' })}
-          {item({ to: '/ideate', icon: <Lightbulb />, label: 'Idea Studio', active: path === '/ideate' || path.startsWith('/ideate/'), badge: <BetaChip /> })}
-          {item({
-            to: '/hackathons',
-            icon: <Award />,
-            label: 'Hackathons',
-            active: isHackathons,
-            badge: <BetaChip />,
-            trailing: isMobile ? undefined : (
-              <button
-                type="button"
-                onClick={() => setHackathonsToggled(!hackathonsExpanded)}
-                className="p-1 rounded hover:bg-sidebar-accent/60 transition-colors"
-                aria-label={hackathonsExpanded ? 'Collapse Hackathons' : 'Expand Hackathons'}
-                aria-expanded={hackathonsExpanded}
-              >
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${hackathonsExpanded ? 'rotate-180' : ''}`} />
-              </button>
-            ),
-          })}
-          {!isMobile && !collapsed && hackathonsExpanded && (
-            <div className="ml-4 pl-2 border-l border-sidebar-border space-y-0.5">
-              {subLink('/hackathons', <List />, 'All Hackathons', path === '/hackathons')}
-              {subLink('/hackathons?create=1', <Plus />, 'Create Hackathon', false)}
-              {subLink('/hackathons/playbook', <BookOpen />, 'Playbook', path === '/hackathons/playbook')}
-            </div>
-          )}
-          {item({ to: '/leaderboard', icon: <Trophy />, label: 'Leaderboard', active: path === '/leaderboard' })}
-          {item({ to: '/skills', icon: <GraduationCap />, label: 'Learning Academy', active: path === '/skills' })}
-        </div>
-
-        <SidebarSectionLabel label="Admin" collapsed={collapsed} />
-        <div className="space-y-0.5">
-          {item({ to: '/library', icon: <LibraryBig />, label: 'Use Case Library', active: path.startsWith('/library') })}
-          {item({ to: '/analytics', icon: <BarChart3 />, label: 'Analytics', active: path === '/analytics' })}
-          <div className="relative">
-            {item({ to: '/config', icon: ConfigIcon, label: 'Configuration', active: path.startsWith('/config') })}
-            {showConfigHint && !collapsed && !isMobile && <ConfigHint onDismiss={onDismissConfigHint} />}
+      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain ${collapsed ? 'px-1.5' : 'px-2.5'}`}>
+        <nav className="shrink-0 pb-4" aria-label="Main navigation">
+          <div className={collapsed ? 'pt-2 space-y-1' : 'space-y-1'}>
+            {!collapsed && <SidebarSectionLabel label="Studios" />}
+            <SidebarNavItem
+              to={sessionId ? `/?sessionId=${sessionId}` : '/'}
+              icon={WorkflowIcon}
+              label="Build Studio"
+              active={path === '/'}
+              collapsed={collapsed}
+              onClick={onNavigate}
+            />
+            <SidebarNavItem
+              to="/ideate"
+              icon={<Lightbulb />}
+              label="Idea Studio"
+              badge={<BetaChip />}
+              active={path === '/ideate' || path.startsWith('/ideate/')}
+              collapsed={collapsed}
+              onClick={onNavigate}
+            />
           </div>
-        </div>
-      </nav>
 
-      {/* Resources */}
-      <div className={`${collapsed ? 'px-1.5' : 'px-2.5'} py-2 border-t border-sidebar-border flex-shrink-0`}>
-        {!collapsed && (
-          <p className="px-2.5 pt-1 pb-1 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground/70">Resources</p>
-        )}
-        <div className="space-y-0.5">
-          {!collapsed && (
-            <>
-              <SidebarNavItem size="sm" href="https://github.com/databricks-solutions/vibe-coding-workshop-app" icon={GithubIcon} label="App Repo" />
-              <SidebarNavItem size="sm" href="https://github.com/databricks-solutions/vibe-coding-workshop-template" icon={GithubIcon} label="Skills Repo" />
-              <SidebarNavItem size="sm" href="https://docs.databricks.com" icon={DocsIcon} label="Databricks Docs" />
-              <SidebarNavItem size="sm" href="https://github.com/databricks-solutions/vibe-coding-workshop-app/issues/new" icon={IdeaIcon} label="Submit Feature Request" />
-            </>
-          )}
-          <SidebarNavItem
-            size="sm"
-            to="/release-notes"
-            icon={<Rocket />}
-            label="Release Notes"
-            active={path === '/release-notes'}
-            collapsed={collapsed}
-            onClick={onNavigate}
-          />
-        </div>
-      </div>
-
-      {/* Quick-Reaction Feedback */}
-      {onOpenFeedback && (
-        <div className={`${collapsed ? 'px-1.5' : 'px-2.5'} py-2 border-t border-sidebar-border flex-shrink-0`}>
-          {collapsed ? (
-            <button
-              type="button"
-              onClick={() => onOpenFeedback(null)}
-              title="Share feedback"
-              aria-label="Share feedback"
-              className="w-full h-8 flex items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 transition-colors"
-            >
-              <MessageSquare className="w-4 h-4" />
-            </button>
-          ) : feedbackJustSubmitted ? (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-ui-xs font-medium text-emerald-600 dark:text-emerald-400">
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>Thanks — feedback saved</span>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-sidebar-border bg-card/70 p-2.5 space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onNavigate?.();
-                  onOpenFeedback(null);
-                }}
-                className="w-full flex items-center justify-between gap-2 text-left group"
-                title="Share detailed feedback"
-              >
-                <span className="flex items-center gap-1.5 text-ui-xs font-medium text-sidebar-foreground group-hover:text-primary transition-colors">
-                  <MessageSquare className="w-3.5 h-3.5 text-primary shrink-0" />
-                  How&apos;s the experience?
-                </span>
-                <span className="text-ui-3xs text-muted-foreground group-hover:text-foreground">Note</span>
-              </button>
-              <div className="grid grid-cols-2 gap-1.5">
+          <SidebarSectionLabel label="Workshop" collapsed={collapsed} />
+          <div className="space-y-0.5">
+            {item({
+              to: '/hackathons',
+              icon: <Award />,
+              label: 'Hackathons',
+              active: isHackathons && !(showHackathonLinks && (path === '/hackathons' || path === '/hackathons/playbook')),
+              trailing: (
                 <button
                   type="button"
-                  onClick={() => {
-                    onNavigate?.();
-                    onOpenFeedback('thumbs_up');
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 h-7 rounded-lg border border-border bg-background/60 text-ui-xs font-medium text-muted-foreground hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                  onClick={() => setHackathonsToggled(!hackathonsExpanded)}
+                  className="p-2 rounded hover:bg-sidebar-accent/60"
+                  aria-label={hackathonsExpanded ? 'Collapse Hackathons' : 'Expand Hackathons'}
+                  aria-expanded={hackathonsExpanded}
                 >
-                  <ThumbsUp className="w-3.5 h-3.5" />
-                  <span>Great</span>
+                  <ChevronDown className={`size-4 motion-safe:transition-transform ${hackathonsExpanded ? 'rotate-180' : ''}`} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate?.();
-                    onOpenFeedback('thumbs_down');
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 h-7 rounded-lg border border-border bg-background/60 text-ui-xs font-medium text-muted-foreground hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                >
-                  <ThumbsDown className="w-3.5 h-3.5" />
-                  <span>Needs work</span>
-                </button>
+              ),
+            })}
+            {showHackathonLinks && (
+              <div className="ml-4 pl-2 border-l border-sidebar-border space-y-0.5">
+                {item({ to: '/hackathons', icon: <List />, label: 'All Hackathons', active: path === '/hackathons' && !creatingHackathon })}
+                {item({ to: '/hackathons?create=1', icon: <Plus />, label: 'Create Hackathon', active: path === '/hackathons' && creatingHackathon })}
+                {item({ to: '/hackathons/playbook', icon: <BookOpen />, label: 'Playbook', active: path === '/hackathons/playbook' })}
               </div>
+            )}
+            {item({ to: '/leaderboard', icon: <Trophy />, label: 'Leaderboard', active: path === '/leaderboard' })}
+            {item({ to: '/skills', icon: <GraduationCap />, label: 'Learning Academy', active: path === '/skills' })}
+          </div>
+
+          <SidebarSectionLabel label="Admin" collapsed={collapsed} />
+          <div className="space-y-0.5">
+            {item({ to: '/library', icon: <LibraryBig />, label: 'Use Case Library', active: path.startsWith('/library') })}
+            {item({ to: '/analytics', icon: <BarChart3 />, label: 'Analytics', active: path === '/analytics' })}
+            <div className="relative">
+              {item({ to: '/config', icon: ConfigIcon, label: 'Configuration', active: path.startsWith('/config') })}
+              {showConfigHint && !collapsed && !isMobile && <ConfigHint onDismiss={onDismissConfigHint} />}
+            </div>
+          </div>
+        </nav>
+
+        <footer className="mt-auto shrink-0 space-y-1 border-t border-sidebar-border py-2">
+          <Resources collapsed={collapsed} active={path === '/release-notes'} onNavigate={onNavigate} />
+          {onOpenFeedback && (
+            feedbackJustSubmitted ? (
+              <div role="status" className={`flex h-9 items-center gap-2 text-ui-xs text-emerald-600 dark:text-emerald-400 ${collapsed ? 'justify-center' : 'px-2.5'}`}>
+                <Check className="size-4 shrink-0" />
+                <span className={collapsed ? 'sr-only' : undefined}>Thanks — feedback saved</span>
+              </div>
+            ) : (
+              <SidebarNavItem
+                size="sm"
+                icon={<MessageSquare />}
+                label="Feedback"
+                collapsed={collapsed}
+                onClick={() => feedback(null)}
+                trailing={(
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => feedback('thumbs_up')}
+                      aria-label="Great"
+                      title="Great"
+                      className="p-2 rounded-md hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400"
+                    >
+                      <ThumbsUp className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => feedback('thumbs_down')}
+                      aria-label="Needs work"
+                      title="Needs work"
+                      className="p-2 rounded-md hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400"
+                    >
+                      <ThumbsDown className="size-4" />
+                    </button>
+                  </div>
+                )}
+              />
+            )
+          )}
+          <div className={collapsed ? 'group/rail flex items-center' : undefined}>
+            <ThemeToggle collapsed={collapsed} />
+            {collapsed && <RailLabel>Theme</RailLabel>}
+          </div>
+          {!collapsed && (
+            <div className="flex items-center gap-1.5 px-2.5 pt-1 text-ui-2xs text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              Connected
+              <span className="ml-auto tabular-nums">{version}</span>
             </div>
           )}
-        </div>
-      )}
-
-      {/* Appearance */}
-      <div className={`${collapsed ? 'px-1.5' : 'px-2.5'} py-1.5 border-t border-sidebar-border flex-shrink-0`}>
-        <ThemeToggle collapsed={collapsed} />
-      </div>
-
-      {/* Footer */}
-      <div className={`${collapsed ? 'px-1.5 justify-center' : 'pl-4 pr-2 justify-between'} h-11 flex items-center gap-2 border-t border-sidebar-border flex-shrink-0`}>
-        {!collapsed && (
-          <div className="flex items-center gap-1.5 min-w-0 text-ui-xs text-muted-foreground">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" aria-hidden="true" />
-            <span className="truncate">Connected</span>
-            <span className="text-muted-foreground/60">·</span>
-            <span className="text-muted-foreground/80 tabular-nums">v{__APP_VERSION__}</span>
-          </div>
-        )}
-        {!isMobile && onToggleCollapsed && (
-          <CollapseToggle collapsed={collapsed} onToggle={onToggleCollapsed} />
-        )}
+        </footer>
       </div>
     </aside>
   );

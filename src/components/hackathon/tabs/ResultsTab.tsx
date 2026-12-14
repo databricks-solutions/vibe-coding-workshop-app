@@ -1,6 +1,7 @@
 /**
- * Results tab — computed leaderboard (avg judge score, tie-broken by votes).
- * Self-fetches /results so rankings reflect the latest scores/votes.
+ * Results tab — computed leaderboard (avg judge score, tie-broken by votes),
+ * optional hidden-until-completed reveal, and expandable judge feedback with
+ * AI-assisted transparency labels.
  */
 
 import { useEffect, useState, useCallback } from 'react';
@@ -16,13 +17,19 @@ import {
   Github,
   ExternalLink,
   RefreshCw,
+  EyeOff,
+  ChevronDown,
+  Sparkles,
+  MessageSquare,
 } from 'lucide-react';
-import { apiClient, type HackathonResults } from '../../../api/client';
+import { apiClient, type HackathonResults, type HackathonResultRow } from '../../../api/client';
+import { safeHttpUrl } from '../hackathonStyles';
 
 export function ResultsTab({ hackathonId }: { hackathonId: string }) {
   const [data, setData] = useState<HackathonResults | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     try {
@@ -55,7 +62,21 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
       </div>
     );
   }
-  if (!data || data.results.length === 0) {
+  if (!data) return null;
+
+  if (data.results_hidden && !data.can_manage) {
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-card/50 p-10 text-center space-y-2">
+        <EyeOff className="w-8 h-8 mx-auto text-muted-foreground" />
+        <h3 className="text-ui-md font-semibold text-foreground">Results are hidden for now</h3>
+        <p className="text-ui-sm text-muted-foreground max-w-md mx-auto">
+          The organizer has configured results to remain hidden until judging finishes and the hackathon is marked Completed.
+        </p>
+      </div>
+    );
+  }
+
+  if (data.results.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center">
         <Trophy className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
@@ -67,8 +88,19 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
   const winner = data.results[0];
   const isComplete = data.status === 'completed';
 
+  const toggleRow = (sid: string) => {
+    setExpanded((prev) => ({ ...prev, [sid]: !prev[sid] }));
+  };
+
   return (
     <div className="space-y-4">
+      {data.results_hidden && data.can_manage && (
+        <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-ui-xs text-amber-400">
+          <EyeOff className="w-4 h-4 flex-shrink-0" />
+          Organizer preview — participants cannot see results until you advance the hackathon to Completed.
+        </div>
+      )}
+
       {/* Winner banner */}
       <motion.div
         initial={{ opacity: 0, scale: 0.97 }}
@@ -76,7 +108,7 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
         className="rounded-xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-5"
       >
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30 animate-crown-glow">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30 animate-crown-glow flex-shrink-0">
             <Trophy className="w-6 h-6 text-white" />
           </div>
           <div>
@@ -85,7 +117,8 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
             </p>
             <h3 className="text-ui-lg font-bold text-foreground">{winner.title}</h3>
             <p className="text-ui-xs text-muted-foreground">
-              {winner.team_name} · {winner.avg_score.toFixed(1)}/10 avg · {winner.vote_count} votes
+              {winner.team_name} · {winner.avg_score.toFixed(1)}/10 avg
+              {data.has_voting ? ` · ${winner.vote_count} votes` : ''}
             </p>
           </div>
         </div>
@@ -93,7 +126,9 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
 
       <div className="flex items-center justify-between">
         <p className="text-ui-xs text-muted-foreground">
-          Ranked by average judge score, tie-broken by community votes.
+          {data.has_voting
+            ? 'Ranked by average judge score, tie-broken by community votes.'
+            : 'Ranked by average judge score.'}
         </p>
         <button
           onClick={() => void load()}
@@ -106,32 +141,113 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
 
       <div className="space-y-2">
         {data.results.map((r, i) => (
-          <motion.div
+          <ResultCard
             key={r.submission_id}
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.04 }}
-            className={`flex items-center gap-4 rounded-xl border p-4 ${
-              i === 0 ? 'border-amber-500/30 bg-amber-500/5' : 'border-border bg-card'
-            }`}
-          >
-            <RankBadge rank={r.rank} />
-            <div className="flex-1 min-w-0">
-              <h4 className="text-ui-sm font-semibold text-foreground truncate">{r.title}</h4>
-              <p className="text-ui-2xs text-muted-foreground">{r.team_name}</p>
-              <div className="flex items-center gap-2 mt-1.5">
-                {r.repo_url && <ResultLink icon={Github} url={r.repo_url} />}
-                {r.demo_url && <ResultLink icon={ExternalLink} url={r.demo_url} />}
-              </div>
-            </div>
-            <div className="flex items-center gap-4 text-ui-xs">
-              <Metric icon={Gavel} value={`${r.avg_score.toFixed(1)}`} sub={`${r.judge_count} judges`} />
-              <Metric icon={Heart} value={`${r.vote_count}`} sub="votes" />
-            </div>
-          </motion.div>
+            row={r}
+            index={i}
+            hasVoting={data.has_voting}
+            isExpanded={!!expanded[r.submission_id]}
+            onToggle={() => toggleRow(r.submission_id)}
+          />
         ))}
       </div>
     </div>
+  );
+}
+
+function ResultCard({
+  row,
+  index,
+  hasVoting,
+  isExpanded,
+  onToggle,
+}: {
+  row: HackathonResultRow;
+  index: number;
+  hasVoting: boolean;
+  isExpanded: boolean;
+  onToggle: () => void;
+}) {
+  const hasFeedback = row.feedback_items && row.feedback_items.length > 0;
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: index * 0.04 }}
+      className={`rounded-xl border overflow-hidden ${
+        index === 0 ? 'border-amber-500/30 bg-amber-500/5' : 'border-border bg-card'
+      }`}
+    >
+      <div className="flex items-center gap-4 p-4">
+        <RankBadge rank={row.rank} />
+        <div className="flex-1 min-w-0">
+          <h4 className="text-ui-sm font-semibold text-foreground truncate">{row.title}</h4>
+          <p className="text-ui-2xs text-muted-foreground">{row.team_name}</p>
+          <div className="flex items-center gap-3 mt-1.5">
+            <ResultLink icon={Github} url={row.repo_url} label="Repository" />
+            <ResultLink icon={ExternalLink} url={row.demo_url} label="Demo" />
+            {hasFeedback && (
+              <button
+                type="button"
+                onClick={onToggle}
+                data-testid={`toggle-feedback-${row.submission_id}`}
+                className="inline-flex items-center gap-1 text-ui-2xs text-primary hover:underline"
+              >
+                <MessageSquare className="w-3 h-3" />
+                {row.feedback_items.length} judge {row.feedback_items.length === 1 ? 'review' : 'reviews'}
+                <ChevronDown className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-4 text-ui-xs flex-shrink-0">
+          <Metric icon={Gavel} value={`${row.avg_score.toFixed(1)}`} sub={`${row.judge_count} judges`} />
+          {hasVoting && <Metric icon={Heart} value={`${row.vote_count}`} sub="votes" />}
+        </div>
+      </div>
+
+      {hasFeedback && isExpanded && (
+        <div className="border-t border-border/60 bg-background/40 px-4 py-3 space-y-3">
+          {row.feedback_items.map((item, idx) => (
+            <div key={idx} className="rounded-lg border border-border/60 bg-card p-3 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-ui-xs font-semibold text-foreground">{item.judge_name}</span>
+                  <span className="text-ui-2xs font-mono text-primary font-semibold">
+                    {item.overall.toFixed(1)}/10
+                  </span>
+                </div>
+                {item.ai_assisted && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-ui-2xs font-medium text-violet-400">
+                    <Sparkles className="w-3 h-3" />
+                    AI-assisted
+                  </span>
+                )}
+              </div>
+              {Object.keys(item.criteria || {}).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(item.criteria).map(([k, v]) => (
+                    <span
+                      key={k}
+                      className="rounded bg-secondary px-1.5 py-0.5 text-ui-2xs text-muted-foreground"
+                    >
+                      {k}: <span className="text-foreground font-medium">{v}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {item.feedback ? (
+                <p className="text-ui-xs text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                  {item.feedback}
+                </p>
+              ) : (
+                <p className="text-ui-2xs text-muted-foreground/60 italic">No written comments.</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </motion.div>
   );
 }
 
@@ -181,12 +297,23 @@ function Metric({
   );
 }
 
-function ResultLink({ icon: Icon, url }: { icon: typeof Github; url: string }) {
+function ResultLink({
+  icon: Icon,
+  url,
+  label,
+}: {
+  icon: typeof Github;
+  url: string;
+  label: string;
+}) {
+  const safe = safeHttpUrl(url);
+  if (!safe) return null;
   return (
     <a
-      href={url}
+      href={safe}
       target="_blank"
       rel="noopener noreferrer"
+      aria-label={label}
       className="text-muted-foreground hover:text-primary transition-colors"
     >
       <Icon className="w-3.5 h-3.5" />

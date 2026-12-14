@@ -15,7 +15,9 @@ test.describe('Connect to Genie Code on-ramp', () => {
   test('Copy & Paste is the default; Interactive shows MCP URL, copy, five numbered steps, start line', async ({
     page,
   }) => {
-    await page.goto('/');
+    // Classic starts with the workshop introduction, then the assistant picker.
+    await page.route('**/api/**', route => route.fulfill({ status: 503, json: { detail: 'Offline' } }));
+    await page.goto('/?layout=classic');
 
     // Not shown for every assistant any more: it lives in the Genie Code detail panel.
     await expect(page.getByTestId('connect-to-genie-code')).toHaveCount(0);

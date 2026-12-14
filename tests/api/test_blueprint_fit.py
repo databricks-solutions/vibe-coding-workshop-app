@@ -110,6 +110,40 @@ def test_need_without_areas_or_gap_becomes_a_gap():
     assert out["needs"][0]["gap"] == "Not found in this model."
 
 
+def test_area_alone_and_wrong_grain_cannot_support_a_strong_match():
+    out = fit.normalize_fit({
+        "needs": [
+            {"need": "Flight legs", "tables": ["flight.flight_leg"]},
+            {"need": "Ground staff", "areas": ["crew"], "tables": ["crew.ground"], "gap": "Flight crew only."},
+            {"need": "Live delays", "tables": ["flight.schedule"], "gap": "No live times."},
+        ],
+        "fit": "strong", "summary": "Fully covered.",
+    }, DIGEST, 0)
+    assert out["fit"] == "partial"
+    assert out["summary"] != "Fully covered."
+    assert [n["gap"] for n in out["needs"]] == ["", "Flight crew only.", "No live times."]
+    assert not out["needs"][1]["areas"]
+
+
+def test_ten_questions_reach_both_matchers_and_offline_fallback(monkeypatch):
+    from src.backend.api import data_sources as ds
+
+    async def fake_digest(*args, **kwargs):
+        return {**DIGEST, "fingerprint": "ten"}
+
+    monkeypatch.setattr(fit, "_guard", lambda: None)
+    monkeypatch.setattr(fit, "load_digest", fake_digest)
+    monkeypatch.setattr(ds, "load_source_digest", fake_digest)
+    questions = [f"Flight leg departures from airport {i}?" for i in range(10)]
+    blueprint = asyncio.run(fit._fit_args("airlines", fit.FitRequest(questions=questions)))
+    source = asyncio.run(ds._fit_args(ds.SourceFitRequest(sources=["uc:cat.airlines"], questions=questions)))
+    assert blueprint[-2] == source[-2] == questions
+    needs = tm.fallback_needs("", questions)
+    assert [n["need"] for n in needs["needs"]] == questions
+    interim = tm.interim_fit(DIGEST, "offline-ten", "", questions)
+    assert [q["index"] for q in interim["questions"]] == list(range(10))
+
+
 def test_long_text_is_cut_at_a_word():
     long = "Flight schedule and flight legs by departure time, the basis for departure banks and staffing"
     out = fit.normalize_fit({"needs": [{"need": long, "areas": ["flight"]}], "areas": [{"name": "flight"}]}, DIGEST, 0)

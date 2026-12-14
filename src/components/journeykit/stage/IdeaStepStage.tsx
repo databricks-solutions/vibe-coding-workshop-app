@@ -19,7 +19,7 @@ import { SparkStep } from '../steps/SparkStep';
 import { Thinking } from '../ui/Thinking';
 import { JourneyThinkingArt } from '../ui/JourneyThinkingArt';
 import { UseCaseBadge } from '../ui/UseCaseBadge';
-import { GhostButton, Headline, PrimaryButton } from '../ui/primitives';
+import { GhostButton, PrimaryButton } from '../ui/primitives';
 import { ActionBar, StepActions } from './ActionBar';
 import { ideaProgressSteps, showsTrailhead } from './ideaProgress';
 import { WelcomeBack } from './NextUpCard';
@@ -38,6 +38,16 @@ const THINKING_HELPER: Record<StepKey, string> = {
   questions: 'Turning your goals into questions your Genie should answer well.',
   impact: 'Sizing pilot and full-rollout business impact from your inputs.',
   brief: 'Bringing your decisions together into a page you can share.',
+};
+
+const APPROVAL_REQUIREMENT: Record<StepKey, string> = {
+  spark: 'Add an idea statement to continue.',
+  map: 'A main spot is required. Use “Change something” to update the map.',
+  clarify: 'Answer all the questions to continue.',
+  shape: 'Choose an approach to continue.',
+  questions: 'Add at least one business question.',
+  impact: 'Finish the estimates or skip this step.',
+  brief: 'Finish generating the brief to continue.',
 };
 
 interface IdeaStepStageProps {
@@ -79,8 +89,8 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
   }, [idea, viewStep]);
 
   useEffect(() => {
-    document.querySelector('main .overflow-auto')?.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [viewStep]);
+    document.querySelector('main .overflow-auto')?.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
+  }, [viewStep, reduceMotion]);
 
   if (!idea) return null;
 
@@ -137,19 +147,29 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
     : config.promise[viewStep];
 
   return (
-    <div className="space-y-6">
+    <div className="@container/step min-w-0 space-y-4 wrap-anywhere">
       {!flow.readOnly && <WelcomeBack idea={idea} />}
-      <Headline
-        art={STEP_ART[viewStep].image}
-        eyebrow={`${config.phaseLabel} · Step ${index + 1} of ${steps.length}${meta.optional ? ' · Optional' : ''}`}
-        title={meta.hint}
-        subtitle={subtitle}
-      />
+      <div className="flex items-center gap-4">
+        <img
+          src={STEP_ART[viewStep].image}
+          alt=""
+          width={60}
+          height={60}
+          className="hidden @lg/step:block size-15 shrink-0 rounded-xl object-cover ring-1 ring-border/60"
+        />
+        <div className="min-w-0 space-y-1">
+          <p className="text-ui-2xs font-semibold uppercase tracking-wider text-primary">
+            {`${config.phaseLabel} · Step ${index + 1} of ${steps.length}${meta.optional ? ' · Optional' : ''}`}
+          </p>
+          <h1 className="text-ui-2xl @2xl/step:text-ui-3xl font-semibold text-foreground text-balance">{meta.hint}</h1>
+          <p className="max-w-[80ch] text-ui-base text-muted-foreground">{subtitle}</p>
+        </div>
+      </div>
 
       {flow.ideaStudioVersion === 'v2' && !flow.readOnly && viewStep === 'spark' && idea.spark && !idea.spark.primaryEntity && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/25 bg-primary/[0.04] px-4 py-3" role="status">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-primary/25 bg-primary/[0.04] px-3 py-2" role="status">
           <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <p className="flex-1 min-w-[16rem] text-ui-sm text-muted-foreground">
+          <p className="min-w-0 flex-auto basis-80 text-ui-sm text-muted-foreground">
             <span className="font-medium text-foreground">This idea was shaped in Classic.</span>{' '}
             Refresh it to add the V2 decision grain, action guidance, and Key Results.
           </p>
@@ -160,7 +180,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
       )}
 
       {prefilled && idea.sourceUseCase && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3 animate-fade-in">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2 animate-fade-in">
           <span className="text-ui-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Pre-filled from</span>
           <UseCaseBadge uc={idea.sourceUseCase} />
           <span className="text-ui-sm text-muted-foreground">Check it looks right, then confirm.</span>
@@ -171,7 +191,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
       )}
 
       {revising && !flow.readOnly && (
-        <div className="flex items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/[0.06] px-4 py-3 animate-fade-in" role="status">
+        <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/30 bg-sky-500/[0.06] px-3 py-2 animate-fade-in" role="status">
           <History className="w-4 h-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
           <p className="text-ui-sm text-muted-foreground">
             <span className="font-medium text-foreground">You changed {revising.label.toLowerCase()}.</span>{' '}
@@ -239,9 +259,10 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
                   </PrimaryButton>
                 )}
               />
-            ) : <StepDock {...dock} />
+            ) : <ActionBar onBack={onBack} backLabel={backLabel} dock={dock} />
           ) : <StepActions
             canApprove={canApprove}
+            requirement={APPROVAL_REQUIREMENT[viewStep]}
             approveLabel={approved && viewStep === 'brief' ? 'Approved' : config.approveLabel(viewStep, prefilled)}
             onApprove={() => flow.approve(viewStep)}
             onChange={fb => flow.run(viewStep, fb)}
@@ -253,13 +274,13 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
             busy={!!loading && loading !== 'challenge'}
             approved={approved}
             onContinue={onContinue}
-            continueLabel={nextStep ? `Next: ${nextStep.label}` : undefined}
+            continueLabel={nextStep ? `Next: ${nextStep.label}` : onContinueAfterBrief ? 'Next: Data' : undefined}
             onBack={onBack}
             backLabel={backLabel}
             showKeyHint={idea.approved.length === 0}
             dock={dock}
             extra={canSkip && (
-              <GhostButton onClick={flow.skipImpact}>
+              <GhostButton onClick={flow.skipImpact} className="shrink-0">
                 Skip this step <SkipForward className="w-3.5 h-3.5" />
               </GhostButton>
             )}

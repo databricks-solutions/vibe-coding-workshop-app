@@ -1,17 +1,17 @@
 /**
  * HackathonDetailPage — /hackathons/:id
  *
- * One role-aware page consolidating HackathonHive's HackathonDetail tabs into
- * V2V's idiom. Tabs shown depend on the caller's per-hackathon role:
- *   - Overview  : everyone
- *   - Teams     : everyone (participant can create/join)
- *   - Submissions: everyone (team leader can submit; everyone can vote)
- *   - Judging   : judges + organizer (judges score)
- *   - Results   : everyone (computed leaderboard)
- *   - Manage    : organizer only (add judges, advance status)
+ * Role-aware hackathon workspace. Tabs shown depend on the caller's role and
+ * facilitator admin permissions:
+ *   - Overview   : everyone
+ *   - Teams      : everyone (participants can create/join/leave during active phases)
+ *   - Submissions: everyone (team leaders submit; everyone votes during active phases)
+ *   - Judging    : assigned judges + organizer/admins
+ *   - Results    : everyone (computed leaderboard + judge feedback; optional reveal gate)
+ *   - Manage     : organizer + APP_ADMINS (edit settings, lifecycle, judges, delete)
  */
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -72,13 +72,23 @@ export function HackathonDetailPage() {
     void load();
   }, [load]);
 
-  // Which tabs the current role may see.
-  const visibleTabs = TAB_DEFS.filter((t) => {
-    if (!detail) return t.key === 'overview';
-    if (t.key === 'manage') return detail.your_role === 'organizer';
-    if (t.key === 'judging') return detail.your_role === 'judge' || detail.your_role === 'organizer';
-    return true;
-  });
+  const visibleTabs = useMemo(
+    () =>
+      TAB_DEFS.filter((t) => {
+        if (!detail) return t.key === 'overview';
+        if (t.key === 'manage') return detail.can_manage;
+        if (t.key === 'judging') return detail.your_role === 'judge' || detail.can_manage;
+        return true;
+      }),
+    [detail],
+  );
+
+  // If the user's visible tabs change (e.g. role removed), fall back cleanly to Overview.
+  useEffect(() => {
+    if (detail && !visibleTabs.some((t) => t.key === tab)) {
+      setTab('overview');
+    }
+  }, [detail, visibleTabs, tab]);
 
   return (
     <div className="flex-1 overflow-auto gradient-mesh">
@@ -86,16 +96,13 @@ export function HackathonDetailPage() {
       <div className="sticky top-0 z-10 bg-card/90 backdrop-blur-md border-b border-border px-6 py-4">
         <div className="max-w-5xl mx-auto">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => navigate('/hackathons')}
-                className="flex items-center gap-1.5 text-ui-xs text-muted-foreground hover:text-foreground transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                All hackathons
-              </button>
-              <span className="text-ui-2xs font-semibold uppercase tracking-wide text-amber-400 bg-amber-500/15 border border-amber-500/30 rounded px-1.5 py-0.5 leading-none">Beta</span>
-            </div>
+            <button
+              onClick={() => navigate('/hackathons')}
+              className="flex items-center gap-1.5 text-ui-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              All hackathons
+            </button>
             <div className="flex items-center gap-3">
               <DevPersonaPicker />
             </div>

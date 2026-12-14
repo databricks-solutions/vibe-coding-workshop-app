@@ -10,7 +10,15 @@ export interface InsightsSetup {
   resetPrompts?: boolean;
 }
 
+/** The active task, independent of the URL shared by Start, review and build. */
+export interface GuidedWorkspace {
+  phase: 'idea' | 'setup' | 'build';
+  completed: number;
+  total: number;
+}
+
 export interface InsightsFlowProps {
+  onWorkspaceChange: (workspace: GuidedWorkspace | null) => void;
   sessionId: string | null;
   isSessionLoaded: boolean;
   readOnly: boolean;

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { SKILLS, type NavSkill } from '../../constants/skillsNavigatorData';
+import { SKILLS, type NavSkill } from '../../constants/academy/workshop';
 import {
   NEW_SKILLS,
   TRACKS,
@@ -14,7 +14,7 @@ import {
   typeInfo,
   type TrackId,
 } from './navModel';
-import { CopyButton, NewBadge } from './ui';
+import { CopyButton, Legend, NewBadge } from './ui';
 import { BTN_GHOST, BTN_SECONDARY, cx } from './uiStyles';
 
 interface SkillLibraryProps {
@@ -166,6 +166,7 @@ export function SkillLibrary({ filter, onFilter, onOpenSkill }: SkillLibraryProp
               <Chip active={promptOnly} onClick={() => setPromptOnly((p) => !p)}>
                 Has a ready prompt
               </Chip>
+              <Legend />
             </div>
           )}
 

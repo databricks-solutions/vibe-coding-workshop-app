@@ -11,7 +11,7 @@ function TableRow({ table, digest }: { table: BlueprintTable; digest: BlueprintD
     <li className="rounded-xl border border-border bg-card">
       <button onClick={() => setOpen(o => !o)} aria-expanded={open} className="w-full flex items-start gap-3 px-4 py-3 text-left">
         <div className="flex-1 min-w-0">
-          <p className="flex items-center gap-2 text-ui-md font-medium text-foreground">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui-md font-medium text-foreground">
             {table.label}
             <span className="font-mono text-[11px] text-muted-foreground font-normal truncate">{table.id}</span>
           </p>
@@ -66,7 +66,7 @@ export function TableCatalog({ digest, focus }: { digest: BlueprintDigest; focus
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-ui-sm text-muted-foreground">
           <KeyRound className="inline w-3.5 h-3.5 text-primary mr-1" />keys connect tables ·
           <EyeOff className="inline w-3.5 h-3.5 text-amber-500 mx-1" />sensitive fields are labelled
@@ -88,7 +88,7 @@ export function TableCatalog({ digest, focus }: { digest: BlueprintDigest; focus
         <section key={g.kind}>
           <p className="text-ui-sm font-semibold text-foreground">{KIND_LABEL[g.kind].label} <span className="font-normal text-muted-foreground">· {g.tables.length}</span></p>
           <p className="text-ui-xs text-muted-foreground mb-2">{KIND_LABEL[g.kind].hint}</p>
-          <ul className="space-y-1.5">
+          <ul className="grid grid-cols-1 @5xl:grid-cols-2 items-start gap-3">
             {g.tables.slice(0, 30).map(t => <TableRow key={t.id} table={t} digest={digest} />)}
           </ul>
           {g.tables.length > 30 && <p className="text-ui-xs text-muted-foreground mt-2">+{g.tables.length - 30} more {KIND_LABEL[g.kind].label.toLowerCase()}</p>}

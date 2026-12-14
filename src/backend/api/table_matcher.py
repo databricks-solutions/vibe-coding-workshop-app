@@ -45,7 +45,7 @@ from src.backend.api.blueprints import best_recipe
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "m1"
+PROMPT_VERSION = "m2"
 PACK_BUDGET_CHARS = 40_000
 SMALL_PACK_CHARS = 16_000
 NEEDS_TIMEOUT_S = 45
@@ -74,7 +74,7 @@ Return ONLY a JSON object:
 Rules:
 - 4 to 8 needs. A need names the records the team acts on or measures, in under 10 words, with its grain and "must" or "nice".
 - "terms" are 4 to 10 short words or phrases a table or column holding that data would be named with: entity names, column words (status, reason, minutes, amount, date), synonyms and common abbreviations. Lowercase.
-- For each numbered question, 3 to 8 such terms.
+- For each numbered question, 3 to 8 such terms. Use the decision owner, actions, metrics and dimensions in the use case. Exclude out-of-scope actions and unresolved assumptions.
 - Write needs in the language of the use case; terms in English."""
 
 DRAFT_NOTE = """

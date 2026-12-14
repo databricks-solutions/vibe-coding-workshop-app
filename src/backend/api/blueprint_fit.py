@@ -26,9 +26,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 MAX_CONTEXT_CHARS = 8000
-MAX_QUESTIONS = 8
+MAX_QUESTIONS = 10  # JourneyKit permits ten locked questions, including user additions.
 MIN_AREAS, MAX_AREAS = 2, 6
-MAX_NEEDS = 8
+MAX_NEEDS = MAX_QUESTIONS  # The offline fallback uses one need per question.
 MAX_TABLES_PER_NEED = 4
 MAX_JOINS = 300
 CACHE_TTL_S = 12 * 3600
@@ -50,6 +50,7 @@ Work in this order:
 
 Rules:
 - Judge an area by its tables, never by its name. An area named like a word in the use case may hold a different kind of thing (a "crew" area may hold only flight crew, not ground staff; an "account" area may hold ledger accounts, not customers).
+- Check each question's required measure, grain and time window. Mark a gap when a related table cannot support them (monthly sales alone cannot show 48-hour stockout risk). Excluded actions are not requirements.
 - Use only area names, table ids, KPI ids and joins that appear in MODEL. Never invent them.
 - Do not pick an area just because a question mentions money; finance belongs only if a need is about cost or revenue records.
 - Write every text field (need, grain, gap, why, summary) in the language the USE CASE is written in; use English when unsure.
@@ -232,8 +233,7 @@ def normalize_fit(raw: Any, digest: Dict[str, Any], n_questions: int) -> Optiona
         if not isinstance(n, dict) or not _text(n.get("need"), 80):
             continue
         tables = [t for t in dict.fromkeys(n.get("tables") or []) if t in table_area][:MAX_TABLES_PER_NEED]
-        areas = [a for a in dict.fromkeys(n.get("areas") or []) if a in area_names]
-        areas += [table_area[t] for t in tables if table_area[t] not in areas]
+        areas = list(dict.fromkeys(table_area[t] for t in tables if table_area[t] in area_names))
         gap = _short(n.get("gap"), 200)
         if not areas and not gap:
             gap = "Not found in this model."
@@ -243,7 +243,7 @@ def normalize_fit(raw: Any, digest: Dict[str, Any], n_questions: int) -> Optiona
             "importance": "nice" if str(n.get("importance", "")).lower() == "nice" else "must",
             "areas": areas,
             "tables": tables,
-            "gap": "" if areas else gap,
+            "gap": gap,
         })
 
     areas: List[Dict[str, Any]] = []
@@ -291,13 +291,17 @@ def normalize_fit(raw: Any, digest: Dict[str, Any], n_questions: int) -> Optiona
             questions.append({"index": i, "kpi": kpi if kpi in kpi_ids else None})
 
     fit = str(raw.get("fit", "")).lower()
+    summary = _short(raw.get("summary"), 280)
+    if fit == "strong" and any(n["importance"] == "must" and n["gap"] for n in needs):
+        fit = "partial" if any(n["importance"] == "must" and not n["gap"] for n in needs) else "weak"
+        summary = "Some required data could not be verified. Review the gaps before building."
     return {
         "needs": needs,
         "areas": areas,
         "skipped": skipped,
         "questions": sorted(questions, key=lambda x: x["index"]),
         "fit": fit if fit in FITS else "partial",
-        "summary": _short(raw.get("summary"), 280),
+        "summary": summary,
     }
 
 

@@ -1,35 +1,32 @@
 import { test, expect, actingAs, docShot, newRecordingContext, PERSONAS } from './helpers';
 
 /**
- * End-to-end UI tests for the Hackathon flow, driven through the dev persona
- * switcher. Each test opens persona-scoped browser contexts so the realistic
- * multi-actor journey (organizer / participant / judge / voter) is exercised in
- * the real UI. Screenshots are saved to public/hackathon-docs for the docs page.
- *
- * Note: the backend uses a shared in-memory store, so tests run serially
- * (workers: 1) and each creates its own uniquely-titled hackathon.
+ * End-to-end UI tests for the Hackathon GA flow, driven through the dev persona
+ * switcher. Exercises the enforced lifecycle (Draft -> Registration Open ->
+ * In Progress -> Judging -> Completed), organizer CRUD, team management,
+ * judging feedback transparency, and Playbook screenshot/video generation.
  */
 
 function uniqueTitle(prefix: string) {
   return `${prefix} ${Date.now().toString().slice(-6)}`;
 }
 
-test.describe('Hackathon entry points & list', () => {
-  test('front page shows the Hackathons entry card and navigates', async ({ browser }) => {
+test.describe('Hackathon navigation, list, and GA presentation', () => {
+  test('sidebar opens Hackathons with no Beta badge', async ({ browser }) => {
     const context = await browser.newContext();
     const page = await actingAs(context, PERSONAS.organizer);
     await page.goto('/');
-    // The entry card lives at the bottom of the workflow page.
-    const entry = page.getByRole('link', { name: /Explore Hackathons/i });
-    await entry.scrollIntoViewIfNeeded();
-    await expect(entry).toBeVisible();
-    await docShot(page, '01-front-page-entry');
-    await entry.click();
+    const navLink = page.getByRole('link', { name: /^Hackathons$/i }).first();
+    await expect(navLink).toBeVisible();
+    await navLink.click();
     await expect(page).toHaveURL(/\/hackathons/);
+    await expect(page.getByRole('heading', { name: /^Hackathons$/i })).toBeVisible();
+    // Ensure Beta badge is gone from the Hackathons header
+    await expect(page.getByRole('heading', { name: /^Hackathons$/i })).not.toContainText(/Beta/i);
     await context.close();
   });
 
-  test('hackathons list renders hero + seeded demo card', async ({ browser }) => {
+  test('hackathons list renders hero, filters, and seeded demo card', async ({ browser }) => {
     const context = await browser.newContext();
     const page = await actingAs(context, PERSONAS.organizer);
     await page.goto('/hackathons');
@@ -51,10 +48,11 @@ test.describe('Hackathon entry points & list', () => {
 });
 
 test.describe('Organizer flow', () => {
-  test('organizer creates a hackathon and manages it', async ({ browser }) => {
+  test('organizer creates, edits, advances status, and deletes a hackathon', async ({ browser }) => {
     const context = await browser.newContext();
     const page = await actingAs(context, PERSONAS.organizer);
     const title = uniqueTitle('PW Organizer Cup');
+    const updatedTitle = `${title} Edited`;
 
     await page.goto('/hackathons');
     await page.getByTestId('create-hackathon-btn').click();
@@ -76,9 +74,21 @@ test.describe('Organizer flow', () => {
     await expect(page.getByRole('heading', { name: 'Lifecycle' })).toBeVisible();
     await docShot(page, '06-manage-tab');
 
-    // Advance status
+    // Edit details
+    await page.getByTestId('hk-edit-btn').click();
+    await expect(page.getByRole('heading', { name: 'Edit Hackathon' })).toBeVisible();
+    await page.getByTestId('hk-title').fill(updatedTitle);
+    await page.getByTestId('hk-create-submit').click();
+    await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
+
+    // Advance status out of draft
     await page.getByRole('button', { name: /Advance to/i }).click();
     await expect(page.getByText('Registration Open').first()).toBeVisible();
+
+    // Delete hackathon via inline confirm
+    await page.getByTestId('hk-delete-btn').click();
+    await page.getByTestId('hk-delete-confirm').click();
+    await expect(page).toHaveURL(/\/hackathons$/);
 
     await context.close();
   });
@@ -88,22 +98,18 @@ test.describe('Organizer flow', () => {
     const page = await actingAs(context, PERSONAS.organizer);
     const title = uniqueTitle('PW Judge Cup');
 
-    // Create
     await page.goto('/hackathons');
     await page.getByTestId('create-hackathon-btn').click();
     await page.getByTestId('hk-title').fill(title);
     await page.getByTestId('hk-create-submit').click();
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-    // Manage -> Judges: invite by email (judge not in the directory in local mode)
     await page.getByTestId('tab-manage').click();
     await page.getByTestId('judge-search').fill(PERSONAS.judge);
-    // The "Invite <email>" row appears for a typed email; click it, then Assign.
     await page.getByTestId('judge-invite-row').click();
     await docShot(page, '07-judge-selector');
     await page.getByTestId('judge-assign-btn').click();
 
-    // Judge chip appears under "Current judges" (shows display name 'Jordan Judge')
     await expect(page.getByText('Jordan Judge').first()).toBeVisible();
     await docShot(page, '08-judge-assigned');
 
@@ -112,8 +118,8 @@ test.describe('Organizer flow', () => {
 });
 
 test.describe('Participant flow', () => {
-  test('participant creates a team and submits a project', async ({ browser }) => {
-    // Organizer sets up a hackathon first.
+  test('participant creates a team, leaves/recreates, and submits a project', async ({ browser }) => {
+    // Organizer sets up a hackathon and opens registration so participants can access it.
     const orgCtx = await browser.newContext();
     const orgPage = await actingAs(orgCtx, PERSONAS.organizer);
     const title = uniqueTitle('PW Participant Cup');
@@ -122,6 +128,9 @@ test.describe('Participant flow', () => {
     await orgPage.getByTestId('hk-title').fill(title);
     await orgPage.getByTestId('hk-create-submit').click();
     await expect(orgPage.getByRole('heading', { name: title })).toBeVisible();
+    await orgPage.getByTestId('tab-manage').click();
+    await orgPage.getByRole('button', { name: /Advance to/i }).click();
+    await expect(orgPage.getByText('Registration Open').first()).toBeVisible();
     const url = orgPage.url();
     await orgCtx.close();
 
@@ -130,7 +139,6 @@ test.describe('Participant flow', () => {
     const page = await actingAs(partCtx, PERSONAS.participantLeader);
     await page.goto(url);
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
-    // No Manage tab for participants.
     await expect(page.getByTestId('tab-manage')).toHaveCount(0);
 
     // Teams tab -> create a team
@@ -154,10 +162,10 @@ test.describe('Participant flow', () => {
 });
 
 test.describe('Full multi-persona journey', () => {
-  test('organizer -> participant -> judge -> voter -> results', async ({ browser }) => {
+  test('organizer -> participant -> judge -> voter -> results with feedback', async ({ browser }) => {
     const title = uniqueTitle('PW Journey Cup');
 
-    // 1. Organizer creates + assigns judge
+    // 1. Organizer creates, assigns judge, and opens registration
     const orgCtx = await browser.newContext();
     const org = await actingAs(orgCtx, PERSONAS.organizer);
     await org.goto('/hackathons');
@@ -170,11 +178,15 @@ test.describe('Full multi-persona journey', () => {
     await org.getByTestId('judge-search').fill(PERSONAS.judge);
     await org.getByTestId('judge-invite-row').click();
     await org.getByTestId('judge-assign-btn').click();
-    // Wait for the judge chip (display name) to confirm assignment landed.
     await expect(org.getByText('Jordan Judge').first()).toBeVisible();
+    // Advance Draft -> Registration Open -> In Progress so teams, submit, judging, and voting are open
+    await org.getByRole('button', { name: /Advance to/i }).click();
+    await expect(org.getByText('Registration Open').first()).toBeVisible();
+    await org.getByRole('button', { name: /Advance to/i }).click();
+    await expect(org.getByText('In Progress').first()).toBeVisible();
     await orgCtx.close();
 
-    // 2. Participant submits
+    // 2. Participant forms team & submits
     const partCtx = await browser.newContext();
     const part = await actingAs(partCtx, PERSONAS.participantLeader);
     await part.goto(url);
@@ -189,29 +201,30 @@ test.describe('Full multi-persona journey', () => {
     await expect(part.getByText('Journey Project')).toBeVisible();
     await partCtx.close();
 
-    // 3. Judge scores
+    // 3. Judge scores with written feedback
     const judgeCtx = await browser.newContext();
     const judge = await actingAs(judgeCtx, PERSONAS.judge);
     await judge.goto(url);
     await expect(judge.getByText('Judge', { exact: true }).first()).toBeVisible();
     await judge.getByTestId('tab-judging').click();
+    await judge.getByPlaceholder(/Constructive feedback/i).fill('Clear architecture and crisp demo.');
     await docShot(judge, '11-judging');
-    // Open the submission panel if collapsed, then submit a score.
     const scoreBtn = judge.getByRole('button', { name: /Submit score|Update score/i }).first();
     await scoreBtn.scrollIntoViewIfNeeded();
     await scoreBtn.click();
+    await expect(judge.getByText(/Scored/i).first()).toBeVisible();
     await judgeCtx.close();
 
-    // 4. Voter votes + sees results
+    // 4. Voter votes + sees results & expandable judge feedback
     const voterCtx = await browser.newContext();
     const voter = await actingAs(voterCtx, PERSONAS.voter);
     await voter.goto(url);
     await voter.getByTestId('tab-submissions').click();
-    // Click the heart/vote control on the submission card.
     await voter.getByRole('button', { name: /^\d+$/ }).first().click().catch(() => {});
     await voter.getByTestId('tab-results').click();
-    // "Journey Project" appears twice on Results (winner banner + leaderboard row).
     await expect(voter.getByText('Journey Project').first()).toBeVisible();
+    await voter.getByRole('button', { name: /1 judge review/i }).click();
+    await expect(voter.getByText('Clear architecture and crisp demo.')).toBeVisible();
     await docShot(voter, '12-results');
     await voterCtx.close();
   });
@@ -219,7 +232,6 @@ test.describe('Full multi-persona journey', () => {
 
 test.describe('Recorded walkthrough (for docs)', () => {
   test('organizer walkthrough video: create -> manage -> assign judge', async ({ browser }) => {
-    // Single recording context => one clean video to embed in the docs page.
     const ctx = await newRecordingContext(browser);
     const page = await actingAs(ctx, PERSONAS.organizer);
     const title = uniqueTitle('Walkthrough Cup');
@@ -233,13 +245,11 @@ test.describe('Recorded walkthrough (for docs)', () => {
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await page.waitForTimeout(400);
 
-    // Walk the tabs so the video shows the whole detail surface.
     for (const tab of ['teams', 'submissions', 'results', 'manage']) {
       await page.getByTestId(`tab-${tab}`).click();
       await page.waitForTimeout(500);
     }
 
-    // Assign a judge on camera.
     await page.getByTestId('judge-search').fill(PERSONAS.judge);
     await page.waitForTimeout(300);
     await page.getByTestId('judge-invite-row').click();
@@ -247,9 +257,6 @@ test.describe('Recorded walkthrough (for docs)', () => {
     await expect(page.getByText('Jordan Judge').first()).toBeVisible();
     await page.waitForTimeout(600);
 
-    // Capture the video handle, close the context (finalizes the .webm), THEN
-    // save it under a stable name. saveAs() before close() deadlocks because it
-    // waits for the recording to finish.
     const video = page.video();
     await ctx.close();
     if (video) {

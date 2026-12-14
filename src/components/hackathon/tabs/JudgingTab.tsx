@@ -1,18 +1,18 @@
 /**
  * Judging tab — judges score each submission across the hackathon's criteria
- * (0–10 each; overall is their average) and leave feedback. Organizers see the
- * same list read-only (the score panel only lets assigned judges submit).
+ * (0–10 each; overall is their average) and leave feedback while scoring is open.
+ * Organizers/admins see the same list read-only.
  */
 
-import { useState } from 'react';
-import { Gavel, Loader2, AlertCircle, CheckCircle2, ChevronDown, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Gavel, Loader2, AlertCircle, CheckCircle2, ChevronDown, Sparkles, Lock } from 'lucide-react';
 import {
   apiClient,
   type HackathonDetail,
   type HackathonSubmission,
 } from '../../../api/client';
 import { PrimaryButton } from '../hackathonShared';
-import { inputClass } from '../hackathonStyles';
+import { inputClass, JUDGING_ACTIVE_STATUSES, STATUS_META } from '../hackathonStyles';
 import { AIGenerateButton } from '../AIGenerateButton';
 
 export function JudgingTab({
@@ -23,6 +23,8 @@ export function JudgingTab({
   onChanged: () => Promise<void> | void;
 }) {
   const isJudge = detail.your_role === 'judge';
+  const scoringOpen = JUDGING_ACTIVE_STATUSES.has(detail.status);
+  const canScore = isJudge && scoringOpen;
 
   return (
     <div className="space-y-4">
@@ -30,8 +32,16 @@ export function JudgingTab({
         <Gavel className="w-4 h-4" />
         {isJudge
           ? 'Score each submission on the criteria below.'
-          : "You're viewing judging as the organizer (read-only)."}
+          : "You're viewing judging as an organizer/admin (read-only)."}
       </div>
+
+      {isJudge && !scoringOpen && (
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary/40 px-3.5 py-2.5 text-ui-xs text-muted-foreground">
+          <Lock className="w-4 h-4 flex-shrink-0" />
+          Scoring is closed while this hackathon is in “{STATUS_META[detail.status]?.label ?? detail.status}”.
+          Judging is open during In Progress and Judging.
+        </div>
+      )}
 
       {detail.submissions.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center">
@@ -45,7 +55,7 @@ export function JudgingTab({
               key={sub.submission_id}
               detail={detail}
               sub={sub}
-              canScore={isJudge}
+              canScore={canScore}
               onSaved={onChanged}
             />
           ))}
@@ -68,18 +78,26 @@ function ScorePanel({
 }) {
   const [open, setOpen] = useState(!sub.scored_by_me && canScore);
   const [scores, setScores] = useState<Record<string, number>>(() =>
-    // Pre-fill from the judge's prior score if present, else default to 5.
     Object.fromEntries(
       detail.judging_criteria.map((c) => [c, sub.my_score?.criteria?.[c] ?? 5]),
     ),
   );
   const [feedback, setFeedback] = useState(sub.my_score?.feedback ?? '');
-  // Whether the CURRENT feedback text was AI-drafted (transparency). Set true when
-  // a draft is accepted; cleared if the judge edits the text themselves.
   const [aiAssisted, setAiAssisted] = useState(sub.my_score?.ai_assisted ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedOverall, setSavedOverall] = useState<number | null>(null);
+
+  // Sync local form state when criteria or saved score props refresh.
+  useEffect(() => {
+    setScores(
+      Object.fromEntries(
+        detail.judging_criteria.map((c) => [c, sub.my_score?.criteria?.[c] ?? 5]),
+      ),
+    );
+    setFeedback(sub.my_score?.feedback ?? '');
+    setAiAssisted(sub.my_score?.ai_assisted ?? false);
+  }, [detail.judging_criteria, sub.my_score]);
 
   const avg =
     detail.judging_criteria.length > 0
@@ -111,11 +129,11 @@ function ScorePanel({
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left hover:bg-secondary/30 transition-colors"
       >
-        <div className="flex items-center gap-2">
-          <span className="text-ui-md font-semibold text-foreground">{sub.title}</span>
-          <span className="text-ui-2xs text-muted-foreground">by {sub.team_name}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-ui-md font-semibold text-foreground truncate">{sub.title}</span>
+          <span className="text-ui-2xs text-muted-foreground whitespace-nowrap">by {sub.team_name}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           {(sub.scored_by_me || savedOverall !== null) && (
             <span className="inline-flex items-center gap-1 text-ui-2xs text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -187,19 +205,18 @@ function ScorePanel({
                 value={feedback}
                 onChange={(e) => {
                   setFeedback(e.target.value);
-                  // The judge is now writing this themselves — no longer AI-drafted.
                   if (aiAssisted) setAiAssisted(false);
                 }}
                 placeholder="Constructive feedback for the team…"
               />
-              <div className="mt-1.5 flex items-center gap-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 <AIGenerateButton
                   field="judge_feedback"
                   label="Draft feedback with AI"
                   context={{ title: sub.title, scores, notes: feedback }}
                   onGenerated={(text) => {
                     setFeedback(text);
-                    setAiAssisted(true); // accepted an AI draft → mark transparently
+                    setAiAssisted(true);
                   }}
                 />
                 <span className="text-ui-2xs text-muted-foreground/70">

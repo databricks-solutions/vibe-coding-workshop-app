@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ChevronDown, Loader2, Sparkles } from 'lucide-react';
-import { FadeIn, GhostButton } from '../../journeykit';
+import { ChevronDown, Loader2, Sparkles } from 'lucide-react';
+import { BuildStep } from '../studio/BuildStep';
 import { blueprintApi, useBlueprintCatalog, useBlueprintDigest, useInstallStatus, useInstalledModels } from './blueprintApi';
 import type { ModelHint } from './industryMap';
 import { MiniConstellation } from './MiniConstellation';
@@ -43,11 +43,11 @@ function IndustryPicker({ catalog, value, onChange }: { catalog: BlueprintCatalo
   }, [open]);
   const bySlug = new Map(catalog.industries.map(i => [i.slug, i]));
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative w-full max-w-[35rem]">
       <button
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="inline-flex items-center gap-2 h-9 pl-3 pr-2.5 rounded-xl border border-border bg-card text-ui-md font-semibold text-foreground hover:border-foreground/30 transition-colors"
+        className="inline-flex w-full items-center justify-between gap-2 min-h-10 py-1.5 pl-3 pr-2.5 rounded-xl border border-border bg-card text-left text-ui-md font-semibold text-foreground hover:border-foreground/30 transition-colors"
       >
         {current?.label ?? 'Pick an industry'} <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -57,12 +57,12 @@ function IndustryPicker({ catalog, value, onChange }: { catalog: BlueprintCatalo
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="absolute z-40 left-0 mt-2 w-[min(92vw,560px)] max-h-[60vh] overflow-auto rounded-2xl border border-border bg-card shadow-xl p-3"
+            className="@container absolute z-40 left-0 mt-2 w-full max-h-[60dvh] overflow-auto rounded-2xl border border-border bg-card shadow-xl p-3"
           >
             {installed.size > 0 && (
               <div className="pb-3 mb-3 border-b border-border/70">
                 <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">In your workspace</p>
-                <div className="grid sm:grid-cols-2 gap-x-4">
+                <div className="grid @lg:grid-cols-2 gap-x-4">
                   {catalog.industries.filter(i => installed.has(i.slug)).map(i => (
                     <button
                       key={i.slug}
@@ -78,7 +78,7 @@ function IndustryPicker({ catalog, value, onChange }: { catalog: BlueprintCatalo
               </div>
             )}
             <p className="px-2 pb-2 text-ui-xs text-muted-foreground">{catalog.industries.length} industry models from the gallery</p>
-            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
+            <div className="grid @lg:grid-cols-2 gap-x-4 gap-y-3">
               {catalog.sections.map(s => {
                 const items = s.industries.map(slug => bySlug.get(slug)).filter(Boolean);
                 if (!items.length) return null;
@@ -110,7 +110,7 @@ function InstallChip({ status, caps, onStart, starting }: { status: InstallStatu
   if (!status) return <span className="text-ui-xs text-muted-foreground">Checking your workspace…</span>;
   if (status.state === 'installed') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-ui-xs text-emerald-500 font-medium">
+      <span className="inline-flex flex-wrap items-center gap-1.5 text-ui-xs text-emerald-500 font-medium">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Already in your workspace <span className="font-mono text-muted-foreground font-normal">{status.catalog}</span>
       </span>
     );
@@ -250,25 +250,20 @@ export function BlueprintScreen({ questions, initialSlug, hint, context, initial
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-1 py-6 sm:py-10 space-y-6">
-      <FadeIn className="flex items-center justify-between gap-4">
-        {progress}
-        <GhostButton onClick={onBack}><ArrowLeft className="w-4 h-4" /> Back</GhostButton>
-      </FadeIn>
-
+    <BuildStep progress={progress} onBack={onBack}>
       <ExplorerHeader
         eyebrow="Industry data model"
         title="Start from a proven model"
         picker={catalog.data && slug && <IndustryPicker catalog={catalog.data} value={slug} onChange={s => { setSlug(s); setAttempt(0); }} />}
         why={!initialChoice && modelPick.slug === slug && modelPick.why && (
-          <span className="inline-flex items-center gap-1.5 text-ui-sm text-muted-foreground"><Sparkles className="w-3.5 h-3.5 text-primary" /> {modelPick.why}</span>
+          <span className="inline-flex items-start gap-1.5 text-ui-sm text-muted-foreground"><Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-primary" /> {modelPick.why}</span>
         )}
         description={d ? d.description : 'A complete, connected industry data model your Genie can stand on: tables, connections and ready-made KPIs.'}
         pill={(d?.source ?? catalog.data?.source) && <SourcePill source={(d?.source ?? catalog.data!.source)} label={d?.label} />}
       />
 
       {body}
-    </div>
+    </BuildStep>
   );
 }
 

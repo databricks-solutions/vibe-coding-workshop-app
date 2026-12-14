@@ -11,7 +11,10 @@ const PREVIEW = 'http://127.0.0.1:4173';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: ['connect-genie-code.spec.ts', 'track-tabs.spec.ts'],
+  testMatch: [
+    'connect-genie-code.spec.ts', 'track-tabs.spec.ts', 'studio-layout.spec.ts',
+    'skills-navigator.spec.ts', 'analytics-ux.spec.ts', 'config-ux.spec.ts', 'library-ux.spec.ts',
+  ],
   fullyParallel: true,
   workers: 1,
   retries: 0,

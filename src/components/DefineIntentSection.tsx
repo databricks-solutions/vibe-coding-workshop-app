@@ -21,8 +21,11 @@ interface DefineIntentSectionProps {
   forceCollapsed?: boolean;
   /** When true, forces the section expanded (user cannot collapse). */
   forceExpanded?: boolean;
+  /** When true (Focus mode), renders as a clean non-collapsible sheet with Apple proportions. */
+  embedded?: boolean;
   onIntentDefined: (prompt: string, industry: string, useCase: string, industryLabel?: string, useCaseLabel?: string, customDescription?: string, isCertified?: boolean) => void;
   onBrandUrlChange?: (url: string) => void;
+  onContinue?: () => void;
 }
 
 /**
@@ -49,8 +52,10 @@ export function DefineIntentSection({
   dataRefreshKey,
   forceCollapsed = false,
   forceExpanded = false,
+  embedded = false,
   onIntentDefined,
   onBrandUrlChange,
+  onContinue,
 }: DefineIntentSectionProps) {
   // Tracks user's manual expand/collapse toggle; null = use auto behavior
   const [userOverride, setUserOverride] = useState<boolean | null>(null);
@@ -88,6 +93,7 @@ export function DefineIntentSection({
       <PromptGenerator
         onPromptGenerated={onIntentDefined}
         onBrandUrlChange={onBrandUrlChange}
+        onContinue={onContinue}
         initialIndustry={selectedIndustry}
         initialUseCase={selectedUseCase}
         initialPrompt={initialPrompt}
@@ -99,6 +105,7 @@ export function DefineIntentSection({
         prerequisitesCompleted={true}
         dataRefreshKey={dataRefreshKey}
         workshopLevel={workshopLevel}
+        embedded={embedded}
       />
       {/* Summary line visible when collapsed and complete */}
       {!isExpanded && intentDefined && summaryText && (

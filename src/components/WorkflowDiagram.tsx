@@ -1,11 +1,10 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { ColorType } from '../constants/colorClasses';
 import { ReadOnlyProvider } from '../contexts/ReadOnlyContext';
 import { WorkflowStep } from './WorkflowStep';
 import { Prerequisites } from './Prerequisites';
 import { WorkshopIntro } from './WorkshopIntro';
-import { HackathonEntryCard } from './hackathon/HackathonEntryCard';
 import { CodingAssistantSelector } from './CodingAssistantSelector';
 import { SectionedWorkflowSidebar } from './SectionedWorkflowSidebar';
 import { computeProgress } from '../constants/progress';
@@ -15,8 +14,21 @@ import { SetUpProjectStep } from './SetUpProjectStep';
 import { useCelebration } from '../hooks/useCelebration';
 import { PathAndArchitecture } from './PathAndArchitecture';
 import { WorkflowReadSkeleton } from './WorkflowReadSkeleton';
+import { BuildStageHeader } from './build/BuildStageHeader';
+import { FocusBuildView } from './build/FocusBuildView';
+import {
+  assistantDisplayName,
+  initialBuildStage,
+  readBuildLayoutMode,
+  scrollWorkspaceToTop,
+  sectionsForBuildStage,
+  writeBuildLayoutMode,
+  type BuildLayoutMode,
+  type BuildStageId,
+} from './build/focusBridge';
 import {
   WORKFLOW_SECTIONS,
+  WORKSHOP_LEVELS,
   getSectionForStep,
   orderedSectionsForRead,
   getCumulativeOverrides,
@@ -33,7 +45,9 @@ import {
   calculateTotalScore,
 } from '../constants/scoring';
 import { 
-  ArrowDown, 
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ChevronDown,
   Code, 
   Palette, 
@@ -81,6 +95,8 @@ const SET_UP_PROJECT_STEP_ID = 2;
 
 interface WorkflowDiagramProps {
   sessionId: string | null;
+  /** Session using the desktop rail beyond Define, or null outside that flow. */
+  onTechnicalFlowChange?: (activeSessionId: string | null) => void;
   /** Sidebar progress (visible steps done/skipped over visible total), for the header menu. */
   onProgressChange?: (counts: { completed: number; total: number }) => void;
   stepPrompts: Record<number, string>;
@@ -185,6 +201,7 @@ function SectionDivider({ section }: { section: typeof WORKFLOW_SECTIONS[0] }) {
 
 export function WorkflowDiagram({
   sessionId,
+  onTechnicalFlowChange,
   onProgressChange,
   stepPrompts,
   completedSteps,
@@ -458,6 +475,31 @@ export function WorkflowDiagram({
   const [codingAssistantConfirmed, setCodingAssistantConfirmed] = useState(false);
   const [pathAcknowledged, setPathAcknowledged] = useState(false);
 
+  // Reordered Focus layout vs. Classic stacked layout (persisted in localStorage)
+  const [layoutMode, setLayoutModeState] = useState<BuildLayoutMode>(readBuildLayoutMode);
+  const setLayoutMode = useCallback((next: BuildLayoutMode) => {
+    setLayoutModeState(next);
+    writeBuildLayoutMode(next);
+  }, []);
+  const [showOverview, setShowOverview] = useState(false);
+  // A pending restore isn't a visit to Define. Explicit navigation also settles
+  // the stage, so a late outline can't undo a learner's choice.
+  const [focus, setFocus] = useState<{ sessionId: string | null; stage: BuildStageId } | null>(null);
+  if (focus && focus.sessionId !== sessionId) setFocus(null);
+  const focusStage = focus?.stage ?? 'define';
+  const setFocusStage = useCallback((stage: BuildStageId) => setFocus({ sessionId, stage }), [sessionId]);
+  const prevFocusStageRef = useRef<BuildStageId>(focusStage);
+
+  // Always land at the top of the workspace scroll container when switching Focus stages
+  useLayoutEffect(() => {
+    if (layoutMode !== 'focus') return;
+    if (prevFocusStageRef.current === focusStage) return;
+    prevFocusStageRef.current = focusStage;
+    scrollWorkspaceToTop('auto');
+    const raf = window.requestAnimationFrame(() => scrollWorkspaceToTop('auto'));
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusStage, layoutMode]);
+
   // Reset wizard + UI state when session changes (component doesn't unmount on "Start New Session")
   const prevSessionId = useRef(sessionId);
   useEffect(() => {
@@ -675,6 +717,9 @@ export function WorkflowDiagram({
   const handleStartBuild = useCallback(() => {
     setPathAcknowledged(true);
     setWorkflowUserOverride(null);
+    if (layoutMode === 'focus') {
+      setFocusStage('build');
+    }
 
     // Find the first incomplete step across all visible sections
     let targetStep = SET_UP_PROJECT_STEP_ID;
@@ -694,6 +739,11 @@ export function WorkflowDiagram({
     setExpandedStep(targetStep);
     setShowSectionDetail(false);
 
+    if (layoutMode === 'focus') {
+      scrollWorkspaceToTop('auto');
+      return;
+    }
+
     // First scroll the page to the workflow area, then scroll within the container to the step
     setTimeout(() => {
       const workflowArea = document.getElementById('workflow-area');
@@ -704,7 +754,7 @@ export function WorkflowDiagram({
         scrollToStep(targetStep);
       }, 400);
     }, 350);
-  }, [visibleSections, completedSteps, skippedSteps, scrollToStep, sectionForStep]);
+  }, [layoutMode, visibleSections, completedSteps, skippedSteps, scrollToStep, sectionForStep, setFocusStage]);
 
   const handlePromptGenerated = (prompt: string, industry: string, useCase: string, industryLabel?: string, useCaseLabel?: string, customDesc?: string, isCertified?: boolean) => {
     if (readOnly) return;
@@ -722,8 +772,13 @@ export function WorkflowDiagram({
     newCompletedSteps.add(1);
     onCompletedStepsChange(newCompletedSteps);
     
-    // Scroll to the Path & Architecture section so the user picks their path next
+    // In Focus mode, advance to Assistant so the learner picks their coding tool before Plan
     setShowSectionDetail(false);
+    if (layoutMode === 'focus') {
+      setFocusStage('assistant');
+      scrollWorkspaceToTop('auto');
+      return;
+    }
     setTimeout(() => {
       const pathEl = document.getElementById('path-architecture-section');
       if (pathEl) {
@@ -3450,16 +3505,293 @@ export function WorkflowDiagram({
     );
   };
 
-  // Compute completed step counts for workflow progress badge
+  // Compute completed step counts for workflow progress badge and Focus stages.
   // Same predicate as the sidebar (done or skipped) so every count agrees.
-  const { completed: completedVisibleSteps, total: totalVisibleSteps } = useMemo(
-    () => computeProgress(visibleSections, n => completedSteps.has(n) || skippedSteps.has(n)),
-    [visibleSections, completedSteps, skippedSteps],
+  const isStepDoneOrSkipped = useCallback(
+    (n: number) => completedSteps.has(n) || skippedSteps.has(n),
+    [completedSteps, skippedSteps],
   );
+  const { completed: completedVisibleSteps, total: totalVisibleSteps } = useMemo(
+    () => computeProgress(visibleSections, isStepDoneOrSkipped),
+    [visibleSections, isStepDoneOrSkipped],
+  );
+  const buildStageSections = useMemo(
+    () => sectionsForBuildStage(visibleSections, 'build'),
+    [visibleSections],
+  );
+  const iterateStageSections = useMemo(
+    () => sectionsForBuildStage(visibleSections, 'iterate'),
+    [visibleSections],
+  );
+  const buildStageProgress = useMemo(
+    () => computeProgress(buildStageSections, isStepDoneOrSkipped),
+    [buildStageSections, isStepDoneOrSkipped],
+  );
+  const iterateStageProgress = useMemo(
+    () => computeProgress(iterateStageSections, isStepDoneOrSkipped),
+    [iterateStageSections, isStepDoneOrSkipped],
+  );
+  const hasIterateStage = iterateStageSections.length > 0;
+  const hasIntentDefined = !!selectedUseCase || !!customUseCaseLabel || !!stepPrompts[1];
+  const hasBuildProgress = buildStageProgress.completed > 0 || iterateStageProgress.completed > 0;
+  const hasAssistantSelected =
+    !!codingAssistant && (codingAssistantExplicit || codingAssistantConfirmed || hasBuildProgress);
+  const allBuildStepsDone =
+    buildStageProgress.total > 0 && buildStageProgress.completed >= buildStageProgress.total;
+
+  // Set the sensible initial Focus stage once per loaded session
+  useLayoutEffect(() => {
+    if (focus || !isSessionLoaded || (sessionId && !outlineReady)) return;
+    setFocusStage(
+      initialBuildStage({
+        hasIntent: hasIntentDefined,
+        hasAssistant: hasAssistantSelected,
+        hasBuildProgress,
+        allBuildDone: allBuildStepsDone,
+        hasIterateStage,
+      }),
+    );
+  }, [focus, setFocusStage, sessionId, isSessionLoaded, outlineReady, hasIntentDefined, hasAssistantSelected, hasBuildProgress, allBuildStepsDone, hasIterateStage]);
+
+  // Keep the previous rail while restoring. A fresh session is already at
+  // Define even if its outline hasn't arrived yet.
+  const pastDefine = layoutMode === 'focus' ? focusStage !== 'define' : wizardStage >= 4;
+  const restoringFocus = layoutMode === 'focus' && !focus && hasIntentDefined;
+  useLayoutEffect(() => {
+    if (!isSessionLoaded || restoringFocus) return;
+    onTechnicalFlowChange?.(pastDefine ? sessionId : null);
+  }, [isSessionLoaded, restoringFocus, pastDefine, sessionId, onTechnicalFlowChange]);
+  useLayoutEffect(() => () => onTechnicalFlowChange?.(null), [onTechnicalFlowChange]);
+
+  const stageCounts = useMemo(
+    () => ({
+      define: { done: hasIntentDefined ? 1 : 0, total: 1 },
+      assistant: { done: hasAssistantSelected ? 1 : 0, total: 1 },
+      plan: { done: hasBuildProgress || pathAcknowledged ? 1 : 0, total: 1 },
+      build: { done: buildStageProgress.completed, total: buildStageProgress.total },
+      iterate: { done: iterateStageProgress.completed, total: iterateStageProgress.total },
+    }),
+    [hasIntentDefined, hasAssistantSelected, hasBuildProgress, pathAcknowledged, buildStageProgress, iterateStageProgress],
+  );
+
+  const activeTrackLabel = WORKSHOP_LEVELS[workshopLevel]?.label ?? workshopLevel;
+  const activeAssistantLabel = assistantDisplayName(codingAssistant) || undefined;
 
   return (
     <ReadOnlyProvider value={readOnly}>
     <div className="space-y-5">
+      <BuildStageHeader
+        activeStage={focusStage}
+        onSelectStage={nextStage => {
+          setFocusStage(nextStage);
+          scrollWorkspaceToTop('auto');
+        }}
+        layoutMode={layoutMode}
+        onLayoutModeChange={setLayoutMode}
+        stageCounts={stageCounts}
+        hasIterateStage={hasIterateStage}
+        showOverview={showOverview}
+        onToggleOverview={() => setShowOverview(v => !v)}
+        assistantLabel={activeAssistantLabel}
+        trackLabel={activeTrackLabel}
+      />
+
+      {layoutMode === 'focus' ? (
+        <div className="space-y-5">
+          {showOverview && (
+            <WorkshopIntro
+              key={`intro-focus-${sessionId}`}
+              forceCollapsed={false}
+              hasStarted={hasIntentDefined || hasBuildProgress}
+              onGetStarted={() => setShowOverview(false)}
+            />
+          )}
+
+          {focusStage === 'define' && (
+            <div className="space-y-4">
+              <DefineIntentSection
+                key={`intent-focus-${sessionId}`}
+                selectedIndustry={selectedIndustry}
+                selectedUseCase={selectedUseCase}
+                selectedIndustryLabel={selectedIndustryLabel}
+                selectedUseCaseLabel={selectedUseCaseLabel}
+                selectedUseCaseCertified={selectedUseCaseCertified}
+                customUseCaseLabel={customUseCaseLabel}
+                customDescription={customDescription}
+                initialPrompt={stepPrompts[1]}
+                initialBrandUrl={initialBrandUrl}
+                isComplete={hasIntentDefined}
+                isSessionLoaded={isSessionLoaded}
+                workshopLevel={workshopLevel}
+                dataRefreshKey={effectiveRefreshKey}
+                forceCollapsed={false}
+                forceExpanded
+                embedded
+                onIntentDefined={handlePromptGenerated}
+                onBrandUrlChange={onBrandUrlChange}
+                onContinue={() => {
+                  setFocusStage('assistant');
+                  scrollWorkspaceToTop('auto');
+                }}
+              />
+            </div>
+          )}
+
+          {focusStage === 'assistant' && (
+            <div className="space-y-5">
+              <CodingAssistantSelector
+                key={`assistant-focus-${sessionId}`}
+                selectedAssistant={codingAssistant}
+                selectionExplicit={codingAssistantExplicit}
+                onSelect={id => onCodingAssistantChange?.(id)}
+                onConfirm={() => {
+                  setCodingAssistantConfirmed(true);
+                  setFocusStage('plan');
+                  scrollWorkspaceToTop('auto');
+                }}
+                forceExpanded
+                forceCollapsed={false}
+                hideConfirm
+                embedded
+                isLocked={readOnly}
+                workshopLevel={workshopLevel}
+                sessionId={sessionId}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card studio-sheet px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusStage('define');
+                    scrollWorkspaceToTop('auto');
+                  }}
+                  className="group inline-flex items-center gap-1.5 text-ui-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
+                  <span>Back to Define</span>
+                </button>
+                <span className="hidden md:inline text-ui-sm text-muted-foreground">
+                  {activeAssistantLabel
+                    ? <>Using <strong className="font-medium text-foreground">{activeAssistantLabel}</strong> — next, choose your track &amp; architecture.</>
+                    : 'Select a coding assistant above to continue.'}
+                </span>
+                <button
+                  type="button"
+                  disabled={!codingAssistant}
+                  onClick={() => {
+                    if (codingAssistant && !codingAssistantExplicit) {
+                      onCodingAssistantChange?.(codingAssistant);
+                    }
+                    setCodingAssistantConfirmed(true);
+                    setFocusStage('plan');
+                    scrollWorkspaceToTop('auto');
+                  }}
+                  className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-ui-sm font-medium text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+                >
+                  <span>Continue to Plan</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {focusStage === 'plan' && (
+            <div className="space-y-5">
+              {onWorkshopLevelChange && (
+                <PathAndArchitecture
+                  key={`path-focus-${sessionId}`}
+                  selectedLevel={workshopLevel}
+                  chainContext={chainContext}
+                  onLevelChange={onWorkshopLevelChange}
+                  completedSteps={completedSteps}
+                  levelExplicitlySelected={levelExplicitlySelected}
+                  forceCollapsed={false}
+                  forceExpanded
+                  embedded
+                  activeAssistantLabel={activeAssistantLabel}
+                  hasBuildProgress={hasBuildProgress}
+                  onBack={() => {
+                    setFocusStage('assistant');
+                    scrollWorkspaceToTop('auto');
+                  }}
+                  onContinue={() => {
+                    if (codingAssistant && !codingAssistantExplicit) {
+                      onCodingAssistantChange?.(codingAssistant);
+                    }
+                    setCodingAssistantConfirmed(true);
+                    handleStartBuild();
+                  }}
+                  useCaseLockedLevel={useCaseLockedLevel}
+                  hasUseCaseSelected={!!selectedUseCase}
+                  direction={direction}
+                  directionLocked={directionLocked}
+                  onDirectionChange={onDirectionChange}
+                  aiAgentsModules={aiAgentsModules}
+                  onAIModulesChange={onAIModulesChange}
+                  medallionLayers={medallionLayers}
+                  onMedallionLayersChange={onMedallionLayersChange}
+                  includeLakehouse={includeLakehouse}
+                  onIncludeLakehouseChange={onIncludeLakehouseChange}
+                  includeGenieOntology={includeGenieOntology}
+                  onIncludeGenieOntologyChange={onIncludeGenieOntologyChange}
+                  disabledWorkshopLevels={disabledWorkshopLevels}
+                />
+              )}
+            </div>
+          )}
+
+          {(focusStage === 'build' || focusStage === 'iterate') && (
+            sessionId && !outlineReady ? (
+              <WorkflowReadSkeleton />
+            ) : (
+              <FocusBuildView
+                stage={focusStage}
+                allVisibleSections={visibleSections}
+                level={workshopLevel}
+                disabledTags={disabledSectionTags}
+                assistant={codingAssistant}
+                sessionId={sessionId}
+                industry={selectedIndustry}
+                useCase={selectedUseCase}
+                useCaseLabel={customUseCaseLabel || selectedUseCaseLabel}
+                currentUser={currentUser}
+                defaultCatalog={defaultCatalog}
+                stepPrompts={stepPrompts}
+                step20Truncated={step20Truncated}
+                onStepPromptGenerated={onStepPromptGenerated}
+                completedSteps={completedSteps}
+                skippedSteps={skippedSteps}
+                onMarkStepDone={stepNum => toggleStepComplete(stepNum, false)}
+                onReopenStep={resetStepComplete}
+                onSkipStep={toggleStepSkip}
+                prerequisitesVisible={prerequisitesVisible}
+                prerequisitesCompleted={prerequisitesCompleted}
+                onPrerequisitesComplete={onPrerequisitesComplete}
+                onParametersChanged={() => setParamRefreshKey(k => k + 1)}
+                onProgressChange={onProgressChange}
+                onJumpToPlan={() => {
+                  setFocusStage('plan');
+                  scrollWorkspaceToTop('auto');
+                }}
+                onAdvanceStage={() => {
+                  if (focusStage === 'build' && hasIterateStage) {
+                    setFocusStage('iterate');
+                    scrollWorkspaceToTop('auto');
+                  }
+                }}
+                onPreviousStage={() => {
+                  setFocusStage(focusStage === 'iterate' ? 'build' : 'plan');
+                  scrollWorkspaceToTop('auto');
+                }}
+                hasNextStage={focusStage === 'build' && hasIterateStage}
+                nextStageLabel="Iterate"
+                readOnly={readOnly}
+              />
+            )
+          )}
+        </div>
+      ) : (
+        <div className="space-y-5">
       {/* Stage 0: Workshop Introduction */}
       <WorkshopIntro
         key={`intro-${sessionId}`}
@@ -3481,6 +3813,9 @@ export function WorkflowDiagram({
         selectionExplicit={codingAssistantExplicit}
         onSelect={(id) => onCodingAssistantChange?.(id)}
         onConfirm={() => {
+          if (codingAssistant && !codingAssistantExplicit) {
+            onCodingAssistantChange?.(codingAssistant);
+          }
           setCodingAssistantConfirmed(true);
           const targetId = (!prerequisitesVisible || prerequisitesCompleted)
             ? 'define-intent-section'
@@ -3670,9 +4005,8 @@ export function WorkflowDiagram({
           </div>
         </div>
       </div>
-
-      {/* Hackathons entry point -- bottom of the front page */}
-      <HackathonEntryCard />
+        </div>
+      )}
 
       {/* Celebration Overlay */}
       {celebrationOverlay}

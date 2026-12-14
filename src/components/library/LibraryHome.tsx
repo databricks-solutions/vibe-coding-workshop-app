@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowRight, BadgeCheck, Eye, Grid3x3, HeartHandshake, Inbox, Layers, Plus, Radio, Sparkles } from 'lucide-react';
+import { ArrowRight, Eye, Grid3x3, Inbox, Layers, Plus } from 'lucide-react';
 import type { CollectionKind, LibraryCollection, LibraryUseCase } from '../../api/library';
+import { Disclosure } from '../layout/PageHeader';
 import { intersect, keyOf, type LibraryModel } from './model';
-import { KINDS, KIND_BY_ID, collectionIcon, collectionTint, relativeTime, tintStyle, iconForUseCase } from './theme';
+import { KINDS, KIND_BY_ID, collectionTint, relativeTime, tintStyle } from './theme';
 import { Avatar, CollectionGlyph } from './ui';
 import { cx } from './cx';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../skills/uiStyles';
@@ -16,30 +16,6 @@ interface Props {
   onPreview: () => void;
   onCreateCollection: (kind: CollectionKind) => void;
   onCreateIn: (homeId: string, alsoIn: string) => void;
-}
-
-function Kpi({ icon, label, value, sub, tint, onClick, delay }: { icon: React.ReactNode; label: string; value: number; sub: string; tint: { h: number; s: number }; onClick?: () => void; delay: number }) {
-  return (
-    <motion.button
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, type: 'spring', stiffness: 300, damping: 30 }}
-      onClick={onClick}
-      style={tintStyle(tint)}
-      className="group relative overflow-hidden text-left rounded-2xl bg-card ring-1 ring-border p-4 hover:ring-primary/30 hover:shadow-lg transition"
-    >
-      <div className="lib-wash absolute inset-0 opacity-60" />
-      <div className="relative flex items-center gap-3">
-        <span className="lib-tile w-10 h-10 rounded-xl inline-flex items-center justify-center">{icon}</span>
-        <div className="flex-1 min-w-0">
-          <div className="text-ui-xs text-muted-foreground">{label}</div>
-          <div className="text-ui-3xl font-semibold tabular-nums text-foreground leading-tight">{value}</div>
-        </div>
-        {onClick && <ArrowRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition" />}
-      </div>
-      <div className="relative mt-2 text-ui-xs text-muted-foreground">{sub}</div>
-    </motion.button>
-  );
 }
 
 function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick<Props, 'model' | 'onNavigate' | 'onCreateIn' | 'onCreateCollection'>) {
@@ -70,11 +46,10 @@ function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick
 
   if (cols.length === 0) {
     return (
-      <div className="rounded-2xl ring-1 ring-dashed ring-border border border-dashed border-border p-8 text-center">
+      <div className="py-4 text-center">
         <Grid3x3 className="w-6 h-6 mx-auto text-muted-foreground mb-2" />
-        <p className="text-ui-md font-medium text-foreground">Add a horizontal to see coverage</p>
-        <p className="text-ui-sm text-muted-foreground mt-1 mb-4">Business functions and technical solutions cut across industries. The map shows where you have plays and where you have gaps.</p>
-        <div className="flex justify-center gap-2">
+        <p className="text-ui-sm text-muted-foreground mb-4">Add a business function or technical solution to compare industries.</p>
+        <div className="flex flex-wrap justify-center gap-2">
           <button className={BTN_SECONDARY} onClick={() => onCreateCollection('function')}>{(() => { const I = KIND_BY_ID.function.icon; return <I className="w-4 h-4" />; })()}Business function</button>
           <button className={BTN_SECONDARY} onClick={() => onCreateCollection('solution')}>{(() => { const I = KIND_BY_ID.solution.icon; return <I className="w-4 h-4" />; })()}Technical solution</button>
         </div>
@@ -93,11 +68,11 @@ function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick
           {row ? (
             <button
               onClick={() => onCreateIn(row.collection_id, col.collection_id)}
-              title={`Create a ${col.label} play for ${row.label}`}
-              className="group w-full h-11 rounded-lg border border-dashed border-border/70 text-muted-foreground/40 hover:text-foreground hover:border-primary/50 hover:bg-primary/5 transition inline-flex items-center justify-center"
+              aria-label={`Create ${col.label} use case for ${row.label}`}
+              title={`Create ${col.label} use case for ${row.label}`}
+              className="w-full h-11 rounded-lg border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-primary/50 hover:bg-primary/5 inline-flex items-center justify-center"
             >
-              <span className="group-hover:hidden">·</span>
-              <Plus className="w-3.5 h-3.5 hidden group-hover:block" />
+              <Plus className="w-3.5 h-3.5" />
             </button>
           ) : <div className="h-11 rounded-lg text-center leading-[2.75rem] text-muted-foreground/30">·</div>}
         </td>
@@ -108,6 +83,7 @@ function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick
       <td className={cx('p-1', off && 'lib-hatch', divider && 'border-l border-border')}>
         <button
           onClick={() => onNavigate(row ? `/library/all?in=${row.collection_id},${col.collection_id}` : `/library/c/${col.collection_id}`)}
+          aria-label={row ? `${row.label} and ${col.label}: ${count}` : `Open ${col.label} collection`}
           style={{ ...tintStyle(t), '--a': String(alpha) } as React.CSSProperties}
           className={cx('lib-heat w-full h-11 rounded-lg text-ui-md font-semibold tabular-nums text-foreground hover:ring-2 hover:ring-primary/50 transition', off && 'opacity-50')}
         >
@@ -118,11 +94,11 @@ function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick
   };
 
   return (
-    <div className="rounded-2xl ring-1 ring-border bg-card overflow-x-auto">
-      <table className="w-full border-separate border-spacing-0">
+    <div className="overflow-x-auto bg-card">
+      <table aria-label="Coverage by industry" className="w-full border-separate border-spacing-0">
         <thead>
           <tr>
-            <th className="sticky left-0 bg-card z-10 text-left px-4 py-3 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground min-w-[13rem]">Industry</th>
+            <th className="sm:sticky left-0 bg-card z-10 text-left px-4 py-3 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground min-w-36 md:min-w-[13rem]">Industry</th>
             <th className="px-2 py-3 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground w-20">Total</th>
             {cols.map((c, i) => {
               return (
@@ -141,7 +117,7 @@ function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick
             const s = model.stats[r.collection_id];
             return (
               <tr key={r.collection_id} className="border-t border-border">
-                <td className="sticky left-0 bg-card z-10 px-4 py-1 border-t border-border/60">
+                <td className="sm:sticky left-0 bg-card z-10 px-4 py-1 border-t border-border/60 max-w-60 [overflow-wrap:anywhere]">
                   <button onClick={() => onNavigate(`/library/c/${r.collection_id}`)} className="flex items-center gap-2.5 group">
                     <CollectionGlyph collection={r} size="sm" off={!r.is_enabled} />
                     <span className={cx('text-ui-sm font-medium group-hover:underline underline-offset-2', r.is_enabled ? 'text-foreground' : 'text-muted-foreground')}>{r.label}</span>
@@ -158,7 +134,7 @@ function CoverageMap({ model, onNavigate, onCreateIn, onCreateCollection }: Pick
             );
           })}
           <tr>
-            <td className="sticky left-0 bg-card z-10 px-4 py-2 border-t border-border">
+            <td className="sm:sticky left-0 bg-card z-10 px-4 py-2 border-t border-border">
               <div className="flex items-center gap-2.5">
                 <span className="w-7 h-7 rounded-lg bg-secondary inline-flex items-center justify-center text-muted-foreground"><Layers className="w-3.5 h-3.5" /></span>
                 <div>
@@ -181,133 +157,111 @@ export function LibraryHome({ model, onNavigate, onOpen, onPreview, onCreateColl
     () => [...model.useCases].filter(u => u.updated_at).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')).slice(0, 6),
     [model],
   );
-  const onCount = model.collections.filter(c => c.is_enabled).length;
-  const liveTotal = model.useCases.filter(u => u.is_active && u.path_type !== 'skill').length;
-  const liveUncertified = model.useCases.filter(u => u.is_active && !u.is_certified && u.path_type !== 'skill').length;
+  const catalog = model.useCases.filter(u => u.path_type !== 'skill');
+  const live = catalog.filter(u => u.is_active);
+  const pending = model.pendingReview.length;
+  const visible = model.attendeeCollections;
 
   return (
-    <div className="px-8 py-8 max-w-[90rem] mx-auto space-y-8">
-      <header className="flex items-end gap-4">
-        <div className="flex-1">
-          <motion.h1 initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="text-ui-3xl font-semibold tracking-tight text-foreground">
-            Your use case library
-          </motion.h1>
-          <p className="text-ui-md text-muted-foreground mt-1">
-            Industries go deep on a market. Business functions and technical solutions cut across them. Switch any of them on or off for your next workshop.
+    <div className="px-4 md:px-6 py-5 max-w-[90rem] mx-auto">
+      <section aria-labelledby="attendee-heading" className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="attendee-heading" className="text-ui-lg font-semibold text-foreground">What attendees see</h2>
+          <p className="mt-1 text-ui-base text-muted-foreground tabular-nums" aria-live="polite">
+            {model.attendeeUseCaseCount} use case{model.attendeeUseCaseCount === 1 ? '' : 's'} · {visible.length} collection{visible.length === 1 ? '' : 's'} · {model.attendeeCertifiedCount} certified
           </p>
         </div>
-        <button className={BTN_SECONDARY} onClick={() => onCreateCollection('industry')}><Plus className="w-4 h-4" />New collection</button>
-      </header>
+        <button className={BTN_PRIMARY} onClick={onPreview}><Eye className="w-4 h-4" />Preview as attendee</button>
+      </section>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        <Kpi delay={0} icon={<Radio className="w-5 h-5" />} label="Live use cases" value={liveTotal} sub={`of ${model.useCases.length - model.skills.length} in the library`} tint={{ h: 158, s: 70 }} onClick={() => onNavigate('/library/all')} />
-        <Kpi delay={0.04} icon={<Layers className="w-5 h-5" />} label="Collections on" value={onCount} sub={`${model.attendeeCollections.length} have live content`} tint={{ h: 172, s: 66 }} />
-        <Kpi delay={0.08} icon={<BadgeCheck className="w-5 h-5" />} label="Certified" value={model.useCases.filter(u => u.is_certified).length} sub={liveUncertified ? `${liveUncertified} live use case${liveUncertified === 1 ? ' isn’t' : 's aren’t'} certified` : 'Every live use case is certified'} tint={{ h: 38, s: 92 }} onClick={() => onNavigate('/library/all')} />
-        <Kpi delay={0.1} icon={<HeartHandshake className="w-5 h-5" />} label="Contributed" value={model.contributed.length} sub={`${model.contributed.filter(u => u.is_active).length} live · partners, community and Ideate`} tint={{ h: 270, s: 70 }} onClick={() => onNavigate('/library/contributed')} />
-        <Kpi delay={0.12} icon={<Inbox className="w-5 h-5" />} label="Needs review" value={model.pendingReview.length} sub="Ideas submitted from Ideate" tint={{ h: 262, s: 78 }} onClick={() => onNavigate('/library/review')} />
-      </div>
-
-      {/* Attendee strip */}
-      <section className="relative overflow-hidden rounded-2xl ring-1 ring-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.07] via-card to-card p-5">
-        <div className="flex items-center gap-3 mb-4">
-          <span className="relative flex w-2.5 h-2.5">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
-            <span className="relative inline-flex rounded-full w-2.5 h-2.5 bg-emerald-500" />
-          </span>
-          <h2 className="text-ui-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Attendees see right now</h2>
-          <span className="text-ui-xs text-muted-foreground tabular-nums">{model.attendeeUseCaseCount} use cases · {model.attendeeCertifiedCount} certified</span>
-          <span className="flex-1" />
-          <button className={BTN_PRIMARY} onClick={onPreview}><Eye className="w-4 h-4" />Preview as attendee</button>
+      {pending > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-sm">
+          <button onClick={() => onNavigate('/library/review')} className="inline-flex items-center gap-2 py-1 font-medium text-amber-700 dark:text-amber-300 hover:underline">
+            <Inbox className="w-4 h-4" />{pending} {pending === 1 ? 'idea needs' : 'ideas need'} review <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          {model.pendingReview.slice(0, 3).map(u => (
+            <button
+              key={keyOf(u)}
+              onClick={() => onNavigate(`/library/review?id=${encodeURIComponent(`catalog:${keyOf(u)}`)}`)}
+              className="truncate max-w-full py-1 text-muted-foreground hover:text-foreground hover:underline"
+            >
+              {u.use_case_label}
+            </button>
+          ))}
         </div>
-        {model.attendeeCollections.length === 0 ? (
-          <p className="text-ui-sm text-muted-foreground">Nothing is visible yet. Switch on a collection that has live use cases.</p>
+      )}
+
+      <section className="mt-5 border-t border-border py-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-ui-md font-semibold">Visible collections</h2>
+          <button className={BTN_SECONDARY} onClick={() => onCreateCollection('industry')}><Plus className="w-4 h-4" />New collection</button>
+        </div>
+        {visible.length === 0 ? (
+          <p className="mt-2 text-ui-sm text-muted-foreground">Nothing is visible yet. Enable a collection with live content to show it to attendees.</p>
         ) : (
-          <div className="flex flex-wrap gap-x-6 gap-y-3">
+          <>
+            <p className="mt-1 mb-3 text-ui-sm text-muted-foreground">
+              Only live use cases appear in enabled collections. A use case in multiple collections counts once above.
+            </p>
             {KINDS.map(k => {
-              const list = model.attendeeCollections.filter(c => c.kind === k.id);
+              const list = visible.filter(c => c.kind === k.id);
               if (!list.length) return null;
-              const KIcon = k.icon;
               return (
-                <div key={k.id} className="flex items-center gap-2 flex-wrap">
-                  <span style={tintStyle(k.tint)} className="lib-ink inline-flex items-center gap-1 text-ui-2xs font-semibold uppercase tracking-wider mr-1"><KIcon className="w-3.5 h-3.5" />{k.short}</span>
-                  {list.map(c => (
-                    <button
-                      key={c.collection_id}
-                      onClick={() => onNavigate(`/library/c/${c.collection_id}`)}
-                      style={tintStyle(collectionTint(c))}
-                      className="lib-soft inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full text-ui-sm font-medium text-foreground hover:scale-[1.03] transition-transform"
-                    >
-                      <CollectionGlyph collection={c} size="xs" />
-                      {c.label}
-                      <span className="lib-ink text-ui-2xs tabular-nums">{model.stats[c.collection_id]?.live ?? 0}</span>
-                    </button>
-                  ))}
+                <div key={k.id} className="grid gap-1 py-2 md:grid-cols-[9rem_minmax(0,1fr)]">
+                  <h3 className="py-2 text-ui-sm font-medium text-muted-foreground">{k.label}</h3>
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-x-4">
+                    {list.map(c => (
+                      <button
+                        key={c.collection_id}
+                        onClick={() => onNavigate(`/library/c/${c.collection_id}`)}
+                        className="flex items-center gap-2 rounded-md px-1 py-2 text-left text-ui-sm font-medium hover:bg-secondary"
+                      >
+                        <CollectionGlyph collection={c} size="xs" />
+                        <span className="flex-1 [overflow-wrap:anywhere]">{c.label}</span>
+                        <span className="text-ui-xs text-muted-foreground tabular-nums">
+                          {model.stats[c.collection_id].live ? `${model.stats[c.collection_id].live} live` : 'Skills only'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             })}
-          </div>
+          </>
         )}
       </section>
 
-      {/* Coverage */}
-      <section>
-        <div className="flex items-end gap-3 mb-3">
-          <div className="flex-1">
-            <h2 className="text-ui-lg font-semibold text-foreground">Coverage map</h2>
-            <p className="text-ui-sm text-muted-foreground">Where industries meet business functions and technical solutions. Click a number to see those use cases, or a gap to fill it.</p>
-          </div>
+      <Disclosure title="Catalog totals">
+        <div className="space-y-2 text-ui-sm text-muted-foreground tabular-nums">
+          <p>{model.collections.filter(c => c.is_enabled).length} of {model.collections.length} collections enabled, including any without live content.</p>
+          <p>
+            <button className="font-medium text-foreground underline underline-offset-2" onClick={() => onNavigate('/library/all')}>{catalog.length} use cases</button>
+            {' · '}{live.length} live · {catalog.filter(u => u.is_certified).length} certified · {live.filter(u => !u.is_certified).length} live but not certified
+          </p>
+          <p>
+            <button className="font-medium text-foreground underline underline-offset-2" onClick={() => onNavigate('/library/contributed')}>{model.contributed.length} contributed</button>
+            {' · '}{model.contributed.filter(u => u.is_active).length} live
+          </p>
+          <button className="font-medium text-foreground underline underline-offset-2" onClick={() => onNavigate('/library/skills')}>{model.skills.length} skills</button>
         </div>
+      </Disclosure>
+      <Disclosure title="Coverage map">
+        <p className="mb-3 text-ui-sm text-muted-foreground">Select a number to see matching use cases, or a plus sign to create one for both collections. Stripes mark hidden collections.</p>
         <CoverageMap model={model} onNavigate={onNavigate} onCreateIn={onCreateIn} onCreateCollection={onCreateCollection} />
-      </section>
-
-      <div className="grid lg:grid-cols-2 gap-6">
-        <section>
-          <h2 className="text-ui-lg font-semibold text-foreground mb-3">Recently edited</h2>
-          <div className="rounded-2xl ring-1 ring-border bg-card divide-y divide-border/70">
-            {recent.map(u => {
-              const home = model.byId[u.industry];
-              const Icon = iconForUseCase(u, home ? collectionIcon(home) : Sparkles);
-              return (
-                <button key={keyOf(u)} onClick={() => onOpen(u)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-secondary/40 transition-colors first:rounded-t-2xl last:rounded-b-2xl">
-                  <span style={tintStyle(home ? collectionTint(home) : { h: 172, s: 66 })} className="lib-tile w-8 h-8 rounded-lg inline-flex items-center justify-center"><Icon className="w-4 h-4" /></span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-ui-sm font-medium text-foreground truncate">{u.use_case_label}</div>
-                    <div className="text-ui-xs text-muted-foreground truncate">{home?.label} · v{u.version}</div>
-                  </div>
-                  <Avatar email={u.created_by} size="xs" />
-                  <span className="text-ui-xs text-muted-foreground tabular-nums w-16 text-right">{relativeTime(u.updated_at)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-        <section>
-          <div className="flex items-center mb-3">
-            <h2 className="text-ui-lg font-semibold text-foreground flex-1">Needs review</h2>
-            {model.pendingReview.length > 0 && <button className="text-ui-sm text-primary hover:underline inline-flex items-center gap-1" onClick={() => onNavigate('/library/review')}>Review all<ArrowRight className="w-3.5 h-3.5" /></button>}
-          </div>
-          {model.pendingReview.length === 0 ? (
-            <div className="rounded-2xl ring-1 ring-border bg-card px-5 py-10 text-center">
-              <Inbox className="w-6 h-6 mx-auto text-muted-foreground mb-2" />
-              <p className="text-ui-sm font-medium text-foreground">Inbox zero</p>
-              <p className="text-ui-xs text-muted-foreground mt-1">Ideas that attendees submit from Ideate land here for you to approve.</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {model.pendingReview.slice(0, 4).map(u => (
-                <button key={keyOf(u)} onClick={() => onNavigate(`/library/review?id=${encodeURIComponent(`catalog:${u.industry}.${u.use_case}`)}`)} className="w-full flex items-center gap-3 rounded-2xl ring-1 ring-amber-500/25 bg-amber-500/[0.05] px-4 py-3 text-left hover:bg-amber-500/10 transition-colors">
-                  <Avatar email={u.created_by} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-ui-sm font-medium text-foreground truncate">{u.use_case_label}</div>
-                    <div className="text-ui-xs text-muted-foreground truncate">{model.byId[u.industry]?.label} · {relativeTime(u.updated_at)}</div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-muted-foreground" />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+      </Disclosure>
+      <Disclosure title="Recently edited">
+        {recent.length === 0 && <p className="text-ui-sm text-muted-foreground">No edits yet.</p>}
+        {recent.map(u => (
+          <button key={keyOf(u)} onClick={() => onOpen(u)} className="w-full flex items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-secondary">
+            <span className="flex-1 min-w-0">
+              <span className="block text-ui-sm font-medium text-foreground truncate">{u.use_case_label}</span>
+              <span className="block text-ui-xs text-muted-foreground truncate">{model.byId[u.industry]?.label} · v{u.version}</span>
+            </span>
+            <Avatar email={u.created_by} size="xs" />
+            <span className="text-ui-xs text-muted-foreground tabular-nums w-16 text-right">{relativeTime(u.updated_at)}</span>
+          </button>
+        ))}
+      </Disclosure>
     </div>
   );
 }

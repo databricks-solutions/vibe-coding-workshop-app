@@ -26,6 +26,9 @@ export interface IdeaBrief {
   headline: string;
   problem?: string;
   who?: string;
+  action?: string;
+  trigger?: string;
+  questionRequirements?: string[];
   metric?: string;
   approach?: string;
   notDoing?: string[];
@@ -194,6 +197,9 @@ function ideaLines(i: IdeaBrief): string[] {
     [IDEA_HEADER.slice(0, -1), one(i.headline)],
     ['Problem', one(i.problem)],
     ['Who', one(i.who)],
+    ['Decision action', one(i.action)],
+    ['Trigger', one(i.trigger)],
+    ['Question requirements', joinList(i.questionRequirements)],
     ['Decision grain', one(i.decisionGrain)],
     ['Affected systems', joinList(i.affectedSystems)],
     ['Constraints', joinList(i.constraints)],

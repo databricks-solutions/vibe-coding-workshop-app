@@ -2418,7 +2418,7 @@ def get_analytics() -> Dict[str, Any]:
                    industry, use_case
             FROM {table_name}
             ORDER BY created_at DESC
-            LIMIT 10
+            LIMIT 500
         """)
         recent_sessions = []
         for rr in recent_rows:

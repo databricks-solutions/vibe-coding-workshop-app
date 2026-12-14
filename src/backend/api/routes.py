@@ -1214,13 +1214,13 @@ def format_use_case_name(use_case: str) -> str:
 # frontend's DEFAULT_CODING_ASSISTANTS_CONFIG (src/constants/codingAssistants.ts)
 # so backend bootstrap and frontend fallback stay in sync.
 DEFAULT_CODING_ASSISTANTS_CONFIG_JSON = json.dumps([
-    {"id": "cursor", "recommended": True, "defaultTrack": "end-to-end"},
-    {"id": "genie-code", "recommended": True, "defaultTrack": "genie-accelerator"},
-    {"id": "ai-gateway", "recommended": True, "defaultTrack": "end-to-end"},
-    {"id": "coda", "recommended": True, "defaultTrack": "end-to-end"},
-    {"id": "omnigent", "recommended": False, "defaultTrack": "end-to-end"},
-    {"id": "copilot", "recommended": False, "defaultTrack": "end-to-end"},
-    {"id": "vscode", "recommended": False, "defaultTrack": "end-to-end"},
+    {"id": "genie-code", "recommended": True},
+    {"id": "cursor", "recommended": False},
+    {"id": "ai-gateway", "recommended": False},
+    {"id": "coda", "recommended": False},
+    {"id": "copilot", "recommended": False},
+    {"id": "vscode", "recommended": False},
+    {"id": "omnigent", "recommended": False},
 ])
 
 
@@ -3783,10 +3783,10 @@ def default_genie_ontology() -> bool:
 
 
 def default_workshop_track() -> str:
-    """Default workshop track for non-Genie-Code coding assistants.
-    Configured via VIBE_DEFAULT_TRACK (defaults to 'end-to-end')."""
+    """Unified default workshop track across all coding assistants.
+    Configured via VIBE_DEFAULT_TRACK (defaults to 'genie-accelerator')."""
     val = os.getenv("VIBE_DEFAULT_TRACK", "").strip()
-    return val if val else "end-to-end"
+    return val if val else "genie-accelerator"
 
 
 def default_genie_code_track() -> str:
@@ -7485,3 +7485,35 @@ async def usecase_builder_delete(uc_id: int, request: Request):
     
     logger.info(f"[UseCase Builder] Deleted use case id={uc_id} by {user_email}")
     return {"success": True, "message": "Use case deleted successfully"}
+
+
+# ============== Build Studio Step Guide (Focus Canvas) ==============
+
+class BuildGuideRequest(BaseModel):
+    tag: str = ""
+    title: str = ""
+    description: str = ""
+    prompt: str = ""
+    expected: str = ""
+    assistant: str = ""
+    project: str = ""
+    names: str = ""
+
+
+@router.post("/build/guide", summary="Distill a certified Build Studio prompt into a plain-language step guide")
+async def build_step_guide_endpoint(request_body: BuildGuideRequest) -> Dict[str, Any]:
+    """Return goal, why, minutes, cover checklist, hard stops, and observable checks for Focus mode."""
+    from src.backend.services.build_guide import build_step_guide
+
+    guide = await build_step_guide(
+        tag=request_body.tag,
+        title=request_body.title,
+        description=request_body.description,
+        prompt=request_body.prompt,
+        expected=request_body.expected,
+        assistant=request_body.assistant,
+        project=request_body.project,
+        names=request_body.names,
+    )
+    return {"ok": True, "guide": guide}
+

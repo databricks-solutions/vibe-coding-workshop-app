@@ -42,15 +42,8 @@ export function SparkStep({ flow }: { flow: IdeaFlow }) {
   };
 
   return (
-    <div className="space-y-6 animate-slide-up-fade">
-      <div className="rounded-2xl border border-border bg-card/60 p-5">
-        <p className="flex items-center gap-1.5 text-ui-2xs uppercase tracking-wider font-semibold text-muted-foreground mb-2">
-          <Quote className="w-3 h-3" /> {idea.startPath === 'approved' ? 'From the use case' : 'You said'}
-        </p>
-        <p className="text-ui-base text-muted-foreground leading-relaxed">{idea.seed}</p>
-      </div>
-
-      <div className="space-y-4">
+    <div className="grid grid-cols-1 gap-4 @4xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-5 animate-slide-up-fade">
+      <section className="min-w-0 space-y-3 rounded-2xl border border-primary/25 bg-card p-4 @2xl/step:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-ui-2xs uppercase tracking-wider font-semibold text-primary">Here's how I understood it</p>
           {!readOnly && (
@@ -67,19 +60,21 @@ export function SparkStep({ flow }: { flow: IdeaFlow }) {
           )}
         </div>
         <input
+          aria-label="Idea title"
           title={readOnly ? undefined : 'Click to edit'}
           readOnly={readOnly}
           value={spark.title}
           onChange={e => set({ title: e.target.value })}
-          className="w-full bg-transparent text-ui-3xl font-semibold text-foreground outline-none border-b border-transparent hover:border-border focus:border-primary/60 pb-1 transition-colors"
+          className="block w-full text-ellipsis bg-transparent text-ui-xl @xl/step:text-ui-2xl font-semibold text-foreground outline-none border-b border-border focus:border-primary pb-1 transition-colors"
         />
         <textarea
+          aria-label="Idea statement"
           title={readOnly ? undefined : 'Click to edit'}
           readOnly={readOnly}
           value={spark.statement}
           onChange={e => set({ statement: e.target.value })}
           rows={3}
-          className="w-full resize-none bg-transparent text-ui-lg text-foreground leading-relaxed outline-none rounded-lg border border-transparent hover:border-border focus:border-primary/60 p-2 -m-2 transition-colors"
+          className="block w-full field-sizing-content min-h-24 max-h-72 resize-y bg-background/50 text-ui-md @xl/step:text-ui-lg text-foreground leading-relaxed outline-none rounded-xl border border-border focus:border-primary focus:ring-2 focus:ring-primary/15 p-3 transition-colors"
         />
         {spark.valueHypothesis !== undefined && (
           <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] px-3.5 py-2.5">
@@ -89,36 +84,25 @@ export function SparkStep({ flow }: { flow: IdeaFlow }) {
                 Where the money is{spark.businessLine ? ` · ${LINE[spark.businessLine]}` : ''}
               </p>
               <textarea
+                aria-label="Value hypothesis"
                 title={readOnly ? undefined : 'Click to edit'}
-          readOnly={readOnly}
+                readOnly={readOnly}
                 value={spark.valueHypothesis}
                 onChange={e => set({ valueHypothesis: e.target.value })}
                 rows={2}
                 placeholder="Which money line moves, and why"
-                className="w-full resize-none bg-transparent text-ui-base text-foreground leading-relaxed outline-none rounded-md border border-transparent hover:border-border focus:border-primary/60 px-1 -mx-1 mt-0.5 transition-colors"
+                className="block w-full field-sizing-content min-h-12 max-h-48 resize-y bg-transparent text-ui-base text-foreground leading-relaxed outline-none rounded-md border border-transparent hover:border-border focus:border-primary/60 px-1 -mx-1 mt-0.5 transition-colors"
               />
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-ui-xs text-muted-foreground">Industry</span>
-          <input
-            value={spark.industry}
-            readOnly={readOnly}
-            onChange={e => set({ industry: e.target.value, industryAlternatives: [] })}
-            className="px-2.5 py-1 rounded-full bg-primary/10 text-primary text-ui-sm font-medium outline-none border border-transparent focus:border-primary/50 w-auto"
-            size={Math.max(8, spark.industry.length)}
-          />
-          {spark.catalogIndustryLabel && spark.catalogIndustryLabel.toLowerCase() !== spark.industry.toLowerCase() && (
-            <span className="text-ui-xs text-muted-foreground" title="Where this lands in the use case catalog">in {spark.catalogIndustryLabel}</span>
-          )}
-        </div>
         {flow.ideaStudioVersion === 'v2' && spark.primaryEntity && (
           <div className="rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-3">
             <p className="flex items-center gap-1.5 text-ui-2xs uppercase tracking-wider font-semibold text-primary">
               <Crosshair className="w-3.5 h-3.5" /> Decision grain
             </p>
             <input
+              aria-label="Decision grain"
               title={readOnly ? undefined : 'Click to edit'}
               readOnly={readOnly}
               value={spark.primaryEntity}
@@ -126,6 +110,43 @@ export function SparkStep({ flow }: { flow: IdeaFlow }) {
               className="w-full bg-transparent text-ui-base font-medium text-foreground outline-none border-b border-transparent hover:border-border focus:border-primary/60 mt-1 pb-0.5 transition-colors"
             />
             <p className="text-ui-xs text-muted-foreground mt-1">The operational unit and time window each decision acts on.</p>
+          </div>
+        )}
+      </section>
+
+      <aside className="min-w-0 self-start space-y-3 rounded-2xl border border-border bg-secondary/30 p-4 @2xl/step:p-5">
+        <div className="border-b border-border pb-3">
+          <p className="flex items-center gap-1.5 text-ui-2xs uppercase tracking-wider font-semibold text-muted-foreground mb-2">
+            <Quote className="w-3 h-3" /> {idea.startPath === 'approved' ? 'From the use case' : 'You said'}
+          </p>
+          <blockquote className="max-w-prose whitespace-pre-line text-ui-base text-foreground/85 leading-relaxed">{idea.seed}</blockquote>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-ui-xs text-muted-foreground">Industry</span>
+          <input
+            aria-label="Industry"
+            value={spark.industry}
+            readOnly={readOnly}
+            onChange={e => set({ industry: e.target.value, industryAlternatives: [] })}
+            className="px-2.5 py-1 rounded-full bg-primary/10 text-primary text-ui-sm font-medium outline-none border border-transparent focus:border-primary/50 max-w-full"
+            size={Math.max(8, spark.industry.length)}
+          />
+          {spark.catalogIndustryLabel && spark.catalogIndustryLabel.toLowerCase() !== spark.industry.toLowerCase() && (
+            <span className="text-ui-xs text-muted-foreground" title="Where this lands in the use case catalog">in {spark.catalogIndustryLabel}</span>
+          )}
+        </div>
+        {!readOnly && !!spark.industryAlternatives?.length && (
+          <div className="flex flex-wrap items-center gap-1.5 animate-fade-in">
+            <span className="text-ui-xs text-muted-foreground">Did you mean</span>
+            {spark.industryAlternatives.map(alt => (
+              <button
+                key={alt}
+                onClick={() => set({ industry: alt, industryAlternatives: spark.industryAlternatives!.filter(a => a !== alt).concat(spark.industry) })}
+                className="px-2 py-0.5 rounded-full border border-border text-ui-xs text-muted-foreground hover:text-foreground hover:border-primary/40"
+              >
+                {alt}
+              </button>
+            ))}
           </div>
         )}
         {flow.ideaStudioVersion === 'v2' && !!spark.aliases?.length && (
@@ -136,7 +157,11 @@ export function SparkStep({ flow }: { flow: IdeaFlow }) {
             ))}
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
+      </aside>
+
+      <fieldset className="col-span-full min-w-0">
+        <legend className="sr-only">Systems and constraints</legend>
+        <div className="grid grid-cols-1 gap-4 @2xl/step:grid-cols-2 @5xl/step:gap-5">
           <div className="rounded-xl border border-border bg-card/60 p-3.5 space-y-2.5">
             <p className="flex items-center gap-1.5 text-ui-2xs uppercase tracking-wider font-semibold text-muted-foreground">
               <Server className="w-3.5 h-3.5 text-primary" /> Affected systems &amp; data
@@ -237,21 +262,7 @@ export function SparkStep({ flow }: { flow: IdeaFlow }) {
             )}
           </div>
         </div>
-        {!readOnly && !!spark.industryAlternatives?.length && (
-          <div className="flex flex-wrap items-center gap-1.5 animate-fade-in">
-            <span className="text-ui-xs text-muted-foreground">Did you mean</span>
-            {spark.industryAlternatives.map(alt => (
-              <button
-                key={alt}
-                onClick={() => set({ industry: alt, industryAlternatives: spark.industryAlternatives!.filter(a => a !== alt).concat(spark.industry) })}
-                className="px-2 py-0.5 rounded-full border border-border text-ui-xs text-muted-foreground hover:text-foreground hover:border-primary/40"
-              >
-                {alt}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      </fieldset>
     </div>
   );
 }

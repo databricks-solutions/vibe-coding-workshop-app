@@ -20,7 +20,7 @@ const IdeateApp = lazy(() => import('./components/ideate/IdeateApp'));
 // Insights is an opt-in, simpler view of the workflow; lazy so the default view's bundle is unchanged.
 const InsightsFlow = lazy(() => import('./components/insights/InsightsFlow'));
 import { ViewModeToggle } from './components/insights/ViewModeToggle';
-import type { InsightsSetup } from './components/insights/types';
+import type { GuidedWorkspace, InsightsSetup } from './components/insights/types';
 import { isInsightsSession, useWorkflowViewMode, type WorkflowViewMode } from './hooks/useWorkflowViewMode';
 import { useIdeas } from './components/journeykit/engine/useIdeas';
 import { buildContext } from './components/journeykit/engine/ideaContext';
@@ -60,16 +60,10 @@ export default function App() {
   const [showConfigHint, setShowConfigHint] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
 
-  // Sidebar collapse state (persisted in localStorage)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    return localStorage.getItem('sidebar-collapsed') === 'true';
-  });
-  const toggleSidebar = () => {
-    setSidebarCollapsed(prev => {
-      localStorage.setItem('sidebar-collapsed', String(!prev));
-      return !prev;
-    });
-  };
+  const [workspace, setWorkspace] = useState<GuidedWorkspace | null>(null);
+  const [technicalFlowSession, setTechnicalFlowSession] = useState<string | null>(null);
+  const [preferRail, setPreferRail] = useState(() => localStorage.getItem('sidebar-collapsed') === 'true');
+  const [expandedFlow, setExpandedFlow] = useState<string | null>(null);
 
   // Mobile sidebar overlay state (for screens < md)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -144,12 +138,12 @@ export default function App() {
   // pre-selected without looking confirmed or skipping the welcome step.
   const [codingAssistantExplicit, setCodingAssistantExplicit] = useState(false);
   // First-load default target, resolved from the admin "preferred list"
-  // (coding_assistants_config). Falls back to 'cursor' until/if config loads.
-  const [defaultAssistantId, setDefaultAssistantId] = useState<string>('cursor');
+  // (coding_assistants_config). Falls back to 'genie-code' until/if config loads.
+  const [defaultAssistantId, setDefaultAssistantId] = useState<string>('genie-code');
   const [codingAssistantsConfig, setCodingAssistantsConfig] = useState<CodingAssistantConfigEntry[] | null>(null);
   const [assistantConfigLoaded, setAssistantConfigLoaded] = useState(false);
-  // Default to end-to-end which includes all chapters (complete workshop)
-  const [workshopLevel, setWorkshopLevel] = useState<WorkshopLevel>('end-to-end');
+  // Default to genie-accelerator consistently across all coding assistants
+  const [workshopLevel, setWorkshopLevel] = useState<WorkshopLevel>('genie-accelerator');
   // Explicit chain context for additive path selection. See ChainContext docs
   // in workflowSections.ts. Tracks whether the user is climbing APP_CHAIN
   // (Apps → +Lakebase → +Lakehouse → +AI/Agents) versus a standalone Lakehouse
@@ -180,6 +174,7 @@ export default function App() {
   // transient error). While null the read path renders a loading skeleton (never
   // blanks, never re-composes client-side).
   const [outline, setOutline] = useState<TrackOutlineItem[] | null>(null);
+  const [outlineSessionId, setOutlineSessionId] = useState<string | null>(null);
 
   // ORDER source for the read path (T3c), derived from the full outline: the flat
   // `sectionTag` sequence, unchanged. ORDER still comes from the endpoint outline;
@@ -210,6 +205,7 @@ export default function App() {
       .then(resp => {
         if (seq !== outlineReqSeq.current) return; // superseded by a newer request
         setOutline(resp.outline);
+        setOutlineSessionId(sid);
       })
       .catch(err => {
         if (seq !== outlineReqSeq.current) return;
@@ -220,8 +216,8 @@ export default function App() {
   }, []);
 
   // outlineReady gates the returning-user restore (WorkflowDiagram) so it navigates
-  // using the engine order, not a provisional pre-fetch value.
-  const outlineReady = outlineTags != null;
+  // using the engine order for the active session, not a stale outline from a prior session.
+  const outlineReady = outlineTags != null && (!sessionId || outlineSessionId === sessionId);
 
   // Work B (Phase 3 T5 PR2): project the endpoint's per-step `status: 'done'`
   // onto the Set<number> done-set the sidebar/step surfaces render from, UNIONed
@@ -372,7 +368,22 @@ export default function App() {
     apiClient.updateSessionMetadata({ session_id: sessionId, view })
       .catch(err => console.error('Error saving the session view:', err));
   }, [readOnly, sessionId]);
-  const [viewMode, setViewMode, adoptSessionView, switchViewMode] = useWorkflowViewMode(persistView);
+  const [viewMode, setViewMode, adoptSessionView, switchViewMode, syncSessionView] = useWorkflowViewMode(persistView);
+  const guided = location.pathname === '/' && viewMode === 'insights' ? workspace : null;
+  const technical = location.pathname === '/' && viewMode === 'technical' ? technicalFlowSession : null;
+  const railFlow = guided || /^\/ideate\/[^/]+/.test(location.pathname) ? 'guided' : technical;
+  // Manual expansion lasts for this visit, across stages but not across projects.
+  if (expandedFlow && expandedFlow !== railFlow) setExpandedFlow(null);
+  const sidebarCollapsed = railFlow ? expandedFlow !== railFlow : preferRail;
+  const toggleSidebar = () => {
+    if (railFlow) {
+      setExpandedFlow(sidebarCollapsed ? railFlow : null);
+    } else {
+      localStorage.setItem('sidebar-collapsed', String(!preferRail));
+      setPreferRail(!preferRail);
+    }
+  };
+  const progress = viewMode === 'technical' ? sidebarProgress : guided;
 
   // Session loading state - for professional loading overlay
   const [isSessionLoading, setIsSessionLoading] = useState(true);
@@ -475,9 +486,8 @@ export default function App() {
   };
 
   // Resolve the first-load default coding assistant from the admin "preferred
-  // list" (coding_assistants_config): the first recommended entry, else the
-  // first entry, else 'cursor'. Runs once on mount; keeps the 'cursor' fallback
-  // on any parse/fetch failure.
+  // list" (coding_assistants_config): prefer 'genie-code' if recommended, else
+  // the first recommended entry, else the first entry, else 'genie-code'.
   useEffect(() => {
     let cancelled = false;
     apiClient
@@ -487,7 +497,8 @@ export default function App() {
         const config = parseCodingAssistantsConfig(dict?.coding_assistants_config);
         if (config && config.length > 0) {
           setCodingAssistantsConfig(config);
-          const resolved = config.find(c => c.recommended)?.id ?? config[0].id;
+          const genieRecommended = config.find(c => c.id === 'genie-code' && c.recommended)?.id;
+          const resolved = genieRecommended ?? config.find(c => c.recommended)?.id ?? config[0].id;
           setDefaultAssistantId(resolved);
         }
         setAssistantConfigLoaded(true);
@@ -503,38 +514,15 @@ export default function App() {
 
   // Seed the default coding assistant on a fresh session (no saved/explicit
   // choice). Gated on config load so we pick the true preferred default rather
-  // than prematurely seeding 'cursor'. `explicit` stays false so the selection
+  // than prematurely seeding a fallback. `explicit` stays false so the selection
   // is pre-highlighted without marking the step complete or skipping welcome.
   // Skipped in read-only shared views so they stay identical to the owner's
   // saved state (no seeded value the owner never chose).
   useEffect(() => {
     if (!readOnly && !isSessionLoading && assistantConfigLoaded && !codingAssistantExplicit && !codingAssistant) {
       setCodingAssistant(defaultAssistantId);
-      // If the admin made Genie Code (or another assistant with a specific default track)
-      // the top-recommended assistant, align the fresh session's path with it.
-      if (!levelExplicitlySelected && !useCaseLockedLevel && !workflowStarted(completedSteps) && direction !== 'reverse') {
-        const rawDefault = resolveDefaultTrackForAssistant(defaultAssistantId, workshopDefaults, codingAssistantsConfig);
-        if (rawDefault in WORKSHOP_LEVELS && rawDefault !== workshopLevel) {
-          const nextLevel = rawDefault as WorkshopLevel;
-          const nextOntology = nextLevel === 'genie-accelerator' && workshopDefaults.includeGenieOntology;
-          setWorkshopLevel(nextLevel);
-          setIncludeLakehouse(false);
-          setIncludeGenieOntology(nextOntology);
-          if (sessionId) {
-            const sid = sessionId;
-            apiClient.updateSessionMetadata({
-              session_id: sid,
-              workshop_level: nextLevel,
-              include_genie_ontology: nextOntology,
-              flags: engineFlagsFrom(aiAgentsModules, medallionLayers, false, nextOntology),
-            })
-              .then(() => fetchOutline(nextLevel, sid))
-              .catch(err => console.error('Error aligning initial assistant default track:', err));
-          }
-        }
-      }
     }
-  }, [readOnly, isSessionLoading, assistantConfigLoaded, codingAssistantExplicit, codingAssistant, defaultAssistantId, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopDefaults, codingAssistantsConfig, workshopLevel, sessionId, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline]);
+  }, [readOnly, isSessionLoading, assistantConfigLoaded, codingAssistantExplicit, codingAssistant, defaultAssistantId]);
 
   // The last stored session the UI was hydrated from, one string per sync group
   // (utils/sessionSync), and when it was last updated on the server.
@@ -601,6 +589,13 @@ export default function App() {
     serverUpdatedAtRef.current = response.updated_at;
   };
 
+  // Session initialization can finish after navigation. Never replace a lesson,
+  // collection, report or editor link with the background workshop's session ID.
+  const syncDefaultSessionUrl = (id: string) => {
+    if (/^\/(skills|library|analytics|config)(\/|$)/.test(window.location.pathname)) return;
+    window.history.replaceState(window.history.state, '', `?sessionId=${id}${window.location.hash}`);
+  };
+
   // Get or create the user's default session (continues where they left off)
   const getOrCreateDefaultSession = async () => {
     try {
@@ -621,7 +616,7 @@ export default function App() {
         // initialExpandedStep is a memo (T3c) derived from the engine outline; it
         // resolves once the outline lands, so no imperative set here.
 
-        window.history.replaceState({}, '', `?sessionId=${response.session_id}${window.location.hash}`);
+        syncDefaultSessionUrl(response.session_id);
       }
       // Trigger fade-out animation
       finishSessionLoading();
@@ -636,7 +631,7 @@ export default function App() {
       // (D-165): once the backend recovers, progress saves store only the level,
       // and a session without a stored ontology reloads with it off.
       applyNewSessionState(newSessionLevel(FALLBACK_WORKSHOP_DEFAULTS), false);
-      window.history.replaceState({}, '', `?sessionId=${localSessionId}${window.location.hash}`);
+      syncDefaultSessionUrl(localSessionId);
       // Still finish loading even on error
       finishSessionLoading();
     }
@@ -696,6 +691,7 @@ export default function App() {
       lastServerGatesRef.current = emptyGateBase(response.session_id);
       setPrerequisitesCompleted(false);
       setCodingAssistant(null);
+      setCodingAssistantExplicit(false);
       setLevelExplicitlySelected(false);
       setUseCaseLockedLevel(null);
       setChainContext(null);
@@ -771,10 +767,26 @@ export default function App() {
     [getNextIncompleteStep, completedSteps, skippedSteps, workshopLevel, chainContext],
   );
 
-  const loadSession = async (id: string) => {
+  const loadSession = async (
+    id: string,
+    options?: { explicitSwitch?: boolean; previousSessionId?: string | null },
+  ) => {
+    const restorePreviousUrl = () => {
+      const prev = options?.previousSessionId;
+      const url = new URL(window.location.href);
+      if (prev) url.searchParams.set('sessionId', prev);
+      else url.searchParams.delete('sessionId');
+      window.history.replaceState({}, '', url.toString());
+    };
+
     try {
       const response = await apiClient.loadSession(id);
       if (response.success) {
+        if (id !== sessionId) {
+          outlineReqSeq.current++;
+          setOutline(null);
+          setOutlineSessionId(null);
+        }
         setSessionId(id);
         setSessionOwner(response.created_by || null);
         // One hydration for every load and refresh (utils/sessionSync): the
@@ -783,6 +795,9 @@ export default function App() {
         hydrateFromResponse(response, id);
         const sessionParams = response.session_parameters || {};
         adoptSessionView(isInsightsSession(sessionParams.view));
+        if (options?.explicitSwitch) {
+          syncSessionView(isInsightsSession(sessionParams.view, null));
+        }
 
         // initialExpandedStep is a memo (T3c) derived from the engine outline; the
         // returning-user restore (gated on outlineReady) navigates once it lands.
@@ -790,6 +805,19 @@ export default function App() {
         // Trigger fade-out animation
         finishSessionLoading();
       } else {
+        if (options?.explicitSwitch) {
+          console.warn(`Failed to switch to saved session ${id}; keeping current session`);
+          restorePreviousUrl();
+          finishSessionLoading();
+          setSyncMessage({
+            kind: 'load_error',
+            sessionId: id,
+            text: response.missing
+              ? 'This saved session could not be found.'
+              : 'Could not reach saved sessions right now — your current session was kept.',
+          });
+          return;
+        }
         // An idea whose project is gone (e.g. never saved) gets a new project instead of the start screen.
         const orphan = response.missing ? ideas.find(i => i.sessionId === id) : undefined;
         if (orphan && !readOnly) {
@@ -803,6 +831,16 @@ export default function App() {
       }
     } catch (err) {
       console.error('Error loading session:', err);
+      if (options?.explicitSwitch) {
+        restorePreviousUrl();
+        finishSessionLoading();
+        setSyncMessage({
+          kind: 'load_error',
+          sessionId: id,
+          text: 'Temporary connection issue — your current session was kept.',
+        });
+        return;
+      }
       // On error, try to load default session (preserves existing progress)
       getOrCreateDefaultSession(); // This will handle finishSessionLoading
     }
@@ -976,49 +1014,14 @@ export default function App() {
 
   // Handle coding assistant selection.
   //
-  // Per-assistant default workshop path: Genie Code defaults to
-  // `genie-accelerator` (configurable via VIBE_GENIE_CODE_DEFAULT_TRACK or
-  // coding_assistants_config), while all other assistants default to
-  // `end-to-end` (configurable via VIBE_DEFAULT_TRACK or coding_assistants_config).
-  // Applied whenever the user hasn't explicitly chosen a path yet and the
-  // workflow hasn't started or been locked by a use case.
+  // Track selection is independent of which coding assistant the learner picks:
+  // switching IDEs only updates `coding_assistant` and never changes the
+  // workshop track (which is controlled by the unified workshop default,
+  // use-case track locks, or the learner's explicit path selection).
   const handleCodingAssistantChange = useCallback((assistantId: string) => {
     if (readOnly) return;
     setCodingAssistant(assistantId);
     setCodingAssistantExplicit(true);
-    const rawDefault = resolveDefaultTrackForAssistant(assistantId, workshopDefaults, codingAssistantsConfig);
-    const assistantDefault = rawDefault in WORKSHOP_LEVELS ? (rawDefault as WorkshopLevel) : undefined;
-    const shouldApplyAssistantDefault =
-      !levelExplicitlySelected &&
-      !useCaseLockedLevel &&
-      !workflowStarted(completedSteps) &&
-      direction !== 'reverse' &&
-      assistantDefault !== undefined &&
-      assistantDefault !== workshopLevel;
-    if (shouldApplyAssistantDefault) {
-      const nextLevel = assistantDefault as WorkshopLevel;
-      const nextOntology = nextLevel === 'genie-accelerator' && workshopDefaults.includeGenieOntology;
-      setWorkshopLevel(nextLevel);
-      setIncludeLakehouse(false);
-      setIncludeGenieOntology(nextOntology);
-      // Mirror the non-explicit chain reset that `computeChainContext` would
-      // produce: a cold-start switch into the lakehouse/AI flow lives on the
-      // LAKEHOUSE_CHAIN, not the APP_CHAIN.
-      const nextChain = computeChainContext(chainContext, workshopLevel, nextLevel);
-      setChainContext(nextChain);
-      if (sessionId) {
-        const sid = sessionId;
-        apiClient.updateSessionMetadata({
-          session_id: sid,
-          workshop_level: nextLevel,
-          include_genie_ontology: nextOntology,
-          ...(nextChain ? { chain_context: nextChain } : {}),
-          flags: engineFlagsFrom(aiAgentsModules, medallionLayers, false, nextOntology),
-        })
-          .then(() => fetchOutline(nextLevel, sid))
-          .catch(err => console.error('Error saving assistant-default workshop level:', err));
-      }
-    }
     if (sessionId) {
       apiClient.updateSessionMetadata({
         session_id: sessionId,
@@ -1026,7 +1029,7 @@ export default function App() {
       }).then(res => { if (writeDidNotSave(res)) reportSaveProblem('write'); })
         .catch(err => { console.error('Error saving coding assistant:', err); reportSaveProblem('write'); });
     }
-  }, [sessionId, readOnly, levelExplicitlySelected, useCaseLockedLevel, completedSteps, direction, workshopLevel, chainContext, workshopDefaults, codingAssistantsConfig, aiAgentsModules, medallionLayers, engineFlagsFrom, fetchOutline, reportSaveProblem]);
+  }, [sessionId, readOnly, reportSaveProblem]);
 
   const handleDirectionChange = useCallback((newDirection: WorkflowDirection) => {
     if (directionLocked) return;
@@ -1331,11 +1334,15 @@ export default function App() {
   };
 
   const handleLoadSession = (id: string) => {
-    window.history.replaceState({}, '', `?sessionId=${id}`);
+    const previousSessionId = sessionId;
+    const url = new URL(window.location.href);
+    url.searchParams.set('sessionId', id);
+    window.history.replaceState({}, '', url.toString());
+    setSyncMessage(null);
     setSessionLoadingLabel('Opening your project');
     setIsFadingOut(false);
     setIsSessionLoading(true);
-    loadSession(id);
+    loadSession(id, { explicitSwitch: true, previousSessionId });
     setShowSessionList(false);
   };
 
@@ -1441,12 +1448,14 @@ export default function App() {
     }
 
     let questions = idea.genieQuestions ?? [];
+    let questionDetails = idea.questionDetails;
     let sources: Record<string, QuestionSource> = idea.genieQuestionSources ?? {};
     let alternates = idea.genieAlternates;
     if (target === 'insights' && !questions.length) {
       try {
-        const r = await apiClient.ideateStep<{ questions: string[]; alternates?: string[] }>('questions', { ...buildContext(idea), providedQuestions: [] });
+        const r = await apiClient.ideateStep<{ questions: string[]; alternates?: string[]; questionDetails?: Idea['questionDetails'] }>('questions', { ...buildContext(idea), providedQuestions: [] });
         questions = r.questions.slice(0, 6);
+        questionDetails = r.questionDetails;
         sources = Object.fromEntries(questions.map(q => [q, 'ai' as const]));
         alternates = r.alternates;
       } catch {
@@ -1464,8 +1473,8 @@ export default function App() {
       buildStatus: 'building',
       status: 'committed',
       approved,
-      ...(target === 'insights' ? { lockedAt: idea.lockedAt ?? now, genieQuestions: questions, genieQuestionSources: sources, genieAlternates: alternates } : {}),
-      decisions: [...idea.decisions, { at: now, text: `Started building in ${target === 'insights' ? 'Insights' : 'the Technical workflow'}` }],
+      ...(target === 'insights' ? { lockedAt: idea.lockedAt ?? now, genieQuestions: questions, questionDetails, genieQuestionSources: sources, genieAlternates: alternates } : {}),
+      decisions: [...idea.decisions, { at: now, text: `Started building in ${target === 'insights' ? 'Idea-to-Build' : 'the Technical workflow'}` }],
     }), target);
     finishSessionLoading();
     if (!newId) return;
@@ -1614,6 +1623,7 @@ export default function App() {
     if (!sessionId) {
       outlineReqSeq.current++; // invalidate any in-flight request
       setOutline(null);
+      setOutlineSessionId(null);
       return;
     }
     fetchOutline(workshopLevel, sessionId);
@@ -1901,10 +1911,10 @@ export default function App() {
                 </div>
               )}
 
-              {/* Header Bar - Clean minimal styling */}
-              <div className="sticky top-0 z-10 bg-card/90 backdrop-blur-md border-b border-border px-3 sm:px-6 xl:px-10 2xl:px-14 py-3">
-                <div className="max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+              {/* The active journey owns sticky navigation; avoid two bars pinned at top: 0. */}
+              <header className={`@container/studio ${guided ? 'relative' : 'sticky top-0'} z-10 focus-within:z-30 has-[[aria-expanded=true]]:z-30 bg-card/95 backdrop-blur-md border-b border-border px-3 sm:px-6 lg:px-8`}>
+                <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0 flex-[1_1_14rem]">
                     {/* Mobile hamburger button */}
                     <button
                       onClick={() => setMobileSidebarOpen(true)}
@@ -1913,31 +1923,29 @@ export default function App() {
                     >
                       <Menu className="w-5 h-5" />
                     </button>
-                    <Link to="/" className="min-w-0 cursor-pointer">
-                      <h1 className="text-ui-lg sm:text-ui-xl font-semibold text-foreground tracking-tight truncate">V2V: Vibe-to-Value - Vibe Coding Workshop</h1>
-                      <p className="hidden sm:block text-ui-base text-muted-foreground">
-                        {viewMode === 'insights'
-                          ? 'Turn the data you already have into answers your team can trust'
-                          : 'Turning ideas into measurable business outcomes faster with reusable patterns, and guided best practices'}
-                      </p>
+                    <Link to="/" className="min-w-0">
+                      <h1 className="text-ui-lg font-semibold text-foreground tracking-tight">Build Studio</h1>
+                      {!guided && (
+                        <p className="hidden @min-[48rem]/studio:block text-ui-sm text-muted-foreground max-w-[62ch]">
+                          {viewMode === 'insights'
+                            ? 'Turn the data you already have into answers your team can trust'
+                            : 'Turning ideas into measurable business outcomes faster with reusable patterns, and guided best practices'}
+                        </p>
+                      )}
                     </Link>
                   </div>
                   
                   {/* View mode & Session Menu in Header */}
-                  <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 w-full justify-between @min-[36rem]/studio:w-auto @min-[36rem]/studio:justify-end">
                     <ViewModeToggle mode={viewMode} onChange={switchViewMode} />
                     {readOnly ? (
-                      <div className="flex items-center gap-2 text-muted-foreground text-ui-base">
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>
-                          <span className="font-medium text-foreground/80">
-                            {sessionOwner ? sessionOwner.split('@')[0].replace('.', ' ') : 'User'}
-                          </span>
-                          {sessionName && sessionName !== 'New Session' && (
-                            <span className="text-muted-foreground/60"> — {sessionName}</span>
-                          )}
-                          <span className="ml-1.5 text-muted-foreground/50">(read-only)</span>
+                      <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-ui-sm">
+                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate max-w-[22cqw]" title={`${sessionOwner ?? ''} ${sessionName ?? ''}`}>
+                          {sessionOwner ? sessionOwner.split('@')[0].replace('.', ' ') : 'User'}
+                          {sessionName && sessionName !== 'New Session' && ` — ${sessionName}`}
                         </span>
+                        <span className="whitespace-nowrap">Read only</span>
                       </div>
                     ) : (
                       <HeaderSessionMenu
@@ -1947,8 +1955,9 @@ export default function App() {
                         shareUrl={shareUrl}
                         isSaving={isSaving}
                         currentUser={currentUser}
-                        completedSteps={sidebarProgress.completed}
-                        totalSteps={sidebarProgress.total}
+                        completedSteps={progress?.completed ?? 0}
+                        totalSteps={progress?.total ?? 0}
+                        showProgress={viewMode === 'technical' || guided?.phase === 'build'}
                         onSave={() => setShowSaveDialog(true)}
                         onLoadSession={() => setShowSessionList(true)}
                         onNewSession={() => setShowNewSessionConfirm(true)}
@@ -1957,15 +1966,16 @@ export default function App() {
                     )}
                   </div>
                 </div>
-              </div>
+              </header>
               
               {/* Content Area */}
-              <div className="p-3 sm:p-6 xl:px-10 2xl:px-14">
-                <div className="max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto">
-                  {linkedIdea && !isSessionLoading && <BuildLinkBar idea={linkedIdea} readOnly={readOnly} />}
+              <div className={guided ? 'px-3 sm:px-6 lg:px-8 py-2' : 'p-3 sm:p-6 xl:px-10 2xl:px-14'}>
+                <div className={guided ? 'max-w-[1440px] mx-auto' : 'max-w-7xl xl:max-w-[88rem] 2xl:max-w-[96rem] mx-auto'}>
+                  {linkedIdea && !isSessionLoading && guided?.phase !== 'idea' && <BuildLinkBar idea={linkedIdea} readOnly={readOnly} />}
                   {viewMode === 'insights' ? (
-                    <Suspense fallback={<PageLoader label="Loading Insights…" />}>
+                    <Suspense fallback={<PageLoader label="Loading Idea-to-Build…" />}>
                       <InsightsFlow
+                        onWorkspaceChange={setWorkspace}
                         sessionId={sessionId}
                         isSessionLoaded={!isSessionLoading}
                         readOnly={readOnly}
@@ -1992,6 +2002,7 @@ export default function App() {
                   ) : (
                   <WorkflowDiagram
                     sessionId={sessionId}
+                    onTechnicalFlowChange={setTechnicalFlowSession}
                     onProgressChange={handleProgressChange}
                     stepPrompts={stepPrompts}
                     step20Truncated={step20Truncated}
@@ -2102,12 +2113,12 @@ export default function App() {
             </div>
           } />
           
-          <Route path="/library/*" element={<LibraryPage />} />
+          <Route path="/library/*" element={<LibraryPage onOpenMobileNav={() => setMobileSidebarOpen(true)} />} />
 
           {/* Configuration Pages with tab-based routing */}
           <Route path="/config" element={<Navigate to="/config/section-inputs" replace />} />
           <Route path="/config/prompts" element={<Navigate to="/library" replace />} />
-          <Route path="/config/:tab" element={<ConfigurationPage />} />
+          <Route path="/config/:tab" element={<ConfigurationPage onOpenMobileNav={() => setMobileSidebarOpen(true)} />} />
           
           {/* Leaderboard Page */}
           <Route path="/leaderboard" element={<LeaderboardPage />} />
@@ -2115,7 +2126,7 @@ export default function App() {
           <Route path="/release-notes" element={<ReleaseNotesPage />} />
           
           {/* Analytics Page */}
-          <Route path="/analytics" element={<AnalyticsDashboard />} />
+          <Route path="/analytics" element={<AnalyticsDashboard onOpenMobileNav={() => setMobileSidebarOpen(true)} />} />
 
           {/* Hackathons (playbook before :id so it isn't captured as an id) */}
           <Route path="/hackathons" element={<HackathonsPage />} />
@@ -2226,7 +2237,7 @@ export default function App() {
 
       <SessionSyncNotice
         message={syncMessage}
-        onOpen={id => { setSyncMessage(null); window.history.replaceState({}, '', `?sessionId=${id}`); loadSession(id); }}
+        onOpen={id => { setSyncMessage(null); handleLoadSession(id); }}
         onDismiss={() => {
           if (syncMessage?.kind === 'newer') dismissedNewerRef.current.add(syncMessage.sessionId);
           setSyncMessage(null);

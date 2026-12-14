@@ -40,12 +40,12 @@ function QuestionRow({ q, state }: { q: string; state: QuestionState }) {
           <Circle className="w-[18px] h-[18px] text-border" />
         )}
       </span>
-      <p className={`flex-1 text-ui-sm leading-snug ${state === 'waiting' ? 'text-muted-foreground' : 'text-foreground'}`}>{q}</p>
+      <p className={`flex-1 min-w-0 text-ui-sm leading-normal ${state === 'waiting' ? 'text-muted-foreground' : 'text-foreground'}`}>{q}</p>
       {state !== 'waiting' && (
         <button
           onClick={() => handleCopy(q)}
           title="Copy, then ask it in your Genie"
-          className="p-1 rounded-md text-muted-foreground/60 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-foreground hover:bg-secondary transition-all"
+          className="p-1 rounded-md text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-foreground hover:bg-secondary transition-all"
         >
           {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
@@ -65,7 +65,7 @@ export function GenieCompanion({ moments = MOMENTS, name, questions, isDone, isS
   const visibleUnlocks = showAll ? unlocks : unlocks.slice(0, 4);
 
   return (
-    <div className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
+    <div className="@container wrap-anywhere rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="flex items-center gap-4 p-5 bg-gradient-to-br from-primary/[0.07] to-transparent">
         <ProgressRing value={pct} size={60}>
           <span className="text-ui-sm font-semibold tabular-nums text-foreground">{Math.round(pct * 100)}%</span>
@@ -74,7 +74,7 @@ export function GenieCompanion({ moments = MOMENTS, name, questions, isDone, isS
           <p className="flex items-center gap-1.5 text-ui-xs font-medium uppercase tracking-wider text-muted-foreground">
             <Sparkles className="w-3 h-3 text-primary" /> Your Genie
           </p>
-          <p className="text-ui-lg font-semibold text-foreground truncate">{name || 'Untitled Genie'}</p>
+          <p className="text-ui-lg font-semibold text-foreground">{name || 'Untitled Genie'}</p>
           <p className="text-ui-sm text-muted-foreground">{statusLine(doneMoments.length, moments.length, genieCreated, tuned)}</p>
         </div>
       </div>
@@ -82,7 +82,7 @@ export function GenieCompanion({ moments = MOMENTS, name, questions, isDone, isS
       {questions.length > 0 && (
         <div className="px-5 pt-4 pb-2 border-t border-border">
           <p className="text-ui-sm font-semibold text-foreground">Can it answer yet?</p>
-          <ul className="divide-y divide-border/50">
+          <ul className="grid grid-cols-1 @2xl:grid-cols-2 gap-x-5">
             {questions.map(q => <QuestionRow key={q} q={q} state={qState} />)}
           </ul>
           {genieCreated && (

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Loader2, MessageSquareWarning, PenLine, RefreshCw, Swords, X } from 'lucide-react';
 import { RefineButton } from '../ui/RefineButton';
 import { VoiceTextarea } from '../ui/VoiceTextarea';
@@ -35,22 +35,19 @@ export function ActionBar({ onBack, backLabel = 'Back', secondary, primaryLabel,
   if (dock) {
     return (
       <div className="contents">
-        {children && <div className="mt-8 space-y-3">{children}</div>}
+        {children && <div className="@container/refine mt-5 space-y-3">{children}</div>}
         <StepDock
           {...dock}
-          actions={
-            <>
-              {secondary}
-              {onBack && (
-                <SecondaryButton onClick={onBack} title={backLabel} aria-label={backLabel} className="h-12 w-12 px-0">
-                  <ArrowLeft className="w-4 h-4" />
-                </SecondaryButton>
-              )}
-              {main}
-            </>
-          }
+          back={onBack && (
+            <SecondaryButton onClick={onBack} title={backLabel} aria-label={backLabel} className="min-h-11 shrink-0 @max-sm/dock:w-11 @max-sm/dock:px-0">
+              <ArrowLeft className="w-4 h-4" />
+              <span className="hidden @sm/dock:inline">Back</span>
+            </SecondaryButton>
+          )}
+          secondary={secondary}
+          note={note}
+          actions={main}
         />
-        {note && <p className="text-ui-sm text-muted-foreground text-right">{note}</p>}
       </div>
     );
   }
@@ -69,6 +66,7 @@ export function ActionBar({ onBack, backLabel = 'Back', secondary, primaryLabel,
 
 interface StepActionsProps {
   canApprove: boolean;
+  requirement?: string;
   approveLabel: string;
   onApprove: () => void;
   onChange: (feedback: string) => void;
@@ -96,10 +94,15 @@ interface StepActionsProps {
  * ask for a targeted change (voice or text), or have the AI push back.
  */
 export function StepActions({
-  canApprove, approveLabel, onApprove, onChange, onChallenge, challengeLabel = 'Challenge me', challenging, pushbacks, onDismissPushbacks, busy, approved, onContinue, continueLabel = 'Continue', onBack, backLabel, extra, showKeyHint = false, dock,
+  canApprove, requirement, approveLabel, onApprove, onChange, onChallenge, challengeLabel = 'Challenge me', challenging, pushbacks, onDismissPushbacks, busy, approved, onContinue, continueLabel, onBack, backLabel, extra, showKeyHint = false, dock,
 }: StepActionsProps) {
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const noteId = useId();
+  const continuing = approved && !!onContinue;
+  const note = continuing ? undefined
+    : busy ? 'Working…'
+    : canApprove ? continueLabel : requirement;
 
   const submit = (text: string) => {
     if (!text.trim()) return;
@@ -111,8 +114,8 @@ export function StepActions({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (e.defaultPrevented || (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT'))) return;
+      // Enter on a focused control should only activate that control, never approve the idea.
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.target !== document.body) return;
       if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !editing && !busy) {
         if (approved && onContinue) onContinue();
         else if (canApprove) onApprove();
@@ -125,8 +128,8 @@ export function StepActions({
   const secondary = !editing && extra;
 
   const refine = !editing && (
-    <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-dashed border-border bg-secondary/30 p-2 sm:pl-4">
-      <p className="text-ui-sm text-muted-foreground sm:mr-auto px-2 sm:px-0 pt-1 sm:pt-0">
+    <div className="grid grid-cols-1 @xl/refine:grid-cols-2 @4xl/refine:grid-cols-[1fr_auto_auto] items-center gap-2 rounded-xl border border-dashed border-border bg-secondary/30 p-2">
+      <p className="col-span-full @4xl/refine:col-auto text-ui-sm text-muted-foreground px-2">
         <span className="font-semibold text-foreground">{approved ? 'Want to revisit it?' : 'Not quite right?'}</span>{' '}
         {approved ? 'You can still change it.' : 'Refine it before you approve.'}
       </p>
@@ -143,21 +146,21 @@ export function StepActions({
     </div>
   );
 
-  const primary = approved && onContinue ? (
-    <SecondaryButton onClick={onContinue} className="h-12 px-5 text-ui-lg font-semibold">
-      {continueLabel} <ArrowRight className="w-4 h-4" />
-    </SecondaryButton>
+  const primary = continuing ? (
+    <PrimaryButton size="lg" onClick={onContinue}>
+      {continueLabel ?? 'Continue'} <ArrowRight className="w-4 h-4" />
+    </PrimaryButton>
   ) : (
     <>
-      {showKeyHint && <span className="hidden lg:inline text-ui-2xs text-muted-foreground/60 whitespace-nowrap">Press Enter ↵</span>}
-      <PrimaryButton size="lg" onClick={onApprove} disabled={!canApprove || busy}>
+      {showKeyHint && canApprove && !busy && <span className="hidden @6xl/dock:inline text-ui-2xs text-muted-foreground whitespace-nowrap">Press Enter ↵</span>}
+      <PrimaryButton size="lg" onClick={onApprove} disabled={!canApprove || busy} aria-describedby={note ? noteId : undefined}>
         {approveLabel} <ArrowRight className="w-4 h-4" />
       </PrimaryButton>
     </>
   );
 
   return (
-    <ActionBar onBack={onBack} backLabel={backLabel} secondary={secondary} primary={primary} dock={dock}>
+    <ActionBar onBack={onBack} backLabel={backLabel} secondary={secondary} primary={primary} note={note && <span id={noteId}>{note}</span>} dock={dock}>
       {refine}
       {pushbacks && (
         <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5 animate-slide-up-fade">

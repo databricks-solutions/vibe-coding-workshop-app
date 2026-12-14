@@ -47,6 +47,53 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '3.0.0',
+    date: '2026-12-12',
+    title: 'Idea Studio, a cleaner Build Studio interface, and Hackathons',
+    items: [
+      {
+        title: 'Idea Studio keeps your original goal in view',
+        description:
+          'Idea Studio carries your original request through follow-up questions, comparisons with similar ideas, and the handoff to Build Studio.',
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'sparkles',
+      },
+      {
+        title: 'Build Studio gives you more room to work',
+        description:
+          'Compare use cases on compact cards and preview your choice directly below. A single option opens automatically. Select Get Started to move on and collapse the sidebar.',
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'palette',
+      },
+      {
+        title: 'Hackathons are now generally available',
+        description:
+          'Organizers can manage deadlines and decide when to reveal results. Teams can review judges’ feedback alongside their scores.',
+        category: 'new',
+        audience: 'attendee',
+        icon: 'rocket',
+      },
+      {
+        title: 'Pick up where you left off',
+        description:
+          'The header and sidebar show the same progress count. Jump to the next incomplete step and see which steps are required or optional.',
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'route',
+      },
+      {
+        title: 'Other updates',
+        description:
+          'Find the app version at the top of the sidebar, even when collapsed. We also refreshed Learning Academy examples and updated workshop prompts for Lakebase Autoscaling.',
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'wrench',
+      },
+    ],
+  },
+  {
     version: '2.9.1',
     date: '2026-11-15',
     title: 'AI-DLC alignment, faster Idea Studio steps, and sidebar quick feedback',

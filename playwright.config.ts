@@ -39,7 +39,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        'USE_LAKEBASE=false DEV_PERSONA_SWITCH=true PORT=8000 ALLOWED_ORIGINS=http://localhost:5174 python3 app.py',
+        'DATABRICKS_CONFIG_FILE=/dev/null USE_LAKEBASE=false DEV_PERSONA_SWITCH=true PORT=8000 ALLOWED_ORIGINS=http://localhost:5174 python3 app.py',
       url: 'http://localhost:8000/health',
       reuseExistingServer: true,
       timeout: 60_000,

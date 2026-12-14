@@ -1,4 +1,4 @@
-import { Layers, FileCode, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Layers, FileCode, ArrowRight, Check, CheckCircle2 } from 'lucide-react';
 
 export type IntentPath = 'use_case' | 'skill' | null;
 
@@ -6,13 +6,15 @@ interface IntentPathSelectorProps {
   selectedPath: IntentPath;
   onSelectPath: (path: IntentPath) => void;
   disabled?: boolean;
+  /** Compact Apple-clean horizontal tile layout used in Focus mode */
+  compact?: boolean;
 }
 
 const paths = [
   {
     id: 'use_case' as const,
     title: 'Build a Use Case',
-    subtitle: 'Choose an industry use case from the library or create your own with AI',
+    subtitle: 'Pick from the industry library or describe your own with AI',
     Icon: Layers,
     gradient: 'from-primary/20 to-emerald-500/20',
     selectedBorder: 'border-primary/60',
@@ -23,7 +25,7 @@ const paths = [
   {
     id: 'skill' as const,
     title: 'Build a Skill',
-    subtitle: 'Build a custom Agent Skill following the agentskills.io standard',
+    subtitle: 'Author a custom Agent Skill following the agentskills.io standard',
     Icon: FileCode,
     gradient: 'from-violet-500/20 to-indigo-500/20',
     selectedBorder: 'border-violet-500/60',
@@ -33,7 +35,65 @@ const paths = [
   },
 ] as const;
 
-export function IntentPathSelector({ selectedPath, onSelectPath, disabled }: IntentPathSelectorProps) {
+export function IntentPathSelector({
+  selectedPath,
+  onSelectPath,
+  disabled,
+  compact = false,
+}: IntentPathSelectorProps) {
+  if (compact) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6 max-w-3xl">
+        {paths.map(path => {
+          const isSelected = selectedPath === path.id;
+          return (
+            <button
+              key={path.id}
+              type="button"
+              onClick={() => !disabled && onSelectPath(path.id)}
+              disabled={disabled}
+              className={`group relative flex items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition-all ${
+                disabled ? 'cursor-default' : 'cursor-pointer'
+              } ${
+                isSelected
+                  ? 'border-foreground bg-secondary/55 ring-1 ring-foreground/15 shadow-xs'
+                  : 'border-border/80 bg-card hover:border-foreground/30 hover:bg-secondary/30'
+              }`}
+            >
+              <span
+                className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  isSelected
+                    ? 'bg-foreground text-background'
+                    : 'bg-secondary text-muted-foreground group-hover:text-foreground'
+                }`}
+              >
+                <path.Icon className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-ui-md font-semibold text-foreground leading-snug">
+                  {path.title}
+                </div>
+                <p className="text-ui-xs text-muted-foreground mt-0.5 line-clamp-1">
+                  {path.subtitle}
+                </p>
+              </div>
+              <span
+                className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full transition-all ${
+                  isSelected
+                    ? 'bg-emerald-600 text-white'
+                    : 'border border-border bg-background/60'
+                }`}
+                aria-hidden="true"
+              >
+                {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
       {paths.map((path, idx) => {

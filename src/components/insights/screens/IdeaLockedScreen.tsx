@@ -27,14 +27,14 @@ export function IdeaLockedScreen({ idea, readOnly, onEdit, onOpenCase, onNext, b
 
   return (
     <>
-      <FadeIn className="flex flex-col sm:flex-row sm:items-center gap-5">
-        <img src={ART.celebrate} alt="" width={96} height={96} className="w-24 h-24 rounded-3xl object-cover ring-1 ring-border/60 shrink-0" />
+      <FadeIn className="@container flex items-start gap-4 wrap-anywhere">
+        <img src={ART.celebrate} alt="" width={96} height={96} className="hidden @lg:block size-20 @3xl:size-24 rounded-3xl object-cover ring-1 ring-border/60 shrink-0" />
         <div className="space-y-2 min-w-0">
           <p className={`text-ui-sm font-semibold uppercase tracking-[0.14em] ${build?.changed ? 'text-sky-500' : 'text-emerald-500'}`}>
             {build?.changed ? 'Changes ready to apply' : 'Base camp reached'}
           </p>
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground leading-[1.1]">{idea.title}</h1>
-          <p className="text-ui-lg text-muted-foreground leading-relaxed">
+          <h1 className="text-3xl @2xl:text-4xl font-semibold tracking-tight text-foreground leading-[1.1]">{idea.title}</h1>
+          <p className="max-w-prose text-ui-lg text-muted-foreground leading-relaxed">
             {!build
               ? 'Your brief is locked in at base camp. Ahead is the build climb: analyze your data, build your solution, and deploy it.'
               : build.changed
@@ -55,7 +55,7 @@ export function IdeaLockedScreen({ idea, readOnly, onEdit, onOpenCase, onNext, b
         />
       </FadeIn>
 
-      <FadeIn delay={0.06} className="rounded-2xl border border-border bg-card divide-y divide-border/60">
+      <FadeIn delay={0.06} className="@container wrap-anywhere rounded-2xl border border-border bg-card divide-y divide-border/60">
         {idea.spark?.statement && (
           <Row label="The problem">
             <p className="text-ui-md text-foreground leading-relaxed">{idea.spark.statement}</p>
@@ -114,14 +114,14 @@ export function IdeaLockedScreen({ idea, readOnly, onEdit, onOpenCase, onNext, b
         )}
       </FadeIn>
 
-      <FadeIn delay={0.12} className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
+      <FadeIn delay={0.12} className="@container flex flex-wrap-reverse items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {!readOnly && <GhostButton onClick={() => onEdit()}><Pencil className="w-3.5 h-3.5" /> Edit idea</GhostButton>}
           {onOpenCase && <BusinessCaseButton idea={idea} onClick={onOpenCase} />}
           <GhostButton onClick={() => setAssetsOpen(true)}><FileCode2 className="w-3.5 h-3.5" /> AI-DLC pack (.zip)</GhostButton>
         </div>
         {build && !readOnly ? (
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          <div className="ml-auto flex flex-wrap items-center gap-2 @xl:justify-end">
             <GhostButton onClick={onNext}><Database className="w-3.5 h-3.5" /> Change the data</GhostButton>
             {build.changed && <SecondaryButton onClick={build.onOpen}>Keep the current build</SecondaryButton>}
             {build.changed ? (
@@ -135,7 +135,7 @@ export function IdeaLockedScreen({ idea, readOnly, onEdit, onOpenCase, onNext, b
             )}
           </div>
         ) : (
-          <PrimaryButton size="lg" onClick={onNext}>
+          <PrimaryButton size="lg" onClick={onNext} className="w-full @xl:w-auto @xl:ml-auto">
             Next: where your data lives <ArrowRight className="w-4 h-4" />
           </PrimaryButton>
         )}
@@ -147,9 +147,9 @@ export function IdeaLockedScreen({ idea, readOnly, onEdit, onOpenCase, onNext, b
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid sm:grid-cols-[10rem_1fr] gap-1.5 sm:gap-4 px-5 py-4">
-      <p className="text-ui-xs font-medium uppercase tracking-wider text-muted-foreground sm:pt-0.5">{label}</p>
-      <div className="min-w-0">{children}</div>
+    <div className="grid grid-cols-1 @xl:grid-cols-[10rem_minmax(0,1fr)] gap-1.5 @xl:gap-4 p-4 @xl:px-5">
+      <p className="text-ui-xs font-medium uppercase tracking-wider text-muted-foreground @xl:pt-0.5">{label}</p>
+      <div className="min-w-0 max-w-[80ch]">{children}</div>
     </div>
   );
 }

@@ -59,16 +59,16 @@ export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: 
   return (
     <>
       <div className="sticky top-0 z-10 bg-background/85 backdrop-blur border-b border-border/60">
-        <div className="max-w-5xl mx-auto px-5 py-3 flex items-center gap-3">
+        <div className="@container/case max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center gap-2">
           {leading}
-          <p className="flex-1 text-ui-base font-semibold text-foreground truncate">Business case 1-pager</p>
+          <p className="flex-1 text-ui-base font-semibold text-foreground">Business case<span className="hidden @min-[48rem]/case:inline"> 1-pager</span></p>
           {summary && (
             <>
-              <button onClick={regenerate} disabled={!!loading} className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-ui-sm text-muted-foreground hover:text-foreground hover:bg-secondary/60 disabled:opacity-40">
-                <RefreshCw className={`w-3.5 h-3.5 ${loading === 'summary' ? 'animate-spin' : ''}`} /> Regenerate
+              <button onClick={regenerate} aria-label="Regenerate" disabled={!!loading} className="flex items-center gap-1.5 p-2 rounded-lg text-ui-sm text-muted-foreground hover:text-foreground hover:bg-secondary/60 disabled:opacity-40">
+                <RefreshCw className={`w-3.5 h-3.5 ${loading === 'summary' ? 'animate-spin' : ''}`} /> <span className="hidden @min-[48rem]/case:inline">Regenerate</span>
               </button>
-              <button onClick={download} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary text-foreground text-ui-sm font-medium hover:bg-secondary/80">
-                <Download className="w-3.5 h-3.5" /> Download PDF
+              <button onClick={download} aria-label="Download PDF" className="flex items-center gap-1.5 p-2 rounded-lg bg-secondary text-foreground text-ui-sm font-medium hover:bg-secondary/80">
+                <Download className="w-3.5 h-3.5" /> <span className="hidden @min-[36rem]/case:inline">Download PDF</span>
               </button>
               {config.briefOutcomes && idea.status === 'committed' && idea.review?.status !== 'pending' && (
                 idea.review?.status === 'approved' && idea.review.approvedRevision === (idea.revision ?? 0) ? (
@@ -76,8 +76,8 @@ export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: 
                     <CheckCircle2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Approved</span>
                   </span>
                 ) : (
-                  <button onClick={() => setSubmitOpen(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-ui-sm font-semibold hover:opacity-90">
-                    <Send className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Submit for approval</span>
+                  <button onClick={() => setSubmitOpen(true)} aria-label="Submit for approval" className="flex items-center gap-1.5 p-2 rounded-lg bg-primary text-primary-foreground text-ui-sm font-semibold hover:opacity-90">
+                    <Send className="w-3.5 h-3.5" /> <span className="hidden @min-[42rem]/case:inline">Submit for approval</span>
                   </button>
                 )
               )}

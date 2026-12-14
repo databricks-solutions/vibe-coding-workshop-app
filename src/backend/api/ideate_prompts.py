@@ -19,6 +19,8 @@ Rules you always follow:
 - Never invent facts about the user's company, customers, or numbers. If you must infer something, list it under "assumptions" as a short plain sentence.
 - You may use typical industry ranges, but never name a study, firm, survey, or source for a number.
 - Build only on the approved context you are given. Do not contradict it.
+- Explicit user corrections and answers take priority over examples, suggested personas and catalog defaults. Respect exclusions. "Not sure yet" is unknown. Carry unresolved issues forward as questions, not requirements.
+- If a baseline is unknown, say "Not measured". Label any suggested target, threshold or time box "Proposed"; never imply it was agreed.
 - Keep every string short and concrete. No marketing fluff, no emoji.
 - Databricks surfaces you may reference: "App", "Lakebase", "Lakehouse", "Genie", "Agent", "Dashboard".
 - Return ONLY a single valid JSON object matching the schema. No prose, no code fences."""
@@ -28,6 +30,7 @@ STEP_PROMPTS = {
     "spark": """{rules}
 
 TASK: Restate the user's raw idea so they can confirm you understood it, and classify its industry precisely.
+Keep the user's terms for the problem, decision, intended outcome and limits. Only list systems and constraints explicitly stated in the input or confirmed intent. Return empty arrays when absent. Put plausible inferences in assumptions and consequential unknowns in open_questions. When refining, preserve the user's corrections.
 
 Industry rules:
 - "industry" is the most specific segment the idea clearly belongs to, in plain words: "Airlines" not "Aviation", "Commercial Banking" not "Finance", "Grocery Retail" not "Retail", "Hospitals" not "Healthcare".
@@ -43,8 +46,8 @@ Schema:
   "industry": "Most specific segment",
   "industry_alternatives": [],
   "catalog_industry": "catalog key or null",
-  "affected_systems": ["1 to 4 concrete source systems, portals, or operational tools touched"],
-  "constraints": ["2 to 4 concrete guardrails, e.g. 'No new PII in app session', 'Existing SSO auth only', 'Human approval before customer-facing action'"],
+  "affected_systems": ["0 to 4 stated systems"],
+  "constraints": ["0 to 4 stated guardrails, verbatim"],
   "open_questions": ["0 to 3 concrete unknowns to resolve before build"],
   "assumptions": ["anything you inferred that the user did not say"]
 }}""",
@@ -58,7 +61,7 @@ TASK: Reverse-engineer the industry. Build a compact capability map of the user'
 - One leaf MUST be where the user's idea sits; mark it with "placed": true. Phrase it close to the idea.
 - Mark 1 or 2 other leaves the idea likely touches with "adjacent": true.
 - personas: 1-3 roles who feel this problem. surfaces: 1-3 Databricks surfaces that would power it.
-- value_pool: where the money is for that capability, as a short typical-size phrase for a mid-size company in this industry, e.g. "Delay costs, often millions a year per hub". Weigh value when placing the idea, and prefer adjacent leaves that reuse the same data.
+- value_pool: describe the typical opportunity briefly. Place by the stated problem and decision, not estimated value. Prefer adjacent leaves that reuse the same data; they are not new scope.
 
 Schema:
 {{
@@ -76,16 +79,16 @@ Schema:
 
     "clarify": """{rules}
 
-TASK: Reverse the conversation. Ask the user the 5 or 6 questions that most reduce ambiguity about this idea and what it is worth. They will answer by clicking, so give options.
+TASK: Ask 1 to 6 questions, only as many as change a decision. Skip anything answered by rawIdea, confirmedIntent, approvedUseCase, providedQuestions or answers. If already specific, ask one boundary case that would change the pilot.
 
-Cover these, in this order, skipping any already clearly answered by the context:
-1. dimension "user": who feels the pain. Use one primary role when the first experience needs a clear owner; use up to two only when two roles genuinely collaborate in the same workflow.
-2. dimension "business": the single metric that would prove it worked. Options must be measurable and tied to money (delay minutes, overtime hours, stockout rate, churn), not activity counts or satisfaction alone.
-3. dimension "scale": how big the problem is in the first scope: how many people do this work, or how many sites or events. Options are numeric ranges with units, e.g. "10 to 25 dispatchers per hub".
-4. dimension "cost": what one miss or one bad day costs today (a delay, overtime, a write-off, a lost sale), as dollar ranges in the industry's terms, e.g. "$2k to $10k per late departure".
-5. dimension "trigger": why now. Use up to two only when the triggers can be simultaneously true.
-6. dimension "scope": what the first version should NOT do (pick all that apply)
-- If "confirmedIntent.constraints" is empty or vague, replace one redundant question (never exceeding 6 questions total) with dimension "nfr" (multi: true, max_picks: 3) asking which data, privacy, access, or approval guardrails must hold on day one.
+Choose the highest-impact gaps, one question per dimension:
+- "user": who owns the decision? Include a second role only for genuine collaboration.
+- "functional": what action can that person take? For 48-hour stockout risk, distinguish transfers, reorders and alert-only.
+- "trigger": what signal or deadline makes the action useful?
+- "business": which measurable outcome proves success, e.g. stockout rate or delay minutes?
+- "scope": what should the first version NOT do?
+- "nfr": which data, access, privacy or approval limits matter on day one? Prioritize missing boundaries when actions or sensitive data are involved.
+- Only ask "scale" (pilot size) or "cost" (cost per miss) if it changes the pilot decision. Otherwise defer to optional ROI. Use numeric ranges with units.
 
 - 3 or 4 short, distinct, realistic options per question, written in the industry's language.
 - Ranges in options are typical for a mid-size company in this industry.
@@ -109,7 +112,7 @@ Schema:
     "followup": """{rules}
 
 TASK: Ambiguity sweep and workflow playback.
-1. Look at the user's answers. If any answer is vague, contradictory, or "Not sure yet" on something critical (whose pain, the success metric, the scale, or what a miss costs), ask ONE targeted follow-up question with options. For scale or cost, offer numeric ranges with units so the user can pick one. Otherwise set "followup" to null.
+1. Ask ONE targeted follow-up only for the most consequential contradiction or gap affecting who acts, what they may do, the deadline or how success is judged. Offer concrete choices that resolve it. Do not repeat a settled question or press for optional ROI estimates. Otherwise set "followup" to null.
 2. Also build "workflow": a 3 or 4 step sequence showing how the workflow happens from trigger to outcome, using the personas from "industryPlacement.personas" and the user's answers.
    - Keep it 100% generic user-flow language: NEVER use platform, database, or product names like "Lakehouse", "Lakebase", "Data Warehouse", "DWH", "Unity Catalog", "Databricks", "Genie", "Dashboard", or "App" as an actor or inside the action text.
    - Focus on human roles (e.g. "Store Manager", "Ramp Controller", "Replenishment Analyst") and the end customer. If an automated trigger or step is needed, use plain everyday words like "Automated alert" or "Smart assistant".
@@ -304,6 +307,7 @@ Schema:
     "gaps": """{rules}
 
 TASK: Completeness check of the brief across six dimensions. For each, say whether it is covered and, if not, the specific gap in one line.
+Compare the brief with the confirmed intent, answers and selected approach. Mark contradictions, missing constraints, or unresolved decisions presented as facts as uncovered in the relevant dimension. Name the mismatch.
 
 Dimensions (use these keys exactly): "functional", "nfr", "user", "business", "technical", "quality".
 - functional: core behaviours and features
@@ -396,7 +400,7 @@ SHAPE_VALUE_RULES = """Value and recommendation rules:
 - "value_size" compares the three options with each other at full rollout: "$" smallest, "$$$" largest.
 - "time_to_value" is how soon a pilot would show measurable value.
 - "hard_share" says how much of the value is hard dollars.
-- Set "recommended": true on exactly ONE option, the best value for its effort and risk, with "recommended_why" in one short sentence. Leave the others false with an empty reason."""
+- Set "recommended": true on exactly ONE option. Prefer a compatible option over any with policy conflicts, then compare value, effort and risk. If all conflict, explain what must be resolved first in "recommended_why". Leave the others false with an empty reason."""
 
 SHAPE_GENIE_RULES = """What each option builds:
 - Every option lets people ask their own questions in plain English with Genie, and watch the numbers on an AI/BI dashboard. Without that, people only see what was built for them.
@@ -456,8 +460,8 @@ TASK: Suggest the plain-English questions business users should be able to ask G
 
 - Keep every question in "providedQuestions" exactly as written and return it first.
 - Add new questions only until there are 4 to 6 in total.
-- Each question names the industry's own terms, can be answered from tables of business data, ends with "?", and is under 16 words.
-- Cover the success metric, who it is for, and the chosen approach. At least one question tracks the money line from the business case (cost, revenue, or risk). No duplicates or near-duplicates.
+- For NEW questions only: use the persona's words, name the measure and unit of analysis, and include the relevant time window when known. Each must be testable from business data, end with "?" and be under 16 words.
+- Cover the success metric and a decision the user can actually make. Do not suggest excluded actions or assume data is available. Include a value question when supported. No duplicates or near-duplicates.
 - "alternates": 3 or 4 more good questions, distinct from "questions", that the user can add with one tap. Each covers something the main set does not, such as a breakdown, a trend, or an exception.
 
 Schema:
@@ -497,7 +501,7 @@ Version 2 Decision-Guided additions:
     "clarify": """
 
 Version 2 Decision-Guided additions:
-- For question 5 (dimension "trigger"), ask about the operational lead time or early-warning signal needed to act before the problem hits (e.g. "30 to 60 minutes before a peak arrival bank", "48 hours before a shelf runs out", "When dwell variance crosses threshold"), rather than generic project timing.""",
+- When "trigger" is missing, ask about operational lead time or the early-warning signal needed to act (e.g. "48 hours before a shelf runs out"), not project timing.""",
 
     "followup": """
 

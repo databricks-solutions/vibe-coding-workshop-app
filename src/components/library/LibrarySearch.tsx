@@ -90,7 +90,7 @@ export function LibrarySearch({ model, onClose, onCollection, onUseCase, onNewUs
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(results.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(0, a - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); choose(results[active]); }
+    else if (e.key === 'Enter' && e.target === inputRef.current) { e.preventDefault(); choose(results[active]); }
     else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
   };
 
@@ -110,8 +110,11 @@ export function LibrarySearch({ model, onClose, onCollection, onUseCase, onNewUs
       >
         <div className="flex items-center gap-3 px-4 border-b border-border">
           <Search className="w-4 h-4 text-muted-foreground" />
-          <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Search collections, use cases, categories…" className="flex-1 py-3.5 bg-transparent text-ui-md outline-none placeholder:text-muted-foreground" />
-          <Kbd>Esc</Kbd>
+          <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)} aria-label="Search collections, use cases, categories" placeholder="Search collections, use cases, categories…" className="min-w-0 flex-1 py-3.5 bg-transparent text-ui-md outline-none placeholder:text-muted-foreground" />
+          <button onClick={onClose} aria-label="Close search" className="text-ui-sm text-muted-foreground hover:text-foreground">
+            <span className="sm:hidden">Close</span>
+            <span className="hidden sm:inline"><Kbd>Esc</Kbd></span>
+          </button>
         </div>
         <div ref={listRef} className="max-h-[50vh] overflow-y-auto p-1.5 lib-scroll">
           {results.length === 0 && <div className="py-10 text-center text-ui-sm text-muted-foreground">No matches for “{q}”</div>}

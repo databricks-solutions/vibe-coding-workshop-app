@@ -58,15 +58,15 @@ export function ChapterCelebration({ chapterId, onClose }: { chapterId: ChapterI
       aria-label={`${chapter.title} complete`}
     >
       <motion.div
-        className="relative w-full max-w-md overflow-hidden rounded-3xl border border-border bg-card shadow-2xl"
+        className="@container relative w-full max-w-md max-h-full overflow-y-auto rounded-3xl border border-border bg-card shadow-2xl"
         initial={{ scale: 0.92, y: 16 }}
         animate={{ scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 26 }}
         onClick={e => e.stopPropagation()}
       >
         <Confetti />
-        <img src={ART.celebrate} alt="" width={448} height={240} className="w-full h-44 object-cover" />
-        <div className="p-6 sm:p-7 space-y-4 text-center">
+        <img src={ART.celebrate} alt="" width={448} height={240} className="w-full h-44 max-h-[25dvh] object-cover" />
+        <div className="p-4 @sm:p-6 space-y-4 text-center">
           <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary">Chapter {idx + 1} complete</p>
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">{chapter.celebration}</h2>
           {next && (
