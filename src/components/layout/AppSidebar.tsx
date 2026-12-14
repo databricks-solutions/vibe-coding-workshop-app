@@ -225,6 +225,7 @@ export function AppSidebar({
   const creatingHackathon = new URLSearchParams(location.search).get('create') === '1';
 
   const brandName = brand?.company_name || 'V2V: Vibe-to-Value';
+  const version = `v${__APP_VERSION__}`;
   const feedback = (rating: 'thumbs_up' | 'thumbs_down' | null) => {
     onNavigate?.();
     onOpenFeedback?.(rating);
@@ -249,15 +250,23 @@ export function AppSidebar({
         <Link
           to="/"
           onClick={onNavigate}
-          title={collapsed ? undefined : brandName}
-          aria-label={collapsed ? brandName : undefined}
-          className={`group/rail flex items-center min-w-0 rounded-lg focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? 'justify-center' : 'gap-2.5 flex-1'}`}
+          title={collapsed ? undefined : `${brandName} · ${version}`}
+          aria-label={`${brandName}, Vibe Coding Workshop, version ${__APP_VERSION__}`}
+          className={`group/rail flex items-center min-w-0 rounded-lg focus-visible:ring-2 focus-visible:ring-primary ${collapsed ? 'flex-col justify-center gap-1' : 'gap-2.5 flex-1'}`}
         >
           <BrandMark brand={brand} />
-          {collapsed ? <RailLabel>{brandName}</RailLabel> : (
+          {collapsed ? (
+            <>
+              <span className="max-w-full truncate text-[10px] font-medium leading-tight tabular-nums text-sidebar-foreground">{version}</span>
+              <RailLabel>{brandName} · {version}</RailLabel>
+            </>
+          ) : (
             <div className="min-w-0">
               <p className="font-semibold text-sidebar-foreground text-ui-md tracking-tight truncate leading-tight">{brandName}</p>
-              <p className="text-ui-xs text-muted-foreground truncate leading-tight mt-0.5">Vibe Coding Workshop</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight text-muted-foreground">
+                <span className="truncate">{isMobile ? 'Workshop' : 'Vibe Coding Workshop'}</span>
+                <span className="shrink-0 rounded bg-sidebar-accent px-1 py-0.5 font-medium tabular-nums text-sidebar-foreground">{version}</span>
+              </p>
             </div>
           )}
         </Link>
@@ -386,7 +395,7 @@ export function AppSidebar({
             <div className="flex items-center gap-1.5 px-2.5 pt-1 text-ui-2xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
               Connected
-              <span className="ml-auto tabular-nums">v{__APP_VERSION__}</span>
+              <span className="ml-auto tabular-nums">{version}</span>
             </div>
           )}
         </footer>

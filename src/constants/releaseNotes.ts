@@ -49,54 +49,46 @@ export const RELEASES: Release[] = [
   {
     version: '3.0.0',
     date: '2026-12-12',
-    title: 'Build Studio Focus redesign, Hackathons GA, sharper progress tracking, Autoscaling Lakebase prompts, and admin upgrades',
+    title: 'Idea Studio, a cleaner Build Studio interface, and Hackathons',
     items: [
       {
-        title: 'Hackathons is now Generally Available (out of Beta)',
+        title: 'Idea Studio keeps your original goal in view',
         description:
-          'Hardened Hackathons for production workshops and removed the Beta badge: Lakebase tables and columns auto-bootstrap at runtime with fail-closed write handling and batched queries, case-insensitive SSO identity matching, validated http(s) submission links, and production lockdown on dev persona switching. Added enforced lifecycle phases (private Drafts, phase/deadline/capacity gates, conflict-of-interest checks between judges and teams), full organizer CRUD (edit details, step status forward or back, delete event, optional hide-results-until-Completed reveal, and APP_ADMINS facilitator moderation), team leave/remove/delete controls, expandable judge feedback with AI-assisted transparency labels on Results, and list search and status filters.',
-        category: 'new',
-        audience: 'attendee',
-        icon: 'rocket',
-      },
-      {
-        title: 'Redesigned Build Studio Focus flow',
-        description:
-          'A streamlined 4-stage journey (Define, Assistant, Plan, Build) with a dedicated Coding Assistant step defaulting to Genie Code, a side-by-side Guided Accelerators or Build by Role track picker, a 2-beat Plan blueprint and architecture preview, and a blended Build workspace with Skill Blueprint, How to Apply, verification prompts, Spotlight discovery cues, floating walkthrough video dock, and milestone celebration popups.',
-        category: 'new',
-        audience: 'attendee',
-        icon: 'route',
-      },
-      {
-        title: 'Unified progress tracking, Required/Optional steps, and consistent app naming',
-        description:
-          'Header and sidebar now share one completion count with a one-click Next incomplete jump link, web UI and MCP show explicit Required and Optional step badges, every track derives a consistent 26-character per-user app name, and visible warnings alert you if a progress save fails or a generated plan is truncated.',
+          'Idea Studio carries your original request through follow-up questions, comparisons with similar ideas, and the handoff to Build Studio.',
         category: 'improved',
         audience: 'attendee',
         icon: 'sparkles',
       },
       {
-        title: 'Autoscaling Lakebase and Dec 2026 workshop prompts',
+        title: 'Build Studio gives you more room to work',
         description:
-          'Retired Provisioned Lakebase references across learner steps in favor of Autoscaling Lakebase (project and endpoint), updated Unity Catalog registration, cleanup, Genie v2, OBO scopes, and Databricks service popovers, grounded Iterate & Enhance in your app and PRD without hitting token limits, and updated Genie Code setup to recommend Ask first approvals.',
+          'Compare use cases on compact cards and preview your choice directly below. A single option opens automatically. Select Get Started to move on and collapse the sidebar.',
         category: 'improved',
         audience: 'attendee',
-        icon: 'database',
+        icon: 'palette',
       },
       {
-        title: 'Upgraded Analytics, Use Case Library, and Idea Review',
+        title: 'Hackathons are now generally available',
         description:
-          'Added sortable and paginated Analytics tables, a streamlined Review Decision modal and dossier workflow, smarter collection navigation that auto-opens the first visible industry tab even when Sample is disabled, and unified Idea-to-Build workflow labeling.',
+          'Organizers can manage deadlines and decide when to reveal results. Teams can review judges’ feedback alongside their scores.',
+        category: 'new',
+        audience: 'attendee',
+        icon: 'rocket',
+      },
+      {
+        title: 'Pick up where you left off',
+        description:
+          'The header and sidebar show the same progress count. Jump to the next incomplete step and see which steps are required or optional.',
         category: 'improved',
-        audience: 'installer',
-        icon: 'shield',
+        audience: 'attendee',
+        icon: 'route',
       },
       {
-        title: 'Other improvements and fixes',
+        title: 'Other updates',
         description:
-          'Safer installs and deploys with app and Lakebase ownership checks, --force-recreate guardrails, empty-host checks, lakebase.create_catalog defaulting to false, mcp- app naming and real workspace URL guidance, and Windows PowerShell 5.1 / Git Bash fixes; plus light-mode contrast polish, scroll-to-top on stage and step transitions, Ideate layout alignment, and removal of the redundant Hackathons footer banner.',
-        category: 'fix',
-        audience: 'installer',
+          'Find the app version at the top of the sidebar, even when collapsed. We also refreshed Learning Academy examples and updated workshop prompts for Lakebase Autoscaling.',
+        category: 'improved',
+        audience: 'attendee',
         icon: 'wrench',
       },
     ],

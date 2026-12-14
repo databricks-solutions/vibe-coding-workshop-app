@@ -75,6 +75,12 @@
 - **Analytics Dashboard** — Read-only view of workshop usage metrics and session activity
 - **One-Command Install** — Clone, run the installer, and you're live
 
+### Starting in Build Studio
+
+In **Define your intent → Choose from Library**, select a use case to see **What you’ll build** below its card. If a collection or source filter leaves just one option, its preview opens automatically. For example, if **Booking App** is the only option in **Sample**, you can go straight to **Get Started**. Previewing a use case does not start the workshop.
+
+To check which version you’re running, look at the top of the sidebar or mobile menu. When the sidebar is collapsed, the version appears beneath the logo.
+
 ---
 
 ## Quick Start

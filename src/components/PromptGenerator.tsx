@@ -100,13 +100,14 @@ export function PromptGenerator({
 
   // Library mode state
   const [selectedIndustry, setSelectedIndustry] = useState(initialIndustry);
-  const [selectedUsecase, setSelectedUsecase] = useState(initialUseCase);
+  const [explicitUseCase, setExplicitUseCase] = useState(initialUseCase);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilterValue>('all');
+  useEffect(() => setSourceFilter('all'), [selectedIndustry]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasStarted, setHasStarted] = useState(!!initialIndustry && !!initialUseCase);
 
   // Keep applied changes while comparing alternatives in the same session.
   const [edits, setEdits] = useState<Record<string, { name: string; description: string }>>({});
-  const selectionKey = JSON.stringify([selectedIndustry, selectedUsecase]);
   const revealSelection = useRef(false);
 
   // Custom mode state
@@ -136,7 +137,13 @@ export function PromptGenerator({
     };
   }, [isBuilderExpanded]);
 
-  const availableUsecases = useCases[selectedIndustry] ?? [];
+  const availableUsecases = (useCases[selectedIndustry] ?? []).filter(uc => uc.value && uc.path_type !== 'skill');
+  const showSourceFilter = hasContributions(availableUsecases);
+  const pickerUsecases = showSourceFilter ? filterBySource(availableUsecases, sourceFilter) : availableUsecases;
+  // A single result previews immediately, without replacing a choice hidden by a filter.
+  const browsing = mode === 'library' && selectedPath === 'use_case' && !hasStarted;
+  const selectedUsecase = browsing && pickerUsecases.length === 1 ? pickerUsecases[0].value : explicitUseCase;
+  const selectionKey = JSON.stringify([selectedIndustry, selectedUsecase]);
   const activeUseCase = availableUsecases.find(u => u.value === selectedUsecase);
   const defaultDescription = promptTemplates[selectedIndustry]?.[selectedUsecase] ?? '';
   const restored = selectedIndustry === initialIndustry && selectedUsecase === initialUseCase;
@@ -149,7 +156,7 @@ export function PromptGenerator({
     if (!initialIndustry && !initialUseCase) {
       setSelectedPath('use_case');
       setSelectedIndustry('');
-      setSelectedUsecase('');
+      setExplicitUseCase('');
       setHasStarted(false);
       setEdits({});
       setMode(defaultMode);
@@ -169,7 +176,7 @@ export function PromptGenerator({
       setSelectedIndustry(initialIndustry);
     }
     if (initialUseCase) {
-      setSelectedUsecase(initialUseCase);
+      setExplicitUseCase(initialUseCase);
     }
     if (initialIndustry && initialUseCase) {
       setHasStarted(true);
@@ -241,7 +248,7 @@ export function PromptGenerator({
   // Default-open the first visible industry/collection tab on first visit,
   // new session, or when an admin disables the session's previously stored
   // collection (e.g. Sample) so the Use Case grid is immediately visible
-  // without an extra click. Only an explicit choice should open the preview.
+  // without an extra click.
   useEffect(() => {
     if (hasStarted) return;                                   // user already moved on
     if (mode !== 'library' || selectedPath !== 'use_case') return;
@@ -263,23 +270,23 @@ export function PromptGenerator({
 
     if (targetIndustry !== selectedIndustry) {
       setSelectedIndustry(targetIndustry);
-      if (selectedUsecase && !(useCases[targetIndustry] || []).some(u => u.value === selectedUsecase)) {
-        setSelectedUsecase('');
+      if (explicitUseCase && !(useCases[targetIndustry] || []).some(u => u.value === explicitUseCase)) {
+        setExplicitUseCase('');
       }
     }
 
-  }, [industries, useCases, initialIndustry, initialUseCase, hasStarted, selectedIndustry, selectedUsecase, mode, selectedPath]);
+  }, [industries, useCases, initialIndustry, initialUseCase, hasStarted, selectedIndustry, explicitUseCase, mode, selectedPath]);
 
   const handleIndustryChange = (value: string) => {
     if (value === selectedIndustry) return;
     setSelectedIndustry(value);
-    setSelectedUsecase('');
+    setExplicitUseCase('');
   };
 
   const handleUsecaseChange = (value: string) => {
     if (value === selectedUsecase) return;
     revealSelection.current = true;
-    setSelectedUsecase(value);
+    setExplicitUseCase(value);
   };
 
   const previewRef = useCallback((node: HTMLElement | null) => {
@@ -299,6 +306,7 @@ export function PromptGenerator({
     if (mode === 'library') {
       if (!selectedIndustry || !selectedUsecase) return;
       setIsGenerating(true);
+      setExplicitUseCase(selectedUsecase);
       setHasStarted(true);
       
       try {
@@ -326,7 +334,7 @@ export function PromptGenerator({
         const industrySlug = toSlug(customIndustry);
         const useCaseSlug = toSlug(customUseCaseName);
         setSelectedIndustry(industrySlug);
-        setSelectedUsecase(useCaseSlug);
+        setExplicitUseCase(useCaseSlug);
         
         onPromptGenerated(
           customUseCaseDescription.trim(),
@@ -351,16 +359,12 @@ export function PromptGenerator({
 
   const handleSkillGetStarted = (industry: string, useCase: string, industryLabel: string, useCaseLabel: string, description: string) => {
     setSelectedIndustry(industry);
-    setSelectedUsecase(useCase);
+    setExplicitUseCase(useCase);
     setHasStarted(true);
     onPromptGenerated(description, industry, useCase, industryLabel, useCaseLabel);
     if (onBrandUrlChange) onBrandUrlChange(brandUrl.trim());
   };
 
-  const [sourceFilter, setSourceFilter] = useState<SourceFilterValue>('all');
-  useEffect(() => setSourceFilter('all'), [selectedIndustry]);
-  const showSourceFilter = hasContributions(availableUsecases);
-  const pickerUsecases = showSourceFilter ? filterBySource(availableUsecases, sourceFilter) : availableUsecases;
   const canStart = mode === 'library'
     ? prerequisitesCompleted && !!activeUseCase && !!displayContent.trim() && !hasStarted && !isGenerating
     : prerequisitesCompleted && !!customIndustry.trim() && !!customUseCaseName.trim() && !!customUseCaseDescription.trim() && !hasStarted && !isGenerating && !builder.isStreaming;

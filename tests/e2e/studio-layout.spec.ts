@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -30,6 +31,24 @@ async function mockPicker(page: Page, flat = false) {
     skills: {},
   } }));
 }
+
+test('the running version stays visible at the top of the sidebar, rail and mobile drawer', async ({ page }) => {
+  const version = `v${readFileSync('VERSION', 'utf8').trim()}`;
+  await page.goto('/');
+  const brand = page.getByRole('link', { name: /Vibe Coding Workshop, version/ });
+  const badge = brand.getByText(version, { exact: true });
+  const checkVersion = async () => {
+    await expect(badge).toBeInViewport();
+    await expect.poll(() => badge.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  };
+  await checkVersion();
+  await expect(page.locator('aside footer').getByText(version, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await checkVersion();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await checkVersion();
+});
 
 test('Build Studio comes first; advancing past Define collapses the sidebar once', async ({ page }) => {
   await mockPicker(page);
@@ -114,7 +133,53 @@ test('details and customization share one panel and edits survive reflow and com
   await expect(preview).toContainText('Retail Media Network');
 });
 
-test('flat Sample library waits for a choice; mobile preview follows its card and respects filters', async ({ page }) => {
+for (const layout of ['focus', 'classic']) {
+  test(`${layout}: the only use case opens its preview without starting the workshop`, async ({ page }) => {
+    await page.route('**/api/all-data', route => route.fulfill({ json: {
+      industries: [{ value: 'sample', label: 'Sample' }, { value: 'retail', label: 'Retail' }],
+      use_cases: {
+        sample: [
+          { value: '', label: 'Choose a use case' },
+          { value: 'booking', label: 'Booking App' },
+          { value: 'build_skill', label: 'Build a Skill', path_type: 'skill' },
+        ],
+        retail: [
+          { value: 'stock', label: 'Store inventory', category: 'Operations' },
+          { value: 'returns', label: 'Returns', category: 'Operations' },
+        ],
+      },
+      prompt_templates: {
+        sample: { booking: 'Let guests search for available stays.' },
+        retail: { stock: 'Review stock reports.', returns: 'Review returns.' },
+      },
+      skills: {},
+    } }));
+    await page.goto(`/?view=technical&layout=${layout}`);
+    const picker = page.locator('#define-intent-section');
+    if (layout === 'classic') await picker.getByRole('button', { name: /Define Your Intent/ }).click();
+    const card = picker.getByRole('button', { name: 'Booking App' });
+    const preview = picker.getByRole('region', { name: 'Selected use case' });
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await expect(preview.getByRole('heading', { name: 'Booking App' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'View details' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(preview.getByRole('button', { name: 'Customize' })).toHaveAttribute('aria-expanded', 'false');
+    const bounds = (await card.boundingBox())!;
+    expect((await preview.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+
+    await picker.getByRole('tab', { name: 'Retail' }).click();
+    await expect(picker.getByRole('button', { name: /^Store inventory/ })).toHaveAttribute('aria-pressed', 'false');
+    await expect(preview).toHaveCount(0);
+    const sample = picker.getByRole('tab', { name: 'Sample' });
+    await sample.click();
+    await expect(sample).toBeFocused();
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
+    await preview.getByRole('button', { name: 'Get Started' }).click();
+    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  });
+}
+
+test('mobile: a single filtered result previews without replacing the explicit choice', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await mockPicker(page, true);
   await page.goto('/?view=technical&layout=focus');
@@ -128,9 +193,12 @@ test('flat Sample library waits for a choice; mobile preview follows its card an
   expect((await preview.boundingBox())!.y).toBeGreaterThan((await first.boundingBox())!.y);
   expect((await next.boundingBox())!.y).toBeGreaterThan((await preview.boundingBox())!.y);
   await page.getByRole('button', { name: /^Partner \d/ }).click();
-  await expect(preview).toHaveCount(0);
-  await page.getByRole('button', { name: 'No template' }).click();
+  await expect(page.getByRole('button', { name: 'No template' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview.getByRole('heading', { name: 'No template' })).toBeVisible();
   await expect(preview.getByRole('button', { name: 'Get Started' })).toBeDisabled();
+  await page.getByRole('button', { name: /^All \d/ }).click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview.getByRole('heading', { name: 'Store Replenishment' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).not.toBeVisible();
 });
 
