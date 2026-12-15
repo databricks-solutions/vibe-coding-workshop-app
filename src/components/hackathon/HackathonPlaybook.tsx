@@ -19,6 +19,7 @@ import {
   PlayCircle,
   ChevronDown,
 } from 'lucide-react';
+import { ReadinessChecklist } from './ReadinessChecklist';
 
 const MEDIA = '/hackathon-docs';
 
@@ -115,6 +116,7 @@ export function HackathonPlaybook() {
       </div>
 
       <div className="max-w-4xl mx-auto px-6 py-6 space-y-6">
+        <FacilitatorGuide />
         <WalkthroughVideo />
 
         {SECTIONS.map((s, i) => (
@@ -122,6 +124,53 @@ export function HackathonPlaybook() {
         ))}
       </div>
     </div>
+  );
+}
+
+const kickoff = `Subject: Vibe to Value (V2V) Hackathon — kickoff for [Customer]
+
+Let’s turn your prioritized business use cases into working solutions during a 1–3 day, business-led build event in your Databricks environment.
+
+Pre-work: Bring a business owner, a measurable success criterion and one or two engineers per team. Verify workspace and data access before kickoff.
+
+Run of show: Confirm the problem, build with real data, then demo the solution for a business-led executive readout and solution assessment.
+
+After the event, we’ll confirm delivery owners, next steps and a follow-up date.
+
+Event details: [link]
+
+[Your name]`;
+
+function FacilitatorGuide() {
+  const [copyStatus, setCopyStatus] = useState('');
+  const copyKickoff = async () => {
+    try {
+      await navigator.clipboard.writeText(kickoff);
+      setCopyStatus('Copied');
+    } catch {
+      setCopyStatus('Select the email above and copy it manually.');
+    }
+  };
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-5 space-y-3 text-ui-sm text-foreground">
+      <h2 className="text-ui-md font-semibold">Running the event</h2>
+      <p>
+        Use a workshop to explore ideas. Run a hackathon when the business has chosen a
+        problem, assigned a team and secured data access and an executive sponsor.
+      </p>
+      <ReadinessChecklist />
+      <details className="rounded-lg border border-border bg-background/40 px-3 py-2.5">
+        <summary className="cursor-pointer font-medium">Kickoff email template</summary>
+        <p className="my-3 whitespace-pre-wrap select-text">{kickoff}</p>
+        <button type="button" className="font-medium underline underline-offset-4" onClick={copyKickoff}>
+          Copy kickoff email
+        </button>
+        <span role="status" className="ml-2">{copyStatus}</span>
+      </details>
+      <p><strong>During demos:</strong> Ask the business owner what improved and the technical team what still needs validation.</p>
+      <p><strong>At the readout:</strong> Record the sponsor’s decision, production gaps, delivery owner, internal or partner support and follow-up date in your meeting notes.</p>
+    </section>
   );
 }
 

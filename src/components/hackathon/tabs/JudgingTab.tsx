@@ -25,14 +25,20 @@ export function JudgingTab({
   const isJudge = detail.your_role === 'judge';
   const scoringOpen = JUDGING_ACTIVE_STATUSES.has(detail.status);
   const canScore = isJudge && scoringOpen;
+  const total = detail.submissions.length;
+  const reviewed = detail.submissions.filter(sub => sub.scored_by_me).length;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-ui-sm text-muted-foreground">
         <Gavel className="w-4 h-4" />
-        {isJudge
-          ? 'Score each submission on the criteria below.'
-          : "You're viewing judging as an organizer/admin (read-only)."}
+        <span role="status">
+          {!isJudge
+            ? "You're viewing judging as an organizer/admin (read-only)."
+            : canScore && total > 0
+              ? `Your reviews: ${reviewed} of ${total} submitted · ${total - reviewed} remaining`
+              : 'Review the submissions and criteria below.'}
+        </span>
       </div>
 
       {isJudge && !scoringOpen && (
@@ -129,9 +135,14 @@ function ScorePanel({
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left hover:bg-secondary/30 transition-colors"
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="text-ui-md font-semibold text-foreground truncate">{sub.title}</span>
-          <span className="text-ui-2xs text-muted-foreground whitespace-nowrap">by {sub.team_name}</span>
+          <span className="text-ui-2xs text-muted-foreground break-words">by {sub.team_name}</span>
+          {detail.can_manage && (
+            <span className="rounded-md bg-secondary px-2 py-1 text-ui-xs text-foreground">
+              {sub.judge_count === 0 ? 'No reviews' : `${sub.judge_count} ${sub.judge_count === 1 ? 'review' : 'reviews'}`}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {(sub.scored_by_me || savedOverall !== null) && (

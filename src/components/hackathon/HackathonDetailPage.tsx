@@ -187,7 +187,7 @@ export function HackathonDetailPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2 }}
           >
-            {tab === 'overview' && <OverviewTab detail={detail} onGoToTab={setTab} />}
+            {tab === 'overview' && <OverviewTab detail={detail} onGoToTab={setTab} onRefresh={load} />}
             {tab === 'teams' && <TeamsTab detail={detail} onChanged={load} />}
             {tab === 'submissions' && <SubmissionsTab detail={detail} onChanged={load} />}
             {tab === 'judging' && <JudgingTab detail={detail} onChanged={load} />}

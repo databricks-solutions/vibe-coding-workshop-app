@@ -101,28 +101,34 @@ export function ResultsTab({ hackathonId }: { hackathonId: string }) {
         </div>
       )}
 
-      {/* Winner banner */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="rounded-xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-5"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30 animate-crown-glow flex-shrink-0">
-            <Trophy className="w-6 h-6 text-white" />
+      {/* The API also returns unreviewed projects with a numeric score of zero. */}
+      {winner.judge_count === 0 ? (
+        <p className="rounded-xl border border-border bg-card p-4 text-ui-sm text-foreground">
+          {isComplete ? 'No winner to display: the top entry has no reviews.' : 'Waiting for reviews before showing a leader.'}
+        </p>
+      ) : (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="rounded-xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/5 p-5"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30 animate-crown-glow flex-shrink-0">
+              <Trophy className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <p className="text-ui-2xs uppercase tracking-wider text-amber-400 font-semibold">
+                {isComplete ? 'Winner' : 'Currently leading'}
+              </p>
+              <h3 className="text-ui-lg font-bold text-foreground">{winner.title}</h3>
+              <p className="text-ui-xs text-muted-foreground">
+                {winner.team_name} · {winner.avg_score.toFixed(1)}/10 avg
+                {data.has_voting ? ` · ${winner.vote_count} votes` : ''}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-ui-2xs uppercase tracking-wider text-amber-400 font-semibold">
-              {isComplete ? 'Winner' : 'Currently leading'}
-            </p>
-            <h3 className="text-ui-lg font-bold text-foreground">{winner.title}</h3>
-            <p className="text-ui-xs text-muted-foreground">
-              {winner.team_name} · {winner.avg_score.toFixed(1)}/10 avg
-              {data.has_voting ? ` · ${winner.vote_count} votes` : ''}
-            </p>
-          </div>
-        </div>
-      </motion.div>
+        </motion.div>
+      )}
 
       <div className="flex items-center justify-between">
         <p className="text-ui-xs text-muted-foreground">
@@ -175,11 +181,11 @@ function ResultCard({
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: index * 0.04 }}
       className={`rounded-xl border overflow-hidden ${
-        index === 0 ? 'border-amber-500/30 bg-amber-500/5' : 'border-border bg-card'
+        index === 0 && row.judge_count > 0 ? 'border-amber-500/30 bg-amber-500/5' : 'border-border bg-card'
       }`}
     >
       <div className="flex items-center gap-4 p-4">
-        <RankBadge rank={row.rank} />
+        {row.judge_count > 0 && <RankBadge rank={row.rank} />}
         <div className="flex-1 min-w-0">
           <h4 className="text-ui-sm font-semibold text-foreground truncate">{row.title}</h4>
           <p className="text-ui-2xs text-muted-foreground">{row.team_name}</p>
@@ -201,7 +207,11 @@ function ResultCard({
           </div>
         </div>
         <div className="flex items-center gap-4 text-ui-xs flex-shrink-0">
-          <Metric icon={Gavel} value={`${row.avg_score.toFixed(1)}`} sub={`${row.judge_count} judges`} />
+          <Metric
+            icon={Gavel}
+            value={row.judge_count ? row.avg_score.toFixed(1) : '—'}
+            sub={row.judge_count ? `${row.judge_count} ${row.judge_count === 1 ? 'judge' : 'judges'}` : 'No reviews'}
+          />
           {hasVoting && <Metric icon={Heart} value={`${row.vote_count}`} sub="votes" />}
         </div>
       </div>

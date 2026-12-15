@@ -288,14 +288,20 @@ function SubmitModal({
           )}
           <LabeledInput label="Project title" required value={title} onChange={setTitle} placeholder="e.g. ChurnSense" />
           <div>
-            <label className="block text-ui-xs font-medium text-foreground mb-1.5">
-              Description
+            <label htmlFor="hk-project-description" className="block text-ui-xs font-medium text-foreground mb-1.5">
+              Description (optional)
             </label>
+            <p id="hk-project-guidance" className="mb-2 text-ui-xs text-muted-foreground">
+              What business problem did you tackle? Describe what you built, how you’d measure
+              its value and what still needs to happen before production.
+            </p>
             <textarea
+              id="hk-project-description"
+              aria-describedby="hk-project-guidance"
               className={`${inputClass} min-h-[4.5rem] resize-y`}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="What does it do, and why does it matter?"
+              placeholder="Add a short summary or notes for an AI draft."
             />
             <div className="mt-1.5">
               <AIGenerateButton

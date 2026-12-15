@@ -66,6 +66,8 @@ test.describe('Organizer flow', () => {
     // Lands on detail as organizer
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await expect(page.getByText('Organizer', { exact: true }).first()).toBeVisible();
+    await page.getByText(/Before kickoff · readiness checklist/).click();
+    await expect(page.getByText(/executive sponsor has agreed/)).toBeVisible();
     await docShot(page, '05-detail-overview');
 
     // Manage tab is visible to the organizer
@@ -184,22 +186,35 @@ test.describe('Full multi-persona journey', () => {
     await expect(org.getByText('Registration Open').first()).toBeVisible();
     await org.getByRole('button', { name: /Advance to/i }).click();
     await expect(org.getByText('In Progress').first()).toBeVisible();
-    await orgCtx.close();
+    await org.getByTestId('tab-overview').click();
+    await expect(org.getByText('No teams yet')).toBeVisible();
 
     // 2. Participant forms team & submits
     const partCtx = await browser.newContext();
     const part = await actingAs(partCtx, PERSONAS.participantLeader);
     await part.goto(url);
     await part.getByTestId('tab-teams').click();
+    await expect(part.getByTestId('tab-judging')).toHaveCount(0);
     await part.getByRole('button', { name: /Create a team/i }).click();
     await part.getByPlaceholder(/Team name|The Data Wranglers/i).first().fill('Journey Team');
     await part.getByRole('button', { name: /Create team/i }).click();
     await part.getByTestId('tab-submissions').click();
     await part.getByRole('button', { name: /Submit for|Submit/i }).first().click();
     await part.getByPlaceholder(/ChurnSense|project title/i).first().fill('Journey Project');
+    await expect(part.getByLabel('Description (optional)')).toHaveAccessibleDescription(/measure its value/);
+    await org.getByRole('button', { name: 'Refresh progress' }).click();
+    await expect(org.getByText('No submission: Journey Team')).toBeVisible();
     await part.getByRole('button', { name: /Submit project/i }).click();
     await expect(part.getByText('Journey Project')).toBeVisible();
     await partCtx.close();
+    await org.getByRole('button', { name: 'Refresh progress' }).click();
+    await expect(org.getByText('1 of 1 teams submitted')).toBeVisible();
+    await org.getByRole('button', { name: /Awaiting review: Journey Project/ }).click();
+    await expect(org.getByText('No reviews')).toBeVisible();
+    await org.getByTestId('tab-results').click();
+    await expect(org.getByText(/Waiting for reviews/)).toBeVisible();
+    await expect(org.getByText('Currently leading')).toHaveCount(0);
+    await org.getByTestId('tab-overview').click();
 
     // 3. Judge scores with written feedback
     const judgeCtx = await browser.newContext();
@@ -207,13 +222,18 @@ test.describe('Full multi-persona journey', () => {
     await judge.goto(url);
     await expect(judge.getByText('Judge', { exact: true }).first()).toBeVisible();
     await judge.getByTestId('tab-judging').click();
+    await expect(judge.getByText(/Your reviews: 0 of 1 submitted/)).toBeVisible();
     await judge.getByPlaceholder(/Constructive feedback/i).fill('Clear architecture and crisp demo.');
     await docShot(judge, '11-judging');
     const scoreBtn = judge.getByRole('button', { name: /Submit score|Update score/i }).first();
     await scoreBtn.scrollIntoViewIfNeeded();
     await scoreBtn.click();
     await expect(judge.getByText(/Scored/i).first()).toBeVisible();
+    await expect(judge.getByText(/Your reviews: 1 of 1 submitted/)).toBeVisible();
     await judgeCtx.close();
+    await org.getByRole('button', { name: 'Refresh progress' }).click();
+    await expect(org.getByText('1 of 1 with at least one review')).toBeVisible();
+    await orgCtx.close();
 
     // 4. Voter votes + sees results & expandable judge feedback
     const voterCtx = await browser.newContext();
@@ -228,6 +248,26 @@ test.describe('Full multi-persona journey', () => {
     await docShot(voter, '12-results');
     await voterCtx.close();
   });
+});
+
+test('mobile playbook keeps the role guides and copies the visible kickoff text', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  const page = await actingAs(context, PERSONAS.organizer);
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.goto('/hackathons/playbook');
+  const summary = page.getByText('Kickoff email template');
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  const text = await page.getByText(/^Subject: Vibe to Value/).innerText();
+  await page.getByRole('button', { name: 'Copy kickoff email' }).click();
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  await expect(page.getByRole('heading', { name: 'Organizer', exact: true })).toBeVisible();
+  expect(await summary.evaluate(el => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+  await context.close();
 });
 
 test.describe('Recorded walkthrough (for docs)', () => {
