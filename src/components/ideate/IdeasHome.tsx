@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { calculateIdeaScore } from '../../constants/scoring';
 import { apiClient, type SimilarIdeaMatch } from '../../api/client';
-import { ArrowRight, BookOpenCheck, Check, CheckCircle2, Clock, Copy, Hammer, HelpCircle, History, Inbox, Lightbulb, Loader2, Menu, MoreHorizontal, Pencil, RotateCcw, Send, ShieldCheck, Trash2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BookOpenCheck, Check, CheckCircle2, Clock, Copy, Hammer, History, Inbox, Lightbulb, Loader2, Menu, MoreHorizontal, Pencil, RotateCcw, Send, ShieldCheck, Trash2, X } from 'lucide-react';
 import { IDEA_STUDIO_VIDEO } from '../build/focusBridge';
 import { QuickVideoPreviewButton, StepVideoCard } from '../build/StepVideoCard';
-import { Modal } from '../library/ui';
 import {
   ApprovalTracker, ART, BUILD_TARGET_LABEL, IndustryBadge, MakeItMineButton, PrimaryButton, ReviewDialog, SAMPLES, SimilarIdeasGate, STEP_ART, SubmitDialog, SummitTrail,
   isApproved, personName, useReviewRefresh, useReviewer, SurfaceChips, TierBadge, VoiceTextarea,
@@ -25,45 +24,60 @@ const PROMPTS = [
   'Store managers never know which shelves will run empty…',
 ];
 
-interface IdeaExample { industry: string; title: string; prompt: string }
+interface IdeaExample {
+  id: string;
+  industry: string;
+  shortIndustry?: string;
+  catalogKey?: string;
+  title: string;
+  summary: string;
+  prompt: string;
+}
 
 /** Ready-to-use seeds for people who aren't sure how much to write. */
 const IDEA_EXAMPLES: IdeaExample[] = [
   {
+    id: 'qsr',
     industry: 'Quick Service Restaurants',
+    shortIndustry: 'QSR',
+    catalogKey: 'retail',
     title: 'Loyalty next best offer',
+    summary: 'Pick the right offer and send time per member to lift check size.',
     prompt: 'Our loyalty members get generic or poorly timed offers, and most get ignored or just discount orders they would have placed anyway. Can you help us pick the single best offer for each member, and when to send it, so redemptions and check size go up?',
   },
   {
+    id: 'cpg',
     industry: 'CPG',
+    catalogKey: 'cpg',
     title: 'Promotion profitability',
+    summary: 'See which retailer promos made money after trade spend.',
     prompt: 'We spend a lot on retailer promotions, but we don’t know which ones actually make money after the discount and trade spend. Can you help me see which promotions worked, which lost money, and what we should change before agreeing to the next one?',
   },
   {
+    id: 'retail',
     industry: 'Retail',
+    catalogKey: 'retail',
     title: 'Preventing stockouts',
+    summary: 'Spot shelves likely to run out in 48h and what to move.',
     prompt: 'Customers keep finding empty shelves even though we still have inventory elsewhere. Can you help store managers see which products are likely to run out in the next 48 hours and what they should reorder or move before sales are lost?',
   },
   {
+    id: 'airlines',
     industry: 'Airlines',
+    catalogKey: 'travel',
     title: 'Preventing flight delays',
+    summary: 'Flag flights likely to leave late in the next hour and why.',
     prompt: 'One late arrival can create problems with gates, crews, and the next flight. Can you help our operations team see which flights are most likely to leave late in the next hour, understand what is causing the risk, and decide what action to take before the delay happens?',
   },
   {
+    id: 'hotels',
     industry: 'Hotels',
+    catalogKey: 'travel',
     title: 'Late cancellations',
+    summary: 'Find hotels and channels with last-48h drops to tune overbooking.',
     prompt: 'Too many hotel bookings get cancelled in the last 48 hours, and we end up with empty rooms. I want to see which hotels, booking channels and seasons have the most late cancellations so revenue managers can adjust deposits and overbooking.',
   },
 ];
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function timeAgo(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -91,7 +105,8 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
   const navigate = useNavigate();
   const [seed, setSeed] = useState('');
   const [industry, setIndustry] = useState('');
-  const [examplesOpen, setExamplesOpen] = useState(false);
+  const [activeExampleId, setActiveExampleId] = useState<string | null>(null);
+  const [exampleIndustry, setExampleIndustry] = useState<string>('all');
   const seedRef = useRef<HTMLTextAreaElement>(null);
   const [filter, setFilter] = useState<IdeaStatus | 'all' | 'pending' | 'changes_requested' | 'rejected' | 'approved' | 'building'>('all');
   const [sort, setSort] = useState<'recent' | 'value'>('recent');
@@ -171,6 +186,44 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
     const t = setInterval(() => setPromptIdx(i => (i + 1) % PROMPTS.length), 3500);
     return () => clearInterval(t);
   }, [seed]);
+
+  const activeExample = activeExampleId ? IDEA_EXAMPLES.find(e => e.id === activeExampleId) ?? null : null;
+  const isExampleActive = !!activeExample && seed.trim().length > 0;
+  const isExampleCustomized = isExampleActive && seed.trim() !== activeExample.prompt.trim();
+  const activeExampleLabel = activeExample ? (activeExample.shortIndustry ?? activeExample.industry) : '';
+  const exampleIndustries = useMemo(
+    () => Array.from(new Map(IDEA_EXAMPLES.map(e => [e.industry, e.shortIndustry ?? e.industry])).entries()),
+    [],
+  );
+  const filteredExamples = useMemo(
+    () => (exampleIndustry === 'all' ? IDEA_EXAMPLES : IDEA_EXAMPLES.filter(e => e.industry === exampleIndustry)),
+    [exampleIndustry],
+  );
+  const isExampleFiltered = exampleIndustry !== 'all';
+
+  const handleSeedChange = (next: string) => {
+    setSeed(next);
+    if (!next.trim()) setActiveExampleId(null);
+  };
+
+  const applyExample = (example: IdeaExample) => {
+    setSeed(example.prompt);
+    setIndustry(example.industry);
+    setActiveExampleId(example.id);
+    requestAnimationFrame(() => {
+      const el = seedRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  };
+
+  const clearExample = () => {
+    setSeed('');
+    setIndustry('');
+    setActiveExampleId(null);
+    requestAnimationFrame(() => seedRef.current?.focus());
+  };
 
   const createFromSeed = (text: string, pickedIndustry: string, overlapDecision?: Idea['overlapDecision']) => {
     const idea = createIdea(text, pickedIndustry);
@@ -295,23 +348,37 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
               <p className="text-ui-sm text-muted-foreground">
                 Who’s stuck, what decision do they need to make, and what would improve? Include any limits you know.
               </p>
-              <button
-                type="button"
-                onClick={() => setExamplesOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-ui-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
-              >
-                <HelpCircle className="w-3.5 h-3.5" /> Show me an example
-              </button>
+              {isExampleActive && (
+                <div
+                  role="status"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 pl-2.5 pr-1 py-0.5 text-ui-xs font-medium text-primary"
+                >
+                  <span>
+                    {isExampleCustomized
+                      ? `Customized from ${activeExampleLabel}`
+                      : `${activeExampleLabel} example loaded · edit freely`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearExample}
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-ui-2xs font-semibold text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    aria-label="Clear loaded example"
+                  >
+                    <X className="w-3 h-3" /> Clear
+                  </button>
+                </div>
+              )}
             </div>
             <VoiceTextarea
               ref={seedRef}
               value={seed}
-              onChange={setSeed}
+              onChange={handleSeedChange}
               size="lg"
               rows={3}
               autoFocus
               placeholder={PROMPTS[promptIdx]}
               onSubmit={start}
+              className={isExampleActive ? 'border-primary/50' : ''}
             />
             <div className="flex flex-wrap items-center gap-3 mt-4">
               <input
@@ -324,6 +391,131 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
               <PrimaryButton onClick={() => void start()} disabled={!seed.trim() || checkingSimilar} className="!rounded-full !px-5">
                 {checkingSimilar ? <><Loader2 className="w-4 h-4 animate-spin" /> Checking related work…</> : <>Start ideating <ArrowRight className="w-4 h-4" /></>}
               </PrimaryButton>
+            </div>
+          </div>
+
+          <div
+            className="border-t border-border/60 bg-secondary/25 px-6 sm:px-8 py-4 sm:py-5"
+            role="region"
+            aria-label="Starter examples"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="text-ui-xs font-semibold text-foreground">Start from an example</span>
+                <span className="text-ui-xs text-muted-foreground">
+                  Click any card to pre-fill the prompt and industry — then make it yours.
+                </span>
+              </div>
+              <div
+                role="group"
+                aria-label="Filter examples by industry"
+                className="inline-flex flex-wrap items-center rounded-full bg-secondary/90 p-0.5 border border-border/60"
+              >
+                <button
+                  type="button"
+                  aria-pressed={exampleIndustry === 'all'}
+                  onClick={() => setExampleIndustry('all')}
+                  className={`px-2.5 py-0.5 rounded-full text-ui-2xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                    exampleIndustry === 'all'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  All
+                </button>
+                {exampleIndustries.map(([fullName, shortLabel]) => {
+                  const active = exampleIndustry === fullName;
+                  return (
+                    <button
+                      key={fullName}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setExampleIndustry(active ? 'all' : fullName)}
+                      className={`px-2.5 py-0.5 rounded-full text-ui-2xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                        active
+                          ? 'bg-card text-foreground shadow-xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              className={`grid gap-2.5 mt-3 ${
+                isExampleFiltered
+                  ? filteredExamples.length === 1
+                    ? 'grid-cols-1'
+                    : 'grid-cols-1 sm:grid-cols-2'
+                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'
+              }`}
+            >
+              {filteredExamples.map(example => {
+                const selected = isExampleActive && activeExample.id === example.id;
+                return (
+                  <button
+                    key={example.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => applyExample(example)}
+                    className={`group flex flex-col text-left rounded-xl border bg-card transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                      isExampleFiltered ? 'p-4' : 'p-3'
+                    } ${
+                      selected
+                        ? 'border-primary/60 ring-2 ring-primary/15 shadow-xs'
+                        : 'border-border/70 hover:border-foreground/25 hover:-translate-y-px hover:shadow-xs'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <IndustryBadge
+                        industry={isExampleFiltered ? example.industry : (example.shortIndustry ?? example.industry)}
+                        catalogKey={example.catalogKey}
+                        size="sm"
+                      />
+                      {isExampleFiltered ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-ui-2xs font-semibold transition-colors ${
+                            selected
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-secondary/80 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary'
+                          }`}
+                        >
+                          {selected ? (
+                            <><Check className="w-3 h-3" /> Loaded</>
+                          ) : (
+                            <>Use this <ArrowUpRight className="w-3 h-3" /></>
+                          )}
+                        </span>
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors ${
+                            selected
+                              ? 'bg-primary text-primary-foreground'
+                              : 'text-muted-foreground/60 group-hover:text-foreground'
+                          }`}
+                        >
+                          {selected ? <Check className="w-3 h-3" /> : <ArrowUpRight className="w-3.5 h-3.5" />}
+                        </span>
+                      )}
+                    </div>
+                    <span className={`${isExampleFiltered ? 'text-ui-sm' : 'text-ui-xs'} font-semibold text-foreground mt-2 leading-snug`}>
+                      {example.title}
+                    </span>
+                    <span
+                      className={
+                        isExampleFiltered
+                          ? 'text-ui-xs text-muted-foreground mt-1.5 leading-relaxed'
+                          : 'text-ui-2xs text-muted-foreground mt-1 leading-relaxed line-clamp-2'
+                      }
+                    >
+                      {isExampleFiltered ? example.prompt : example.summary}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -414,22 +606,6 @@ export function IdeasHome({ onOpenMobileNav }: { onOpenMobileNav?: () => void })
 
         <SamplesSection onOpen={id => navigate(`/ideate/${id}`)} />
       </div>
-      <ExamplesDialog
-        open={examplesOpen}
-        onClose={() => setExamplesOpen(false)}
-        onUse={example => {
-          setSeed(example.prompt);
-          setIndustry(example.industry);
-          void copyText(example.prompt);
-          setExamplesOpen(false);
-          requestAnimationFrame(() => {
-            const el = seedRef.current;
-            if (!el) return;
-            el.focus();
-            el.setSelectionRange(el.value.length, el.value.length);
-          });
-        }}
-      />
       {submitting && <SubmitDialog idea={ideas.find(i => i.id === submitting.id) ?? submitting} onClose={() => setSubmitting(null)} />}
       {similarGate && (
         <SimilarIdeasGate
@@ -709,59 +885,6 @@ function CoachBanner({ coach, idea, canReview, everyone, onReview, onBuild, onOp
         <X className="w-3.5 h-3.5" />
       </button>
     </div>
-  );
-}
-
-function ExamplesDialog({ open, onClose, onUse }: { open: boolean; onClose: () => void; onUse: (example: IdeaExample) => void }) {
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      width="max-w-2xl"
-      icon={<span className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><Lightbulb className="w-4 h-4" /></span>}
-      title="Start from an example"
-      subtitle="A rough paragraph is enough. Pick one, then make it yours."
-    >
-      <ul className="space-y-2.5">
-        {IDEA_EXAMPLES.map(example => <ExampleCard key={example.title} example={example} onUse={() => onUse(example)} />)}
-      </ul>
-    </Modal>
-  );
-}
-
-function ExampleCard({ example, onUse }: { example: IdeaExample; onUse: () => void }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <li className="group rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40">
-      <div className="flex items-center gap-2">
-        <span className="text-ui-2xs font-semibold uppercase tracking-wider text-primary">{example.industry}</span>
-        <span className="text-ui-2xs text-muted-foreground/50">·</span>
-        <span className="text-ui-sm font-semibold text-foreground">{example.title}</span>
-      </div>
-      <p className="text-ui-sm text-muted-foreground leading-relaxed mt-1.5">{example.prompt}</p>
-      <div className="flex items-center justify-end gap-2 mt-3">
-        <button
-          type="button"
-          onClick={async () => setCopied(await copyText(example.prompt))}
-          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-ui-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary"
-          aria-label={`Copy the ${example.title} example`}
-        >
-          {copied ? <><Check className="w-3.5 h-3.5 text-emerald-500" /> Copied</> : <><Copy className="w-3.5 h-3.5" /> Copy</>}
-        </button>
-        <button
-          type="button"
-          onClick={onUse}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-primary text-primary-foreground text-ui-xs font-semibold shadow-sm transition-all hover:opacity-90 active:scale-[0.97]"
-        >
-          Use this <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </li>
   );
 }
 
