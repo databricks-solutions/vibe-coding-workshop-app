@@ -24,7 +24,7 @@ export interface Moment {
   title: string;
   sentence: string;
   whatYoullSee: string;
-  /** Shown in the companion once this moment is done: "It now ..." */
+  /** Intended outcome, not a verification of the builder's work. */
   unlock: string;
   minutes: number;
   /** Skills Navigator id of the Genie Accelerator skill this step follows. */
@@ -43,20 +43,20 @@ export const CHAPTERS: Chapter[] = [
   {
     id: 'teach',
     title: 'Teach it your business',
-    promise: 'It learns your data and what your numbers mean',
-    celebration: 'Your Genie now speaks your language.',
+    promise: 'A guide to your data and what your numbers mean',
+    celebration: 'You’ve worked through the data and definitions.',
   },
   {
     id: 'answer',
     title: 'Make it answer',
-    promise: 'A Genie that answers your questions, and gets them right',
-    celebration: 'Your Genie is answering your questions.',
+    promise: 'A Genie space to test with your questions',
+    celebration: 'You’ve finished the Genie steps. Check each answer against a known example.',
   },
   {
     id: 'show',
     title: 'Show it',
-    promise: 'A dashboard you can share',
-    celebration: 'Your dashboard is live.',
+    promise: 'A dashboard to compare with Genie',
+    celebration: 'Build steps complete. Time to try your decision.',
   },
 ];
 
@@ -78,7 +78,7 @@ export const MOMENTS: Moment[] = [
   {
     step: 57, tag: 'semlayer_locate', chapter: 'teach', kind: 'prompt', icon: Search, minutes: 10, skill: 'gaccel-locate',
     title: 'Find your data',
-    sentence: 'Genie Code finds the tables that can answer your questions. Nothing is built yet, it just looks.',
+    sentence: 'Genie Code looks for tables that might help answer your questions. Check that the fields and dates you need are there.',
     whatYoullSee: 'A short list of the tables it found and why each one matters.',
     unlock: 'knows where your data lives',
   },
@@ -99,8 +99,8 @@ export const MOMENTS: Moment[] = [
   {
     step: 60, tag: 'semlayer_metric_view', chapter: 'teach', kind: 'prompt', icon: Gauge, minutes: 12, skill: 'gaccel-mv',
     title: 'Lock in your official metrics',
-    sentence: 'Your approved definitions become one official source, so every answer uses the same math.',
-    whatYoullSee: 'Your metrics, created and checked one by one.',
+    sentence: 'Put your agreed definitions in one place for Genie and your dashboard to use.',
+    whatYoullSee: 'Metric definitions you can check against a familiar calculation.',
     unlock: 'has one official version of every metric',
   },
   {
@@ -113,9 +113,9 @@ export const MOMENTS: Moment[] = [
   {
     step: 62, tag: 'gagent_describe', chapter: 'answer', kind: 'prompt', icon: MessagesSquare, minutes: 6, skill: 'gaccel-describe',
     title: 'Create your Genie',
-    sentence: 'Your Genie space is created on top of your official metrics, with a clear description of what it is for.',
-    whatYoullSee: 'A new Genie space you can open and chat with.',
-    unlock: 'exists, and you can chat with it',
+    sentence: 'Create a Genie space with your metrics and a short description. Then try your first question.',
+    whatYoullSee: 'A Genie space where you can compare an answer with a result you know.',
+    unlock: 'has a space for trying questions',
   },
   {
     step: 63, tag: 'gagent_instructions', chapter: 'answer', kind: 'prompt', icon: ScrollText, minutes: 8, skill: 'gaccel-instr',
@@ -126,31 +126,31 @@ export const MOMENTS: Moment[] = [
   },
   {
     step: 64, tag: 'gagent_verified', chapter: 'answer', kind: 'prompt', icon: ShieldCheck, minutes: 10, skill: 'gaccel-verified',
-    title: 'Add answers you trust',
-    sentence: 'For your most important questions, Genie gets a checked answer it will always use.',
-    whatYoullSee: 'Your key questions saved with verified answers.',
-    unlock: 'gives trusted answers to your key questions',
+    title: 'Add reference answers',
+    sentence: 'Use examples you know to check the queries for your most important questions before saving them.',
+    whatYoullSee: 'Questions paired with example queries for your review.',
+    unlock: 'has reference queries for your key questions',
   },
   {
     step: 65, tag: 'gagent_benchmarks', chapter: 'answer', kind: 'prompt', icon: BookOpenCheck, minutes: 10, skill: 'gaccel-bench',
     title: 'Test it with your questions',
-    sentence: 'Your questions become a test, so you can measure how often Genie gets them right.',
-    whatYoullSee: 'A test set loaded, with a first score.',
-    unlock: 'is tested against your questions',
+    sentence: 'Compare all your original questions with the benchmark set. Add any missing questions and check the expected results yourself.',
+    whatYoullSee: 'Benchmarks to compare with your original examples, one question at a time.',
+    unlock: 'has benchmarks to review',
   },
   {
     step: 66, tag: 'gagent_optimize', chapter: 'answer', kind: 'prompt', icon: Sparkles, minutes: 15, skill: 'gaccel-optimize',
-    title: 'Tune it until it\'s right',
-    sentence: 'Genie Code reruns the test, fixes what missed, and repeats until the score clears the bar.',
-    whatYoullSee: 'The score climbing, then a short summary of what changed.',
-    unlock: 'passes your accuracy bar',
+    title: 'Tune Genie and retry',
+    sentence: 'Tell Genie Code which answer was wrong and what you expected. Review the changes, then retry every original question against its benchmark.',
+    whatYoullSee: 'Changes and test results to review. Check each answer, not just the overall score.',
+    unlock: 'has tuning changes to review',
   },
   {
     step: 71, tag: 'gaccel_dashboard', chapter: 'show', kind: 'prompt', icon: LayoutDashboard, minutes: 12, skill: 'gaccel-dash',
     title: 'Build your dashboard',
-    sentence: 'A clean dashboard built on the same official metrics, so the charts and Genie always agree.',
-    whatYoullSee: 'A published dashboard with a tile for each of your questions.',
-    unlock: 'has a dashboard to match',
+    sentence: 'Build charts from the same metrics as Genie. Check the numbers side by side with the same filters.',
+    whatYoullSee: 'A dashboard to review against your examples.',
+    unlock: 'has a dashboard to review',
   },
 ];
 

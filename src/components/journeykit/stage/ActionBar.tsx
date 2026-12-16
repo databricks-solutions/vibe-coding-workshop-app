@@ -66,6 +66,8 @@ export function ActionBar({ onBack, backLabel = 'Back', secondary, primaryLabel,
 
 interface StepActionsProps {
   canApprove: boolean;
+  /** A preview may differ from the saved choice. Require an explicit action there. */
+  allowEnter?: boolean;
   requirement?: string;
   approveLabel: string;
   onApprove: () => void;
@@ -94,6 +96,7 @@ interface StepActionsProps {
  * ask for a targeted change (voice or text), or have the AI push back.
  */
 export function StepActions({
+  allowEnter = true,
   canApprove, requirement, approveLabel, onApprove, onChange, onChallenge, challengeLabel = 'Challenge me', challenging, pushbacks, onDismissPushbacks, busy, approved, onContinue, continueLabel, onBack, backLabel, extra, showKeyHint = false, dock,
 }: StepActionsProps) {
   const [editing, setEditing] = useState(false);
@@ -113,6 +116,7 @@ export function StepActions({
   };
 
   useEffect(() => {
+    if (!allowEnter) return;
     const onKey = (e: KeyboardEvent) => {
       // Enter on a focused control should only activate that control, never approve the idea.
       if (e.defaultPrevented || e.repeat || e.isComposing || e.target !== document.body) return;
@@ -123,7 +127,7 @@ export function StepActions({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [approved, busy, canApprove, editing, onApprove, onContinue]);
+  }, [allowEnter, approved, busy, canApprove, editing, onApprove, onContinue]);
 
   const secondary = !editing && extra;
 
@@ -152,7 +156,7 @@ export function StepActions({
     </PrimaryButton>
   ) : (
     <>
-      {showKeyHint && canApprove && !busy && <span className="hidden @6xl/dock:inline text-ui-2xs text-muted-foreground whitespace-nowrap">Press Enter ↵</span>}
+      {allowEnter && showKeyHint && canApprove && !busy && <span className="hidden @6xl/dock:inline text-ui-2xs text-muted-foreground whitespace-nowrap">Press Enter ↵</span>}
       <PrimaryButton size="lg" onClick={onApprove} disabled={!canApprove || busy} aria-describedby={note ? noteId : undefined}>
         {approveLabel} <ArrowRight className="w-4 h-4" />
       </PrimaryButton>

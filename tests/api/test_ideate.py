@@ -505,7 +505,9 @@ class TestIdeaStudioVersion2(unittest.TestCase):
         self.assertEqual(ideate.get_idea_studio_version(), "v1")
         v1_q = ideate.build_step_system_prompt("questions", "ideate", version="v1")
         v2_q = ideate.build_step_system_prompt("questions", "ideate", version="v2")
-        self.assertNotIn("question_details", v1_q)
+        self.assertIn("expected_result", v1_q)
+        self.assertNotIn("drives_action", v1_q)
+        self.assertIn("drives_action", v2_q)
         self.assertIn("question_details", v2_q)
         self.assertIn('{"question": "Exact question text?"', v2_q)
         self.assertNotIn('{{"question": "Exact question text?"', v2_q)
@@ -590,6 +592,108 @@ class TestIdeaStudioVersion2(unittest.TestCase):
 
 
 class TestAiDlcAlignment(unittest.TestCase):
+    def test_ai_contribution_only_on_proposed_recipient_nodes(self):
+        nodes = [
+            {"actor": "Automated alert", "action": "Reports low stock", "ai_action": "Predicts shortages"},
+            {"actor": "Clerk", "action": "Checks counts", "ai_action": "  Flags   discrepancies in the App "},
+            {"actor": "Manager", "action": "Reviews order", "aiAction": "Drafts a reorder"},
+            {"actor": "Shopper", "action": "Finds items on shelf"},
+        ]
+        idea = {"rawIdea": ". ".join(n["action"] for n in nodes)}
+        for step, key in (("followup", "current_workflow"), ("workflow", "currentWorkflow")):
+            with self.subTest(step=step):
+                out = ideate._normalize(step, {"workflow": nodes, key: nodes}, idea)
+                proposed = out["workflow"]
+                self.assertEqual([n.get("aiAction") for n in proposed],
+                                 [None, "Flags discrepancies", "Drafts a reorder", None])
+                self.assertEqual(proposed[0]["kind"], "system")
+                self.assertEqual([n["action"] for n in proposed], [n["action"] for n in nodes])
+                self.assertFalse(any("ai_action" in n for n in proposed))
+                self.assertEqual(out["currentWorkflow"], [
+                    {k: v for k, v in n.items() if k != "aiAction"} for n in proposed
+                ])
+                for version in ("v1", "v2"):
+                    prompt = ideate.build_step_system_prompt(step, "ideate", version)
+                    self.assertIn('"ai_action":', prompt)
+                    self.assertIn("BEFORE that person acts", prompt)
+                    self.assertIn('without "ai_action"', prompt)
+
+    def test_invalid_or_repeated_ai_action_does_not_drop_workflow_nodes(self):
+        for value in ([], {"text": "Predicts shortages"}, "  ", "x" * 200, "Reviews order", " reviews ORDER in the App. "):
+            with self.subTest(value=value):
+                out = ideate._normalize("workflow", {"workflow": [
+                    {"actor": "Clerk", "action": "Checks stock"},
+                    {"actor": "Manager", "action": "Reviews order", "ai_action": value},
+                ]})
+                self.assertEqual(len(out["workflow"]), 2)
+                self.assertNotIn("aiAction", out["workflow"][1])
+
+    def test_current_workflow_requires_a_source_for_every_step(self):
+        current = [
+            {"actor": "Clerk", "action": "Counts stock", "evidence": "I count stock", "handoff": "Calls manager"},
+            {"actor": "Manager", "action": "Reviews shortages", "evidence": "manager reviews shortages"},
+        ]
+        proposed = [
+            {"actor": "Assistant", "action": "Flags shortages"},
+            {"actor": "Manager", "action": "Reviews shortages"},
+        ]
+        idea = {"rawIdea": "I count stock, then call the manager.",
+                "answers": [{"answer": "The manager reviews shortages."}]}
+        for step, key in (("followup", "current_workflow"), ("workflow", "currentWorkflow")):
+            data = {key: current, "workflow": proposed}
+            out = ideate._normalize(step, data, idea)
+            self.assertEqual([n["actor"] for n in out["currentWorkflow"]], ["Clerk", "Manager"])
+            self.assertNotIn("evidence", out["currentWorkflow"][0])
+            self.assertEqual(out["workflow"][0]["actor"], "Assistant")
+            self.assertNotIn("currentWorkflow", ideate._normalize(step, data, {"workflow": current}))
+            self.assertNotIn("currentWorkflow", ideate._normalize(step, data, {"rawIdea": idea["rawIdea"]}))
+            self.assertNotIn("currentWorkflow", ideate._normalize(step, {key: current[:1]}, idea))
+            unknown = [current[0], {**current[1], "evidence": "Not sure yet"}]
+            self.assertNotIn("currentWorkflow", ideate._normalize(step, {key: unknown}, idea, "Not sure yet"))
+            refined = ideate._normalize(step, data, {"rawIdea": idea["rawIdea"]}, "The manager reviews shortages.")
+            self.assertEqual(refined["currentWorkflow"], out["currentWorkflow"])
+            self.assertIn("current_workflow", ideate.build_step_system_prompt(step))
+
+    def test_shape_rehearsal_stays_optional_and_separate_from_insights(self):
+        options = [
+            {"kind": "insight", "ai_action": "Flags low stock.", "human_action": "You decide whether to reorder."},
+            {"kind": "copilot", "aiAction": "Drafts a reorder.", "humanAction": "You review or reject it."},
+            {"kind": "automation", "ai_action": "Checks reorder rules.", "human_action": "You review exceptions."},
+        ]
+        data = {"options": [{**o, "exception": "  Stock count is stale. "} for o in options]}
+        shapes = ideate._normalize("shape", data)["options"]
+        self.assertEqual(len({s["aiAction"] for s in shapes}), 3)
+        self.assertEqual(len({s["humanAction"] for s in shapes}), 3)
+        self.assertEqual({s["exception"] for s in shapes}, {"Stock count is stale."})
+        invalid = {"kind": "automation", "ai_action": [], "human_action": "  ", "exception": "x" * 200}
+        for shape in [ideate._normalize("shape", {"options": [invalid]})["options"][0],
+                      *ideate._normalize("shape", data, {"mode": "insights"})["options"]]:
+            self.assertTrue({"aiAction", "humanAction", "exception"}.isdisjoint(shape))
+        self.assertNotIn("ai_action", ideate.build_step_system_prompt("shape", "insights"))
+
+    def test_expected_result_is_not_assigned_by_position_or_fuzzy_match(self):
+        question = "How many hours of stock remain?"
+        result = "12 units at 8 per day with no receipts → 36 hours."
+        for key in ("expected_result", "expectedResult"):
+            details = [{"question": question, key: result}]
+            out = ideate._normalize("questions", {"questions": [question], "question_details": details})
+            self.assertEqual(out["questionDetails"][question], {"expectedResult": result})
+            for other in ("How many hours?", "Who can order?"):
+                out = ideate._normalize("questions", {"questions": [other], "question_details": details})
+                self.assertNotIn("questionDetails", out)
+
+    def test_priority_test_guides_both_brief_versions_even_in_long_contexts(self):
+        priority = {"question": "Who reviews the refund?", "expectedResult": "Supervisor approval required."}
+        prompt = ideate._context_block({"other": "x" * ideate.MAX_CONTEXT_CHARS, "priorityTest": priority}, None)
+        self.assertIn(priority["question"], prompt)
+        self.assertIn(priority["expectedResult"], prompt)
+        for version in ("v1", "v2"):
+            brief = ideate.brief_prompt_for("ideate", version)
+            self.assertIn("priorityTest.question", brief)
+            self.assertIn("priorityTest.expectedResult", brief)
+            self.assertIn("ai_action", ideate.build_step_system_prompt("shape", "ideate", version))
+            self.assertIn("expected_result", ideate.build_step_system_prompt("questions", "ideate", version))
+
     def test_sparse_intent_and_decision_based_clarification(self):
         result = ideate._normalize("spark", {
             "statement": "Reduce empty shelves.", "affected_systems": [], "constraints": [],

@@ -69,24 +69,65 @@ export function collectOpenQuestions(idea: Idea): string[] {
   return out;
 }
 
-function extractBriefScenarios(brief?: string): { name: string; text: string }[] {
+export function priorityBenchmark(idea: Idea) {
+  const test = idea.priorityTest;
+  if (!test?.question) return;
+  const index = idea.genieQuestions?.indexOf(test.question) ?? -1;
+  if (index < 0) return;
+  return { number: index + 1, question: test.question, expectedResult: test.expectedResult?.trim() || undefined };
+}
+
+function priorityLines(idea: Idea): string[] {
+  const test = priorityBenchmark(idea);
+  if (!test) return [];
+  return [
+    `- Test first (Q${test.number}): ${test.question}`,
+    ...(test.expectedResult ? [`- Expected result: ${test.expectedResult.replace(/\n/g, '\n  ')}`] : []),
+  ];
+}
+
+function briefItems(brief: string | undefined, heading: string): string[] {
   if (!brief) return [];
-  const section = brief.split(/(?=^##\s)/m).find(s => /^##\s+Test Scenarios\b/i.test(s));
+  const section = brief.split(/^##\s+/m).slice(1).find(s => s.split('\n', 1)[0].trim().toLowerCase() === heading);
   if (!section) return [];
-  return section
-    .split('\n')
-    .slice(1)
-    .map(l => l.trim())
-    .filter(l => /^(?:[-*]|\d+[.)])\s+/.test(l) || /^\*\*/.test(l))
-    .map((line, idx) => {
-      const cleaned = line.replace(/^(?:[-*]|\d+[.)])\s*/, '').trim();
-      const bold = cleaned.match(/^\*\*([^*]+)\*\*:?\s*(.*)$/);
-      return {
-        name: bold ? bold[1].trim() : `Scenario ${idx + 1}`,
-        text: bold ? (bold[2] || bold[1]).trim() : cleaned,
-      };
-    })
-    .filter(s => s.text.length > 0);
+  const items: string[] = [];
+  for (const line of section.split('\n').slice(1).map(l => l.trim()).filter(Boolean)) {
+    const item = line.replace(/^(?:[-*]|\d+[.)])\s+/, '');
+    if (item !== line || /^\*\*(?!Given\b|When\b|Then\b)/i.test(item)) items.push(item);
+    else if (items.length) items[items.length - 1] += ` ${item}`;
+  }
+  return items;
+}
+
+function extractBriefScenarios(brief?: string) {
+  return briefItems(brief, 'test scenarios').map((line, idx) => {
+    const bold = line.match(/^\*\*([^*]+)\*\*:?\s*(.*)$/);
+    return {
+      name: bold ? bold[1].trim().replace(/:$/, '') : `Scenario ${idx + 1}`,
+      text: bold ? (bold[2] || bold[1]).trim() : line,
+    };
+  });
+}
+
+/** The brief asks for one happy path and two failures. Never present the happy path as a failure. */
+export function decisionChecks(idea: Idea) {
+  const shape = chosenShape(idea);
+  const scenarios = extractBriefScenarios(idea.brief);
+  const alternatives = scenarios.filter(s => !/\bhappy path\b/i.test(s.name));
+  const failure = alternatives.find(({ name }) => /\b(failure|exception|bad|late|missing|stale|invalid|outside|unavailable|denied)\b/i.test(name))
+    ?? (alternatives.length < scenarios.length ? alternatives[0] : undefined);
+  const issues = [
+    ...(shape?.policyConflicts ?? []),
+    ...(idea.gaps ?? []).filter(g => !g.covered).map(g => g.gap),
+    ...collectOpenQuestions(idea),
+    ...briefItems(idea.brief, 'open questions'),
+    ...(idea.summary?.risks ?? []).map(r => r.risk),
+    ...briefItems(idea.brief, 'top risks'),
+  ];
+  return {
+    failure: failure?.text.replaceAll('**', '') || shape?.exception?.trim(),
+    issues: [...new Set(issues.map(s => s.replaceAll('**', '').trim()).filter(Boolean))],
+  };
 }
 
 function setupDataLines(idea: Idea): string[] {
@@ -127,6 +168,7 @@ export function generateIntentMd(idea: Idea): string {
     ...(metric ? [`- Success metric: ${metric}`] : []),
     ...(idea.spark?.primaryEntity ? [`- Decision grain: ${idea.spark.primaryEntity}`] : []),
     ...(idea.summary?.pilotSuccess ? [`- Pilot success target: ${idea.summary.pilotSuccess}`] : []),
+    ...priorityLines(idea),
     ...(!metric && !idea.spark?.primaryEntity && !idea.summary?.pilotSuccess ? ['- Deliver measurable operational impact in the pilot scope before full rollout.'] : []),
     '',
     '## Affected users and systems',
@@ -139,7 +181,7 @@ export function generateIntentMd(idea: Idea): string {
     ...(accepted.length ? ['', '## Accepted assumptions', ...accepted.map(a => `- ${a}`)] : []),
     '',
     '## Open questions',
-    ...(openQuestions.length ? openQuestions.map(q => `- ${q}`) : ['- None remaining.']),
+    ...(openQuestions.length ? openQuestions.map(q => `- ${q}`) : ['- None recorded.']),
   ];
   return lines.join('\n');
 }
@@ -171,6 +213,9 @@ export function generateSpecMd(idea: Idea): string {
     '## Chosen approach & surfaces',
     ...(shape ? [
       `- Approach: **${shape.title}** (${shape.kind}) — ${shape.value}`,
+      ...(shape.aiAction ? [`- Proposed AI role: ${shape.aiAction}`] : []),
+      ...(shape.humanAction ? [`- Human responsibility: ${shape.humanAction}`] : []),
+      ...(shape.exception ? [`- Exception to test: ${shape.exception}`] : []),
       ...(shape.decisionStyle || shape.cadence
         ? [`- Decision mode: ${[shape.decisionStyle, shape.cadence].filter(Boolean).join(' · ')}`]
         : []),
@@ -184,6 +229,7 @@ export function generateSpecMd(idea: Idea): string {
     '**In scope:**',
     `- Solve: ${idea.spark?.statement || idea.seed}`,
     ...(idea.genieQuestions?.length ? [`- Answer and benchmark the ${idea.genieQuestions.length} locked Genie questions in evals.json.`] : []),
+    ...priorityLines(idea),
     '',
     '**Out of scope (v1):**',
     ...(notDoing.length ? notDoing.map(n => `- ${n}`) : ['- Anything outside the pilot scope until pilot success criteria are met.']),
@@ -235,6 +281,7 @@ export function generateAgentsMd(idea: Idea): string {
     '',
     '## Verifying Your Work (Eval Lock)',
     `- \`evals.json\` defines ${evalCount} benchmark question${evalCount === 1 ? '' : 's'} and scenario checks that represent "done".`,
+    ...priorityLines(idea),
     '- Do NOT delete, weaken, or rewrite questions or scenarios in `evals.json` to make a check pass. Fix the underlying data model, metric view, or app logic instead.',
     ...(idea.summary?.pilotSuccess ? [`- Pilot bar: ${idea.summary.pilotSuccess}`] : []),
     ...(idea.summary?.killCriterion ? [`- Stop / rollback trigger: ${idea.summary.killCriterion}`] : []),
@@ -247,11 +294,13 @@ export function generateAgentsMd(idea: Idea): string {
 }
 
 export function generateEvalsJson(idea: Idea): string {
+  const priority = priorityBenchmark(idea);
   const questions = (idea.genieQuestions ?? []).map((q, index) => {
     const detail = idea.questionDetails?.[q];
     return {
       id: `eval-q-${index + 1}`,
       question: q,
+      ...(priority?.number === index + 1 ? { priority: true, expectedResult: priority.expectedResult } : {}),
       source: idea.genieQuestionSources?.[q] ?? 'you',
       kind: detail?.kind ?? null,
       drivesAction: detail?.drivesAction ?? null,
@@ -315,6 +364,7 @@ export function buildStakeholderReviewRequest(idea: Idea): string {
     `Problem: ${idea.spark?.statement || idea.seed}`,
     ...(metric ? [`Success metric: ${metric}`] : []),
     ...(shape ? [`Approach: ${shape.title} (${shape.kind})`] : []),
+    ...priorityLines(idea),
     ...(constraints.length ? [`Constraints: ${constraints.join('; ')}`] : ['Constraints: (none added yet — what should we restrict?)']),
     ...(idea.summary?.pilotSuccess ? [`Pilot bar: ${idea.summary.pilotSuccess}`] : []),
     ...(idea.summary?.killCriterion ? [`Stop if: ${idea.summary.killCriterion}`] : []),
@@ -322,6 +372,6 @@ export function buildStakeholderReviewRequest(idea: Idea): string {
     'Three quick questions:',
     '1. What constraint (PII, auth, compliance, approval) is missing or wrong?',
     '2. Which assumption or scope boundary looks risky?',
-    '3. Would you approve this pilot as framed, or what needs to change?',
+    '3. What would you change before we submit this pilot for approval?',
   ].join('\n');
 }

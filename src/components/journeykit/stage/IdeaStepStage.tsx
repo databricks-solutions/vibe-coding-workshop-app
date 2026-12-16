@@ -8,7 +8,8 @@ import { canReach, hasOutput } from '../engine/reach';
 import { hasBuild } from '../engine/handoff';
 import type { IdeaFlow } from '../engine/useIdeaFlow';
 import type { StepKey } from '../engine/types';
-import { modeOf } from '../modes';
+import { modeOf, SHAPE_KINDS } from '../modes';
+import { isDecisionComparison } from '../ui/decisionScene';
 import { BriefStep } from '../steps/BriefStep';
 import { ClarifyStep } from '../steps/ClarifyStep';
 import { ImpactStep } from '../steps/ImpactStep';
@@ -108,12 +109,15 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
   const stepLoading = loading === viewStep && !streamingBrief;
   const showContent = hasOutput(idea, viewStep) || streamingBrief || (viewStep === 'brief' && !!flow.briefDraft);
 
+  const comparing = viewStep === 'shape' && isDecisionComparison(idea);
+  const savedShape = comparing && idea.shapes?.find(shape => shape.id === idea.chosenShapeId);
+  const continueWith = savedShape ? `Continue with ${SHAPE_KINDS[savedShape.kind].label}` : undefined;
   const canApprove = (() => {
     switch (viewStep) {
       case 'spark': return !!idea.spark?.statement.trim();
       case 'map': return !!idea.map?.placedLeafId;
       case 'clarify': return !!idea.questions?.length && idea.questions.every(q => idea.answers[q.id]) && loading !== 'followup';
-      case 'shape': return !!idea.chosenShapeId;
+      case 'shape': return comparing ? !!savedShape : !!idea.chosenShapeId;
       case 'questions': return !!idea.genieQuestions?.length;
       case 'impact': return !!idea.impact && (!!idea.impact.skipped || idea.impact.questions.every(q => idea.impact!.answers[q.key]));
       case 'brief': return !!idea.brief && !streamingBrief && !approved;
@@ -149,7 +153,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
   return (
     <div className="@container/step min-w-0 space-y-4 wrap-anywhere">
       {!flow.readOnly && <WelcomeBack idea={idea} />}
-      <div className="flex items-center gap-4">
+      <div className={`flex items-center gap-4 ${comparing ? 'mx-auto max-w-[1200px]' : ''}`}>
         <img
           src={STEP_ART[viewStep].image}
           alt=""
@@ -161,8 +165,10 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           <p className="text-ui-2xs font-semibold uppercase tracking-wider text-primary">
             {`${config.phaseLabel} · Step ${index + 1} of ${steps.length}${meta.optional ? ' · Optional' : ''}`}
           </p>
-          <h1 className="text-ui-2xl @2xl/step:text-ui-3xl font-semibold text-foreground text-balance">{meta.hint}</h1>
-          <p className="max-w-[80ch] text-ui-base text-muted-foreground">{subtitle}</p>
+          <h1 className="text-ui-2xl @2xl/step:text-ui-3xl font-semibold text-foreground text-balance">{comparing ? 'How much should AI handle?' : meta.hint}</h1>
+          <p className="max-w-[80ch] text-ui-base text-muted-foreground">
+            {comparing ? 'Select an approach to see who acts and where you step in.' : subtitle}
+          </p>
         </div>
       </div>
 
@@ -263,7 +269,8 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           ) : <StepActions
             canApprove={canApprove}
             requirement={APPROVAL_REQUIREMENT[viewStep]}
-            approveLabel={approved && viewStep === 'brief' ? 'Approved' : config.approveLabel(viewStep, prefilled)}
+            allowEnter={!comparing}
+            approveLabel={continueWith ?? (approved && viewStep === 'brief' ? 'Approved' : config.approveLabel(viewStep, prefilled))}
             onApprove={() => flow.approve(viewStep)}
             onChange={fb => flow.run(viewStep, fb)}
             onChallenge={() => flow.challenge(viewStep)}
@@ -274,7 +281,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
             busy={!!loading && loading !== 'challenge'}
             approved={approved}
             onContinue={onContinue}
-            continueLabel={nextStep ? `Next: ${nextStep.label}` : onContinueAfterBrief ? 'Next: Data' : undefined}
+            continueLabel={approved && continueWith ? continueWith : nextStep ? `Next: ${nextStep.label}` : onContinueAfterBrief ? 'Next: Data' : undefined}
             onBack={onBack}
             backLabel={backLabel}
             showKeyHint={idea.approved.length === 0}

@@ -34,6 +34,7 @@ interface ReadyScreenProps {
   useCase?: ApprovedUseCase | null;
   onBack: () => void;
   onStart: () => void;
+  retryData?: boolean;
   readOnly: boolean;
   /** The build's steps with the chosen add-ons. */
   moments?: Moment[];
@@ -55,13 +56,13 @@ interface ReadyScreenProps {
 export function ReadyScreen({
   progress, idea, onEditIdea, onOpenCase, name, onNameChange, questionCount, dataLabel, blueprint, useCase,
   onBack, onStart, readOnly, moments = MOMENTS, offeredAddOns = [], requiredAddOns = [], addOns = [],
-  onToggleAddOn, buildChecking = false, buildBlocker = null,
+  onToggleAddOn, buildChecking = false, buildBlocker = null, retryData = false,
   priority = null, portfolio = [], onImproveValue, onImproveFeasibility,
   onOpenPriorityIdea,
 }: ReadyScreenProps) {
   const genie = { icon: MessagesSquare, title: 'A Genie your team can chat with', body: 'Ask in plain English, get an answer in seconds.' };
-  const trusted = { icon: ShieldCheck, title: `Trusted answers to your ${questionCount} question${questionCount === 1 ? '' : 's'}`, body: 'Tested and tuned until they come back right.' };
-  const dashboard = { icon: LayoutDashboard, title: 'A dashboard to share', body: 'Built on the same numbers, so charts and Genie always agree.' };
+  const trusted = { icon: ShieldCheck, title: `Test your ${questionCount} question${questionCount === 1 ? '' : 's'}`, body: 'Compare the answers with known examples and tune what’s wrong.' };
+  const dashboard = { icon: LayoutDashboard, title: 'A dashboard to share', body: 'Compare its numbers with Genie using the same metrics.' };
   const app = addOns.includes('copilot')
     ? { icon: AppWindow, title: 'An app your team can work in', body: 'Save decisions, act on recommendations, and ask Genie in the same place.' }
     : addOns.includes('app_view')
@@ -283,9 +284,11 @@ export function ReadyScreen({
       )}
 
       <FadeIn delay={0.25} className="flex flex-col @xl:flex-row @xl:items-center justify-between gap-3">
-        <p className="text-ui-sm text-muted-foreground">Your progress saves automatically.</p>
+        <p className="text-ui-sm text-muted-foreground">{retryData
+          ? 'Applying this source clears saved build instructions, not progress. Recheck your data and generate fresh instructions.'
+          : 'Your progress saves automatically.'}</p>
         <PrimaryButton size="lg" disabled={!name.trim() || readOnly || buildChecking || !!buildBlocker} onClick={onStart}>
-          Start building <ArrowRight className="w-4 h-4" />
+          {retryData ? 'Apply and recheck data' : 'Start building'} <ArrowRight className="w-4 h-4" />
         </PrimaryButton>
       </FadeIn>
     </BuildStep>

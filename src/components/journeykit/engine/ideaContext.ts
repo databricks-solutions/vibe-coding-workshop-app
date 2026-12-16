@@ -100,10 +100,12 @@ export function buildContext(idea: Idea, includeDraftsFor?: StepKey): Record<str
   }
   if (ok('clarify')) {
     ctx.answers = answeredPairs(idea);
+    if (idea.currentWorkflow?.length) ctx.currentWorkflow = idea.currentWorkflow;
     if (idea.workflow && idea.workflow.length >= 2) {
       ctx.workflow = idea.workflow.map(w => ({
         actor: w.actor,
         kind: w.kind,
+        ...(w.aiAction ? { aiAction: w.aiAction } : {}),
         action: w.action,
         ...(w.handoff ? { handoff: w.handoff } : {}),
       }));
@@ -115,6 +117,7 @@ export function buildContext(idea: Idea, includeDraftsFor?: StepKey): Record<str
   }
   if (ok('questions') && idea.genieQuestions?.length) {
     ctx.genieQuestions = idea.genieQuestions;
+    if (idea.priorityTest && idea.genieQuestions.includes(idea.priorityTest.question)) ctx.priorityTest = idea.priorityTest;
     if (idea.questionDetails) {
       const details = Object.fromEntries(
         idea.genieQuestions.filter(q => idea.questionDetails?.[q]).map(q => [q, idea.questionDetails![q]]),
@@ -158,6 +161,7 @@ export function matchingContext(idea: Idea | null | undefined): string {
     uc?.summary,
     owner ? `Decision owner: ${owner}` : uc?.personas?.length && `Personas: ${uc.personas.map(p => `${p.name} (${p.role})`).join(', ')}`,
     uc?.entities?.length && `Data it uses: ${uc.entities.join(', ')}`,
+    idea.priorityTest && idea.genieQuestions?.includes(idea.priorityTest.question) && `Test first: ${idea.priorityTest.question}`,
     ...questionRequirements(idea),
     ...answeredPairs(idea).filter(a => a.answer !== NOT_SURE && !['user', 'nfr', 'scope'].includes(a.dimension)).map(a => `${a.question} ${a.answer}`),
     shape && `Chosen approach: ${shape.title}. ${shape.value}`,

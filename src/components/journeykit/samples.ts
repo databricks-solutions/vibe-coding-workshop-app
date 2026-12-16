@@ -86,14 +86,24 @@ const RETAIL: Idea = {
     scope: 'Place orders automatically; Cover fresh and perishables',
   },
   followupChecked: true,
+  currentWorkflow: [
+    { id: 'retail-today-1', actor: 'Shopper', kind: 'customer', action: 'Finds an empty shelf and asks for help', handoff: 'Reports gap' },
+    { id: 'retail-today-2', actor: 'Store manager', kind: 'persona', action: 'Learns about the shortage after the shelf is empty' },
+  ],
   workflow: [
-    { id: 'retail-1', actor: 'Replenishment analyst', kind: 'persona', action: 'Reviews 48-hour stockout risk board and approves top reorders', handoff: 'Sends order' },
-    { id: 'retail-2', actor: 'Store manager', kind: 'persona', action: 'Receives priority aisle refill list before the morning rush', handoff: 'Stocks shelf' },
-    { id: 'retail-3', actor: 'Shopper', kind: 'customer', action: 'Finds everyday fast movers in stock on the shelf' },
+    {
+      id: 'retail-1', actor: 'Replenishment analyst', kind: 'persona',
+      aiAction: 'Flags items at risk of selling out within 48 hours.',
+      action: 'Decides what to reorder and places the order.', handoff: 'Shares order details',
+    },
+    { id: 'retail-2', actor: 'Store manager', kind: 'persona', action: 'Prioritizes shelves to restock when the order arrives.', handoff: 'Restocks shelves' },
+    { id: 'retail-3', actor: 'Shopper', kind: 'customer', action: 'Finds the item in stock.' },
   ],
   shapes: [
     {
       id: 'insight-stockout-risk-board',
+      aiAction: 'Flags the item before the shelf is empty.',
+      humanAction: 'Decides whether to reorder and how much.',
       kind: 'insight',
       title: 'Stockout Risk Board',
       value: 'Analysts start the day with at-risk items by store on a dashboard and ask Genie why an item is flagged, so orders go out before shelves empty.',
@@ -114,6 +124,8 @@ const RETAIL: Idea = {
     },
     {
       id: 'copilot-replenishment-copilot',
+      aiAction: 'Drafts a suggested reorder for the at-risk item.',
+      humanAction: 'Checks the quantity and accepts or changes it.',
       kind: 'copilot',
       title: 'Replenishment Copilot',
       value: 'An app ranks at-risk items with a suggested order for analysts to approve, with Genie inside it for the why.',
@@ -132,9 +144,11 @@ const RETAIL: Idea = {
     },
     {
       id: 'automation-auto-replenishment-agent',
+      aiAction: 'Routes urgent cases for review when a rule permits it.',
+      humanAction: 'Reviews urgent cases and places any orders.',
       kind: 'automation',
-      title: 'Emergency Reorder Agent',
-      value: 'An agent raises emergency orders for at-risk items within limits and escalates the rest; analysts review in the app and ask Genie about any order.',
+      title: 'Emergency Reorder Triage',
+      value: 'An agent sorts urgent cases into a review queue. Analysts still place every order.',
       valueLever: 'revenue_uplift',
       valueSize: '$$$',
       timeToValue: 'two quarters',
@@ -150,6 +164,10 @@ const RETAIL: Idea = {
     },
   ],
   chosenShapeId: 'insight-stockout-risk-board',
+  priorityTest: {
+    question: 'Which items will run out at my stores in the next 48 hours?',
+    expectedResult: 'Example: flag oat milk with 12 units left, demand of 8 per day and no receipts. That is 36 hours of cover.',
+  },
   genieQuestions: [
     'Which items will run out at my stores in the next 48 hours?',
     'Why is this item flagged at this store?',
@@ -368,8 +386,12 @@ const CPG: Idea = {
   },
   followupChecked: true,
   workflow: [
-    { id: 'cpg-1', actor: 'Key account manager', kind: 'persona', action: 'Drafts next quarter promo mechanic and depth in the planner', handoff: 'Scores ROI' },
-    { id: 'cpg-2', actor: 'RGM analyst', kind: 'persona', action: 'Validates payback score and suggested discount depth', handoff: 'Shares offer' },
+    { id: 'cpg-1', actor: 'Key account manager', kind: 'persona', action: 'Drafts a promotion for next quarter.', handoff: 'Shares draft' },
+    {
+      id: 'cpg-2', actor: 'RGM analyst', kind: 'persona',
+      aiAction: 'Estimates payback from past promotions and suggests a discount.',
+      action: 'Checks the payback estimate and suggested discount.', handoff: 'Shares offer',
+    },
     { id: 'cpg-3', actor: 'Retailer buyer', kind: 'customer', action: 'Agrees a promotion that drives category lift and margin' },
   ],
   shapes: [
@@ -648,8 +670,16 @@ const AIRLINES: Idea = {
   },
   followupChecked: true,
   workflow: [
-    { id: 'air-1', actor: 'Ramp controller', kind: 'persona', action: 'Sees turn at risk 60 minutes ahead with drafted gate swap', handoff: 'Approves swap' },
-    { id: 'air-2', actor: 'Hub duty manager', kind: 'persona', action: 'Clears any escalated gate or ramp crew conflict in one tap', handoff: 'Moves crew' },
+    {
+      id: 'air-1', actor: 'Ramp controller', kind: 'persona',
+      aiAction: 'Flags at-risk turns an hour ahead and swaps gates and ramp crews within agreed limits.',
+      action: 'Reviews the gate and ramp crew changes.',
+    },
+    {
+      id: 'air-2', actor: 'Hub duty manager', kind: 'persona',
+      aiAction: 'Escalates swaps outside the agreed limits.',
+      action: 'Resolves any gate or ramp crew conflicts.', handoff: 'Moves crew',
+    },
     { id: 'air-3', actor: 'Passenger', kind: 'customer', action: 'Boards at the updated gate and departs on time' },
   ],
   shapes: [

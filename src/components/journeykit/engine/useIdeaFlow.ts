@@ -25,6 +25,7 @@ import type {
 } from './types';
 
 type WithAssumptions<T> = T & { assumptions?: string[] };
+type Playback = Pick<Idea, 'workflow' | 'currentWorkflow'>;
 
 export const RECOMMENDED_GENIE_QUESTIONS = 6;
 export const MAX_GENIE_QUESTIONS = 10;
@@ -59,13 +60,14 @@ function resetFrom(idea: Idea, step: StepKey): Partial<Idea> {
   };
   if (after('spark')) patch.spark = undefined;
   if (after('map')) patch.map = undefined;
-  if (after('clarify')) Object.assign(patch, { questions: undefined, answers: {}, followupChecked: false, workflow: undefined });
+  if (after('clarify')) Object.assign(patch, { questions: undefined, answers: {}, followupChecked: false, workflow: undefined, currentWorkflow: undefined });
   if (after('shape')) Object.assign(patch, { shapes: undefined, chosenShapeId: undefined });
   if (after('questions') && idea.genieQuestions) {
     // Questions from the approved use case are the user's starting point, so they survive a reset.
     const kept = idea.genieQuestions.filter(q => idea.genieQuestionSources?.[q] === 'use_case');
     Object.assign(patch, {
       genieQuestions: kept.length ? kept : undefined,
+      priorityTest: undefined,
       genieQuestionSources: Object.fromEntries(kept.map(q => [q, 'use_case'])),
       questionDetails: undefined,
     });
@@ -224,7 +226,7 @@ export function useIdeaFlow(ideaId: string) {
     // When all Clarify questions are answered, "Change something" refines the workflow playback rather than wiping the user's answers.
     if (step === 'clarify' && feedback !== undefined && current.questions?.length && current.questions.every(q => current.answers[q.id])) {
       logDecision(`Refined workflow on ${stepMeta(current, 'clarify').label}: "${feedback}"`);
-      const r = await call<{ workflow?: WorkflowNode[] }>('workflow', 'workflow', buildContext(current, 'clarify'), feedback);
+      const r = await call<Playback>('workflow', 'workflow', buildContext(current, 'clarify'), feedback);
       if (r?.workflow?.length) revise('clarify', { workflow: r.workflow }, 'Refined the workflow');
       return;
     }
@@ -253,7 +255,7 @@ export function useIdeaFlow(ideaId: string) {
     } else if (step === 'clarify') {
       const r = await call<{ questions: ClarifyQuestion[] }>('clarify', 'clarify', ctx, feedback);
       if (!r) return;
-      patch({ questions: r.questions, answers: {}, followupChecked: false, workflow: undefined });
+      patch({ questions: r.questions, answers: {}, followupChecked: false, workflow: undefined, currentWorkflow: undefined });
     } else if (step === 'shape') {
       const r = await call<WithAssumptions<{ options: ShapeOption[] }>>('shape', 'shape', ctx, feedback);
       if (!r) return;
@@ -317,7 +319,7 @@ export function useIdeaFlow(ideaId: string) {
       shape: `Chose approach: ${chosenShape(current)?.title ?? ''}`,
       questions: `Chose ${n} question${n === 1 ? '' : 's'} for Genie`,
       impact: figures ? `Sized business impact: about ${money(figures.value.expected)} a year` : 'Skipped business impact',
-      brief: current.mode === 'insights' ? 'Locked the idea for building' : 'Approved the brief',
+      brief: current.mode === 'insights' ? 'Locked the idea for building' : 'Confirmed the brief',
     };
     markApproved(step, label[step]);
     if (step === 'brief') patch({ revisingFrom: undefined });
@@ -376,15 +378,17 @@ export function useIdeaFlow(ideaId: string) {
     const allDone = current.questions.every(q => answers[q.id]);
     if (allDone && !current.followupChecked) {
       patch({ followupChecked: true });
-      const r = await call<{ followup: ClarifyQuestion | null; workflow?: WorkflowNode[] }>('followup', 'followup', buildContext({ ...current, answers }, 'clarify'));
-      if (r?.workflow?.length) patch({ workflow: r.workflow });
+      const r = await call<Playback & { followup: ClarifyQuestion | null }>('followup', 'followup', buildContext({ ...current, answers }, 'clarify'));
+      if (r?.workflow?.length && !r.followup) patch({ workflow: r.workflow, currentWorkflow: r.currentWorkflow });
       if (r?.followup) patch(i => ({ questions: [...(i.questions ?? []), r.followup!] }));
     } else if (allDone && current.followupChecked && !current.workflow?.length && !readOnly) {
       // Non-blocking background generation if a follow-up question was just answered.
       (async () => {
         try {
-          const r = await apiClient.ideateStep<{ workflow?: WorkflowNode[] }>('workflow', buildContext({ ...current, answers }, 'clarify'));
-          if (r?.workflow?.length) patch({ workflow: r.workflow });
+          const r = await apiClient.ideateStep<Playback>('workflow', buildContext({ ...current, answers }, 'clarify'));
+          if (r?.workflow?.length && !ideaRef.current?.workflow && ideaRef.current?.answers[questionId] === value) {
+            patch({ workflow: r.workflow, currentWorkflow: r.currentWorkflow });
+          }
         } catch {
           // Fail-open: workflow playback is strictly optional.
         }
@@ -394,6 +398,15 @@ export function useIdeaFlow(ideaId: string) {
 
   const updateWorkflow = useCallback((workflow: WorkflowNode[]) => {
     revise('clarify', { workflow }, 'Adjusted the workflow');
+  }, [revise]);
+
+  const updateCurrentWorkflow = useCallback((currentWorkflow: WorkflowNode[]) => {
+    revise('clarify', { currentWorkflow }, 'Corrected how work happens today');
+  }, [revise]);
+
+  const setPriorityTest = useCallback((priorityTest: Idea['priorityTest']) => {
+    if (priorityTest && !ideaRef.current?.genieQuestions?.includes(priorityTest.question)) return;
+    revise('questions', { priorityTest }, priorityTest ? 'Changed the first business test' : 'Removed the first business test');
   }, [revise]);
 
   const validateQuestion = useCallback(async (question: string, existing: string[]) => {
@@ -453,6 +466,7 @@ export function useIdeaFlow(ideaId: string) {
     const added = list.filter(q => !before.includes(q));
     revise('questions', i => ({
       genieQuestions: list,
+      priorityTest: i.priorityTest && list.includes(i.priorityTest.question) ? i.priorityTest : undefined,
       genieQuestionSources: Object.fromEntries(list.map(q => [q, i.genieQuestionSources?.[q] ?? (i.genieAlternates?.includes(q) ? 'ai' : 'you')])),
       questionDetails: Object.fromEntries(list.flatMap(q => i.questionDetails?.[q] ? [[q, i.questionDetails[q]]] : [])),
     }), 'Changed the questions for Genie');
@@ -472,8 +486,9 @@ export function useIdeaFlow(ideaId: string) {
       delete sources[question];
       delete details[question];
       sources[nextText] = source;
-      if (detail) details[nextText] = { ...detail, clearerQuestion: undefined };
-      return { genieQuestions: list, genieQuestionSources: sources, questionDetails: details };
+      if (detail) details[nextText] = { ...detail, clearerQuestion: undefined, expectedResult: undefined };
+      const priorityTest = i.priorityTest?.question === question ? { question: nextText } : i.priorityTest;
+      return { genieQuestions: list, genieQuestionSources: sources, questionDetails: details, priorityTest };
     }, 'Used clearer wording for a Genie question');
   }, [revise]);
 
@@ -588,6 +603,8 @@ export function useIdeaFlow(ideaId: string) {
     setQuestionKind,
     mergeQuestions,
     updateWorkflow,
+    updateCurrentWorkflow,
+    setPriorityTest,
   };
 }
 

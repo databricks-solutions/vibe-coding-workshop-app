@@ -16,8 +16,19 @@ an optional live check; the API and frontend regression suites run offline.
    assisted review or a flagged conflict, never a recommendation to bypass
    sign-off. Complete ROI and check that the quoted figures agree.
 5. Keep ten questions, with the last asking for 48-hour stockout risk. Supply
-   monthly sales only. Expect a data gap, not strong coverage. Remove one
-   question and verify its requirements disappear from setup and evals.
+   monthly sales only. Pin the last question and expect a visible gap even
+   if the other nine match. Remove it and verify its expected result also
+   disappears from setup and evals.
+6. “12 units, 8 sold per day, no incoming deliveries.” Expect 36 hours of
+   cover, below 48. Try a stale count across all three approaches. The same
+   exception should stop each rehearsal without changing the saved choice.
+   Check that a wrong answer leads to tuning, missing data leads to source
+   review, and neither outcome counts as a passed test.
+
+For a builder comparison, alternate which version people try first. Before
+revealing the outcome, ask who acts and what changes with stale data. Give
+them an incorrect 72-hour answer and check whether they spot it. Record
+correct answers, decision time and clicks separately for each version.
 
 For each run, count repeated clarifications, unconfirmed facts presented as
 requirements, lost or changed user questions, and unsupported strong matches.

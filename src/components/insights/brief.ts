@@ -1,6 +1,7 @@
 import type { BlueprintChoice, SourceChoice } from './blueprint/types';
 import { ADD_ON_LABEL, ADD_ON_ORDER, normalizeAddOns, type AddOn } from './recipes';
 import type { ApprovedUseCase } from './usecases/useCaseApi';
+import type { PriorityTest } from '../journeykit';
 
 export type DataSource = 'existing' | 'upload' | 'sample' | 'blueprint';
 
@@ -24,6 +25,7 @@ export interface InsightsBrief {
 /** The shaped idea, written as one labelled line per field above the questions. */
 export interface IdeaBrief {
   headline: string;
+  priorityTest?: PriorityTest;
   problem?: string;
   who?: string;
   action?: string;
@@ -42,6 +44,8 @@ export interface IdeaBrief {
 }
 
 const QUESTIONS_HEADER = 'Questions this should answer:';
+const PRIORITY_HEADER = 'Test first: Q';
+const EXPECTATION_HEADER = 'Expected example (verify independently): ';
 const DATA_HEADER = 'Data:';
 const BLUEPRINT_HEADER = 'Blueprint:';
 const SOURCE_HEADER = 'Governed source:';
@@ -157,6 +161,8 @@ export function composeBrief(b: InsightsBrief): string {
     : b.dataSource === 'existing' && b.dataLocation ? ` (${b.dataLocation})` : '';
   const addOns = normalizeAddOns(b.addOns ?? []);
   const withApp = addOns.includes('copilot') || addOns.includes('app_view');
+  const test = b.idea?.priorityTest;
+  const testIndex = test ? b.questions.indexOf(test.question) : -1;
   const scope = withApp
     ? 'It builds on data that already exists, and adds the app described under Builds; no new pipelines.'
     : 'It builds on data that already exists; no new apps or pipelines.';
@@ -165,6 +171,9 @@ export function composeBrief(b: InsightsBrief): string {
     '',
     ...(addOns.length ? [...addOnLines(addOns), ''] : []),
     ...(b.idea ? [...ideaLines(b.idea), ''] : []),
+    ...(testIndex >= 0 ? [`${PRIORITY_HEADER}${testIndex + 1}`] : []),
+    ...(testIndex >= 0 && test?.expectedResult?.trim()
+      ? [`${EXPECTATION_HEADER}${test.expectedResult.replace(/\s+/g, ' ').trim()}`] : []),
     QUESTIONS_HEADER,
     ...b.questions.map(q => `- ${q}`),
     '',
@@ -274,6 +283,7 @@ function parseBlueprint(line: string, label: string): BlueprintChoice | null {
 
 export interface ParsedBrief {
   questions: string[];
+  priorityTest?: PriorityTest;
   dataSource: DataSource;
   dataLocation: string;
   blueprint: BlueprintChoice | null;
@@ -335,8 +345,12 @@ export function parseBrief(description: string): ParsedBrief {
   }
   const ucLine = lines.find(l => l.startsWith(USE_CASE_HEADER));
   const ideaLine = lines.find(l => l.startsWith(IDEA_HEADER));
+  const indexLine = lines.find(l => l.startsWith(PRIORITY_HEADER));
+  const first = indexLine && questions[Number(indexLine.slice(PRIORITY_HEADER.length)) - 1];
+  const expected = lines.find(l => l.startsWith(EXPECTATION_HEADER))?.slice(EXPECTATION_HEADER.length).trim();
   return {
     questions, dataSource, dataLocation, blueprint, source,
+    ...(first ? { priorityTest: { question: first, ...(expected ? { expectedResult: expected } : {}) } } : {}),
     useCase: ucLine ? parseUseCase(ucLine) : null,
     ideaHeadline: ideaLine ? ideaLine.slice(IDEA_HEADER.length).trim() : '',
     addOns: parseAddOns(lines.find(l => l.startsWith(RECIPE_HEADER))),

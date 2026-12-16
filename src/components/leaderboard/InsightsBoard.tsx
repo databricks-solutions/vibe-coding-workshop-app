@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<InsightsLeaderboardEntry['status'], { label: string; 
   approved: { label: 'In the library', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
   shaping: { label: 'Shaping', cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400' },
   building: { label: 'Building Genie', cls: 'bg-primary/10 text-primary' },
-  live: { label: 'Genie live', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
+  live: { label: 'Build set up', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' },
 };
 
 const SOURCES: { key: Source; label: string }[] = [

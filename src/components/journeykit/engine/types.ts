@@ -148,6 +148,8 @@ export interface WorkflowNode {
   actor: string;
   /** 'persona' (internal team role), 'system' (AI / Databricks surface), or 'customer' (end customer). */
   kind: WorkflowActorKind;
+  /** What AI does before this actor acts in the proposal. Start with a verb, without an "AI" prefix. */
+  aiAction?: string;
   /** One short sentence (under 10 words) of what happens at this step. */
   action: string;
   /** Optional 2-3 word verb on the arrow to the next actor, e.g. "Clicks approve", "Notifies". */
@@ -159,6 +161,9 @@ export type ShapeKind = 'copilot' | 'automation' | 'insight' | 'ask' | 'monitor'
 export interface ShapeOption {
   id: string;
   kind: ShapeKind;
+  aiAction?: string;
+  humanAction?: string;
+  exception?: string;
   title: string;
   value: string;
   valueLever?: ImpactDriver | null;
@@ -336,6 +341,8 @@ export interface CaseSummary {
 export type QuestionKind = 'look_back' | 'track_live' | 'look_ahead' | 'what_to_do';
 
 export interface QuestionDetail {
+  /** Suggested example only; never evidence or a user-confirmed expectation. */
+  expectedResult?: string;
   kind?: QuestionKind;
   drivesAction?: string;
   metrics?: string[];
@@ -415,6 +422,11 @@ export interface IdeaScore {
 /** Insights builds a Genie and dashboard on existing data; Technical builds apps, agents and pipelines. */
 export type BuildTarget = 'insights' | 'technical';
 
+export interface PriorityTest {
+  question: string;
+  expectedResult?: string;
+}
+
 export interface Idea {
   id: string;
   seed: string;
@@ -431,6 +443,7 @@ export interface Idea {
   /** Steps seeded from the use case that the user has not confirmed yet. */
   prefilled?: StepKey[];
   genieQuestions?: string[];
+  priorityTest?: PriorityTest;
   genieQuestionSources?: Record<string, QuestionSource>;
   /** Extra questions the AI suggested that the user can add with one tap. */
   genieAlternates?: string[];
@@ -478,6 +491,7 @@ export interface Idea {
   followupChecked?: boolean;
   /** Optional 2-4 step animated actor-to-customer workflow playback validated in Step 3. */
   workflow?: WorkflowNode[];
+  currentWorkflow?: WorkflowNode[];
   shapes?: ShapeOption[];
   chosenShapeId?: string;
   impact?: Impact;

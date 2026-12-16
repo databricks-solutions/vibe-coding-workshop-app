@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Clock } from 'lucide-react';
 import { getPreviousOutputsForStep } from '../../../utils/stepPreviousOutputs';
 import type { DataSource } from '../brief';
@@ -10,6 +10,7 @@ import type { WorkspaceLinks } from '../types';
 import { ChapterCelebration } from './ChapterCelebration';
 import { ChapterRail } from './ChapterRail';
 import { FinishScreen } from './FinishScreen';
+import type { GenieCheckProps } from './GenieCheck';
 import { GenieCompanion } from './GenieCompanion';
 import { BlueprintInstallBody } from './BlueprintInstallBody';
 import { MomentCard } from './MomentCard';
@@ -19,6 +20,9 @@ import { SetupBody } from './SetupBody';
 interface InsightsStudioProps {
   name: string;
   questions: string[];
+  priorityTest?: GenieCheckProps['priorityTest'];
+  onChangeData?: () => void;
+  retryData?: boolean;
   dataSource: DataSource;
   blueprint?: BlueprintChoice | null;
   /** The build's steps; the core Genie Accelerator list unless add-ons were chosen. */
@@ -45,7 +49,7 @@ const NO_GOLD_TARGET = { catalog: '', schema: '', prefix: '' };
 
 export function InsightsStudio(props: InsightsStudioProps) {
   const {
-    name, questions, dataSource, blueprint, moments = MOMENTS, addOns = [], industry, useCase, sessionId, currentUser, codingAssistant, assistantName,
+    name, questions, priorityTest, onChangeData, dataSource, blueprint, moments = MOMENTS, addOns = [], industry, useCase, sessionId, currentUser, codingAssistant, assistantName,
     links, readOnly, stepPrompts, completedSteps, skippedSteps, onStepPromptGenerated, onCompletedStepsChange, onSkippedStepsChange, onSwitchToTechnical,
   } = props;
   const availability = useTagAvailability();
@@ -55,12 +59,15 @@ export function InsightsStudio(props: InsightsStudioProps) {
   const allDone = firstOpenIdx === -1;
   const reachableUpTo = allDone ? moments.length - 1 : firstOpenIdx;
 
-  const [activeStep, setActiveStep] = useState<number>(() => (allDone ? moments[moments.length - 1].step : moments[firstOpenIdx].step));
-  const [showFinish, setShowFinish] = useState(allDone);
+  const [activeStep, setActiveStep] = useState<number>(() => props.retryData ? 57 : (allDone ? moments[moments.length - 1].step : moments[firstOpenIdx].step));
+  const [showFinish, setShowFinish] = useState(allDone && !props.retryData);
   const [celebrating, setCelebrating] = useState<ChapterId | null>(null);
   const [pendingFinish, setPendingFinish] = useState(false);
   const [schemaUploadReady, setSchemaUploadReady] = useState(() => !!stepPrompts[57]?.trim());
   const topRef = useRef<HTMLDivElement>(null);
+  const companionRef = useRef<HTMLElement>(null);
+  const reduceMotion = useReducedMotion();
+  const sampleData = dataSource !== 'existing';
 
   const foundIdx = moments.findIndex(m => m.step === activeStep);
   const activeIdx = foundIdx === -1 ? 0 : foundIdx;
@@ -70,43 +77,55 @@ export function InsightsStudio(props: InsightsStudioProps) {
   const lockedBy = activeIdx > 0 && !isDone(moments[activeIdx - 1].step) ? moments[activeIdx - 1] : null;
   const minutesLeft = moments.filter(m => !isDone(m.step)).reduce((s, m) => s + m.minutes, 0);
 
-  const goTo = useCallback((step: number) => {
+  const focusTop = useCallback((target: RefObject<HTMLElement | null> = topRef) => {
+    requestAnimationFrame(() => {
+      target.current?.focus({ preventScroll: true });
+      target.current?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' });
+    });
+  }, [reduceMotion]);
+
+  const goTo = useCallback((step: number, moveFocus = true) => {
     setActiveStep(step);
     setShowFinish(false);
-    requestAnimationFrame(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  }, []);
+    if (moveFocus) focusTop();
+  }, [focusTop]);
+
+  const openFinish = useCallback(() => {
+    setShowFinish(true);
+    focusTop();
+  }, [focusTop]);
 
   const closeCelebration = useCallback(() => {
     setCelebrating(null);
     if (pendingFinish) {
       setPendingFinish(false);
-      setShowFinish(true);
-    }
-  }, [pendingFinish]);
+      openFinish();
+    } else focusTop();
+  }, [pendingFinish, openFinish, focusTop]);
 
   /** Moves on once the current step counts as done, celebrating a finished chapter. */
   const advance = useCallback((doneAfter: (step: number) => boolean) => {
     const chapterComplete = momentsIn(moment.chapter, moments).every(m => doneAfter(m.step));
     const next = moments.find(m => !doneAfter(m.step));
     if (chapterComplete) setCelebrating(moment.chapter);
-    if (next) goTo(next.step);
+    if (next) goTo(next.step, !chapterComplete);
     else if (chapterComplete) setPendingFinish(true);
-    else setShowFinish(true);
-  }, [moment, moments, goTo]);
+    else openFinish();
+  }, [moment, moments, goTo, openFinish]);
 
   const markDone = useCallback(() => {
     if (readOnly) return;
     if (isDone(moment.step)) {
       const next = moments.slice(activeIdx + 1).find(m => !isDone(m.step)) ?? moments[activeIdx + 1];
       if (next) goTo(next.step);
-      else setShowFinish(true);
+      else openFinish();
       return;
     }
     const nextSet = new Set(completedSteps);
     nextSet.add(moment.step);
     onCompletedStepsChange(nextSet);
     advance(step => nextSet.has(step) || skippedSteps.has(step));
-  }, [readOnly, isDone, moment, moments, activeIdx, completedSteps, skippedSteps, onCompletedStepsChange, goTo, advance]);
+  }, [readOnly, isDone, moment, moments, activeIdx, completedSteps, skippedSteps, onCompletedStepsChange, goTo, advance, openFinish]);
 
   const skip = useCallback(() => {
     if (readOnly || !onSkippedStepsChange || !moment.optional || isDone(moment.step)) return;
@@ -143,14 +162,22 @@ export function InsightsStudio(props: InsightsStudioProps) {
 
   if (showFinish) {
     return (
-      <FinishScreen
-        name={name}
-        questions={questions}
-        links={links}
-        addOns={addOns}
-        onRevisit={() => goTo(moments[0].step)}
-        onSwitchToTechnical={onSwitchToTechnical}
-      />
+      <div ref={topRef} tabIndex={-1} role="region" aria-label="Decision check" className="min-w-0 scroll-mt-24">
+        <FinishScreen
+          key={JSON.stringify([sessionId, questions, priorityTest, dataSource])}
+          name={name}
+          sessionId={sessionId}
+          questions={questions}
+          priorityTest={priorityTest}
+          sampleData={sampleData}
+          links={links}
+          addOns={addOns}
+          onTune={() => goTo(66)}
+          onChangeData={!readOnly && onChangeData ? onChangeData : () => goTo(57)}
+          onRevisit={() => goTo(moments[0].step)}
+          onSwitchToTechnical={onSwitchToTechnical}
+        />
+      </div>
     );
   }
 
@@ -167,16 +194,28 @@ export function InsightsStudio(props: InsightsStudioProps) {
   const unavailable = !!addOnOf(moment) && availability.loaded && availability.known && !availability.has(tag);
 
   return (
-    <div ref={topRef} className="@container/studio min-w-0 py-2 space-y-5 scroll-mt-24">
+    <div ref={topRef} tabIndex={-1} role="region" aria-label={shownMoment.title} className="@container/studio min-w-0 py-2 space-y-5 scroll-mt-24">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-ui-sm font-semibold uppercase tracking-[0.14em] text-primary">Idea-to-Build</p>
           <h1 className="text-2xl @2xl/studio:text-3xl font-semibold tracking-tight text-foreground wrap-anywhere">{name || 'Your Genie'}</h1>
         </div>
-        <p className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
-          <Clock className="w-3.5 h-3.5" />
-          {minutesLeft === 0 ? 'All done' : `About ${formatMinutes(minutesLeft)} left`}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3">
+          {isDone(62) && (
+            <button type="button" onClick={() => focusTop(companionRef)} className="@5xl/studio:hidden min-h-10 rounded-lg text-ui-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+              Jump to questions
+            </button>
+          )}
+          {allDone ? (
+            <button type="button" onClick={openFinish} className="min-h-10 rounded-lg px-3 text-ui-sm font-medium text-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-primary">
+              Return to decision check
+            </button>
+          ) : (
+            <p className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
+              <Clock className="w-3.5 h-3.5" /> About {formatMinutes(minutesLeft)} left
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="@container rounded-2xl border border-border bg-card/70 backdrop-blur px-3 py-3 @2xl/studio:px-5">
@@ -260,8 +299,18 @@ export function InsightsStudio(props: InsightsStudioProps) {
           )}
         </div>
 
-        <aside className="min-w-0 @5xl/studio:sticky @5xl/studio:top-4 @5xl/studio:max-h-[calc(100dvh-2rem)] @5xl/studio:overflow-y-auto">
-          <GenieCompanion moments={moments} name={name} questions={questions} isDone={isDone} isSkipped={step => skippedSteps.has(step) && !completedSteps.has(step)} genieLink={links.genie} />
+        <aside ref={companionRef} tabIndex={-1} aria-label="Genie questions" className="min-w-0 scroll-mt-24 rounded-3xl focus-visible:outline-2 focus-visible:outline-primary @5xl/studio:sticky @5xl/studio:top-4 @5xl/studio:max-h-[calc(100dvh-2rem)] @5xl/studio:overflow-y-auto">
+          <GenieCompanion
+            moments={moments}
+            name={name}
+            questions={questions}
+            priorityTest={priorityTest}
+            sampleData={sampleData}
+            activeStep={moment.step}
+            isDone={isDone}
+            isSkipped={step => skippedSteps.has(step) && !completedSteps.has(step)}
+            genieLink={links.genie}
+          />
         </aside>
       </div>
 

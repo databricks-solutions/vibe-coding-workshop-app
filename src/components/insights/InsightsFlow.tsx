@@ -123,6 +123,7 @@ function ideaBriefOf(idea: Idea): IdeaBrief {
   const affectedSystems = collectAffectedSystems(idea);
   return {
     headline: idea.title,
+    priorityTest: idea.priorityTest,
     problem: idea.spark?.statement,
     who: answerFor(idea, 'user') ?? who.join(', '),
     action: answerFor(idea, 'functional'),
@@ -178,6 +179,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
   // Looking back at the idea behind a build, or choosing to keep a build its idea has moved on from.
   const [reviewing, setReviewing] = useState(false);
   const [keepCurrent, setKeepCurrent] = useState(false);
+  const [retryData, setRetryData] = useState(false);
   // Add-ons picked on the plan screen; null follows the idea's approach.
   const [addOnChoice, setAddOnChoice] = useState<AddOn[] | null>(null);
   const enabledAddOns = useEnabledAddOns();
@@ -189,6 +191,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
   // an unlinked idea keeps it, so starting the build never loses your place.
   if (isSessionLoaded && seededFor !== sessionId) {
     setSeededFor(sessionId);
+    setRetryData(false);
     setReviewing(false);
     setKeepCurrent(false);
     setAddOnChoice(null);
@@ -367,6 +370,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
   const celebrationOverlay = useIdeaCelebrations(idea, { readOnly, onRaise: editIdea });
 
   const backToBuild = () => {
+    setRetryData(false);
     setReviewing(false);
     setKeepCurrent(true);
   };
@@ -389,6 +393,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
       industryLabel: useCase?.industryLabel ?? industry?.label ?? 'General',
       useCase: useCase?.useCase ?? (toSlug(finalName) || 'insights_genie'),
       useCaseLabel: finalName,
+      resetPrompts: retryData,
       description: composeBrief({
         name: finalName,
         industryLabel: industry?.label ?? (useBlueprint ? blueprint.label : ''),
@@ -473,6 +478,12 @@ function InsightsFlowInner(props: InsightsFlowProps) {
       <InsightsStudio
         name={idea ? fitName(idea.title) || sessionName : sessionName}
         questions={parsed.questions}
+        priorityTest={parsed.priorityTest}
+        retryData={retryData}
+        onChangeData={idea?.lockedAt && !needsBuildUpdate(idea) && !readOnly ? () => {
+          setRetryData(true);
+          openPhase('data');
+        } : undefined}
         dataSource={parsed.dataSource}
         blueprint={parsed.blueprint}
         moments={builtMoments}
@@ -604,6 +615,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
         <Suspense fallback={<PageLoader label="Loading your tables…" />}>
           <SourceScreen
             questions={questions}
+            priorityQuestion={idea?.priorityTest?.question}
             context={ideaText}
             sources={pickedSources}
             initialChoice={source}
@@ -628,6 +640,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
         <Suspense fallback={<PageLoader label="Loading the industry model…" />}>
           <BlueprintScreen
             questions={questions}
+            priorityQuestion={idea?.priorityTest?.question}
             initialSlug={preferredSlug}
             hint={modelHint}
             context={ideaText}
@@ -654,6 +667,7 @@ function InsightsFlowInner(props: InsightsFlowProps) {
         onOpenCase={openCase}
         name={name}
         onNameChange={setName}
+        retryData={retryData}
         questionCount={questions.length}
         dataLabel={usingBlueprint && blueprint
           ? `the ${blueprint.label} industry data model`

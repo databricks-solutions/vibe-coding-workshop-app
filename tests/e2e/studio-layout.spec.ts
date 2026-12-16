@@ -276,6 +276,186 @@ test('review opens the rail once, respects an override and restores the home pre
   await expect(page.getByRole('button', { name: 'Start ideating' })).toBeVisible();
 });
 
+test('the retail comparison keeps both sequences visible and ordered on desktop and phones', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.goto('/ideate/sample-retail');
+  const steps = page.getByRole('navigation', { name: 'Idea steps' });
+  await steps.getByRole('button', { name: /Step 3 of 7/ }).click();
+  const panel = page.getByRole('region', { name: 'How the workflow plays out' });
+  const today = panel.getByRole('region', { name: 'Today' });
+  const proposal = panel.getByRole('region', { name: 'With AI' });
+  await expect(today.getByRole('listitem')).toHaveText([/Shopper.*empty shelf/, /Store manager.*after the shelf is empty/]);
+  await expect(proposal.getByRole('listitem')).toHaveText([/AI flags.*48 hours.*Replenishment analyst.*Decides/, /Store manager/, /Shopper/]);
+  await expect(proposal.getByText(/AI flags/)).toBeVisible();
+  await expect(today.getByText('Shopper')).toBeVisible();
+  expect((await today.boundingBox())!.x).toBeLessThan((await proposal.boundingBox())!.x);
+  await expect.poll(() => proposal.evaluate(el => {
+    const lamp = el.querySelector<HTMLImageElement>('img[src$="ai-lamp.svg"]');
+    return !!lamp?.naturalWidth;
+  })).toBe(true);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(proposal.getByText('Replenishment analyst')).toBeVisible();
+    const upper = (await today.boundingBox())!;
+    expect((await proposal.boundingBox())!.y).toBeGreaterThanOrEqual(upper.y + upper.height - 1);
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await expect(panel.getByRole('button')).toHaveCount(0);
+});
+
+test('the AI signal can be replayed without a baseline or a workflow edit', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/ideate/sample-cpg');
+  await page.getByRole('navigation', { name: 'Idea steps' }).getByRole('button', { name: /Step 3 of 7/ }).click();
+  const panel = page.getByRole('region', { name: 'How the workflow plays out' });
+  await expect(panel.getByText('The problem you described')).toBeVisible();
+  await expect(panel.getByRole('region', { name: 'Today' })).toHaveCount(0);
+  const replay = panel.getByRole('button', { name: 'Replay' });
+  await replay.press('Enter');
+  await replay.press('Enter');
+  await expect(panel.getByText(/AI estimates/)).toBeVisible();
+  await expect.poll(() => panel.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('editing one timeline preserves repeated roles and never labels ordinary automation AI', async ({ page }) => {
+  await page.addInitScript(() => {
+    const manager = { actor: 'Store manager', kind: 'persona' };
+    localStorage.setItem('v2v.ideate.ideas.v1', JSON.stringify([{
+      id: 'test-compare', mode: 'ideate', step: 'clarify', approved: ['spark', 'map'],
+      title: 'Refill shelves', seed: 'Spot shortages', trailSeenAt: new Date().toISOString(),
+      spark: { title: 'Refill shelves', industry: 'Retail', statement: 'Spot shortages' },
+      questions: [{ id: 'who', question: 'Who acts?', options: ['Store manager'] }],
+      answers: { who: 'Store manager' }, followupChecked: true,
+      currentWorkflow: [{ ...manager, id: 'a', action: 'Counts items' }, { ...manager, id: 'b', action: 'Reviews orders' }],
+      workflow: [{ id: 'c', actor: 'Scheduled report', kind: 'system', action: 'Lists items' }, { ...manager, id: 'd', action: 'Reorders items' }],
+    }]));
+  });
+  await page.goto('/ideate/test-compare');
+  const panel = page.getByRole('region', { name: 'How the workflow plays out' });
+  const today = panel.getByRole('region', { name: 'Today' });
+  const aiInput = panel.getByLabel('What AI does before this step', { exact: false });
+  await panel.getByRole('button', { name: /Edit Proposed workflow step 1/ }).click();
+  await expect(aiInput).toHaveCount(0);
+  await panel.getByRole('button', { name: /Edit Proposed workflow step 2/ }).click();
+  await aiInput.fill('Flags shortages.');
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect(panel.getByText('AI flags shortages.')).toBeVisible();
+  await today.getByRole('button', { name: /Edit Today step 2/ }).click();
+  await expect(aiInput).toHaveCount(0);
+  await panel.getByLabel('What happens').fill('Checks open orders');
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect(today.getByRole('listitem')).toHaveText([/Counts items/, /Checks open orders/]);
+  await panel.getByRole('button', { name: /Edit With AI step 2/ }).click();
+  await expect(aiInput).toHaveValue('Flags shortages.');
+  await aiInput.clear();
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect(panel.getByRole('heading', { name: 'Proposed workflow' })).toBeVisible();
+  await expect(panel.getByText('Reorders items')).toBeVisible();
+});
+
+test('a builder can rehearse an exception across approaches without changing the saved decision', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.goto('/ideate/sample-retail');
+  const steps = page.getByRole('navigation', { name: 'Idea steps' });
+  await steps.getByRole('button', { name: /Step 4 of 7/ }).click();
+  const choices = page.getByRole('group', { name: 'Preview an approach' });
+  const scene = page.getByRole('region', { name: 'Decision preview' });
+  await expect(scene.getByRole('button', { name: /Replay|Skip/ })).toHaveCount(0);
+  await expect(choices.getByRole('button')).toHaveCount(3);
+  await expect(choices.getByRole('button', { name: /Insight/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(scene.getByText('Alert', { exact: true })).toBeVisible();
+  await choices.getByRole('button', { name: /Copilot/ }).press('Enter');
+  await expect(scene.getByText('Draft for approval')).toBeVisible();
+  await scene.getByRole('button', { name: 'Try approving' }).click();
+  await expect(scene.getByText('Approval simulated. Nothing submitted.', { exact: true })).toBeVisible();
+  const exception = scene.getByRole('button', { name: 'Try an exception' });
+  await exception.click();
+  await choices.getByRole('button', { name: /Automation/ }).click();
+  await expect(exception).toHaveAttribute('aria-pressed', 'true');
+  await expect(scene.getByText('Needs review. The process stops here.', { exact: true })).toBeVisible();
+  await exception.click();
+  await scene.getByRole('button', { name: 'Try auto-routing for review' }).click();
+  await expect(scene.getByText('Routed to the review queue in this example. No external action.', { exact: true })).toBeVisible();
+  await expect(scene.getByText('Review queue', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sample choice: Insight')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose Automation' })).toHaveCount(0);
+  for (const [width, height] of [[1920, 850], [1440, 900], [1280, 720], [768, 1024], [640, 360], [390, 844], [320, 740]]) {
+    await page.setViewportSize({ width, height });
+    const cards = await choices.getByRole('button').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    expect(cards[0].bottom).toBeLessThanOrEqual(cards[1].top);
+    expect(cards[1].bottom).toBeLessThanOrEqual(cards[2].top);
+    const example = (await scene.boundingBox())!;
+    if (width >= 1280) expect(example.x).toBeGreaterThan(cards[0].right);
+    if (width <= 768) expect(example.y).toBeGreaterThan(cards[2].bottom);
+    expect(await choices.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await scene.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  await page.getByRole('button', { name: 'See Automation in action' }).click();
+  await page.getByRole('button', { name: 'Back to approaches' }).click();
+  await expect(choices.getByRole('button', { name: /Automation/ })).toBeFocused();
+});
+
+test('on a phone the selected handoff plays where the builder can see it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.goto('/ideate/sample-retail');
+  await page.getByRole('navigation', { name: 'Idea steps' }).getByRole('button', { name: /Step 4 of 7/ }).click();
+  const choices = page.getByRole('group', { name: 'Preview an approach' });
+  const scene = page.getByRole('region', { name: 'Decision preview' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await choices.getByRole('button', { name: /Automation/ }).click();
+  await page.getByRole('button', { name: 'See Automation in action' }).click();
+  await expect(scene.getByRole('button', { name: /Skip/ })).toBeInViewport();
+  await expect(scene.getByRole('status')).toContainText('the case stays with the analyst');
+  await expect(scene.getByRole('button', { name: 'Replay' })).toBeVisible();
+});
+
+test('keyboard previews never change the saved brief or continue without explicit selection', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('v2v.ideate.ideas.v1', JSON.stringify([{
+      id: 'compare-options', title: 'Inventory', mode: 'ideate', seed: 'Stock needs review', step: 'shape',
+      approved: ['spark', 'map', 'clarify'], trailSeenAt: new Date().toISOString(),
+      chosenShapeId: 'insight', revision: 7, brief: 'Existing brief',
+      shapes: ['insight', 'copilot', 'automation'].map(kind => ({
+        id: kind, kind, title: `${kind} option`, value: 'Valuable', surfaces: [], effort: 'S',
+        recommended: kind === 'copilot', humanAction: 'Reviews each request from a regional inventory manager before approving anything.',
+      })),
+    }]));
+  });
+  await page.goto('/ideate/compare-options');
+  const choices = page.getByRole('group', { name: 'Preview an approach' });
+  await expect(choices.getByRole('button', { name: /Insight/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('3');
+  await expect(choices.getByRole('button', { name: /Automation/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Continue with Insight' })).toBeVisible();
+  const readSaved = () => page.evaluate(() => JSON.parse(localStorage.getItem('v2v.ideate.ideas.v1')!)[0]);
+  expect(await readSaved()).toMatchObject({ chosenShapeId: 'insight', revision: 7, brief: 'Existing brief' });
+  await page.getByRole('button', { name: 'Choose Automation' }).click();
+  await expect(page.getByRole('button', { name: 'Continue with Automation' })).toBeVisible();
+  expect(await readSaved()).toMatchObject({ chosenShapeId: 'automation' });
+});
+
+test('switching mid-animation cancels the earlier handoff and announces only the current outcome', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/ideate/sample-retail');
+  await page.getByRole('navigation', { name: 'Idea steps' }).getByRole('button', { name: /Step 4 of 7/ }).click();
+  const choices = page.getByRole('group', { name: 'Preview an approach' });
+  const scene = page.getByRole('region', { name: 'Decision preview' });
+  await expect(scene.getByRole('button', { name: 'Replay' })).toBeVisible();
+  await choices.getByRole('button', { name: /Copilot/ }).click();
+  await choices.getByRole('button', { name: /Automation/ }).click();
+  await scene.getByRole('button', { name: /Skip/ }).click();
+  await expect(scene.getByRole('status')).toContainText('Without a routing rule, the case stays with the analyst.');
+  await scene.getByRole('button', { name: 'Replay' }).click();
+  await expect(scene.getByRole('status')).toBeEmpty();
+  await choices.getByRole('button', { name: /Insight/ }).click();
+  await expect(scene.getByRole('status')).toContainText('The AI stops at the alert.');
+  await expect(scene.getByRole('button', { name: 'Replay' })).toBeVisible();
+});
+
 test('a resumed Idea-to-Build session uses the available space without clipping controls', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('sidebar-collapsed', 'false');

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
-import { Archive, ArrowRight, Check, CheckCircle2, ChevronDown, Clock, Copy, Crosshair, Download, FileCode2, FileText, Hammer, History, Loader2, MessageSquareShare, Pencil, Search, Send, ShieldCheck, Shuffle, Sparkles, Target, TriangleAlert } from 'lucide-react';
+import { Archive, ArrowRight, Check, CheckCircle2, ChevronDown, Copy, Download, FileCode2, FileText, Hammer, History, Loader2, MessageSquareShare, Pencil, Search, Send, ShieldCheck, Shuffle, Sparkles, TriangleAlert } from 'lucide-react';
 import { SubmitDialog } from '../ui/SubmitDialog';
 import { ReviewDialog } from '../ui/ReviewDialog';
 import { ApprovalTracker } from '../ui/ApprovalTracker';
@@ -13,9 +13,9 @@ import type { IdeaFlow } from '../engine/useIdeaFlow';
 import { useCopyToClipboard } from '../../../hooks/useCopyToClipboard';
 import { MARKDOWN_COMPONENTS, REMARK_PLUGINS } from '../../MarkdownContent.utils';
 import { briefAsMarkdown, caseFigures, chosenShape, placedLeaf } from '../engine/ideaContext';
-import { buildStakeholderReviewRequest } from '../engine/dlcAssets';
+import { buildStakeholderReviewRequest, collectConstraints, decisionChecks, priorityBenchmark } from '../engine/dlcAssets';
 import { money, units } from '../engine/businessCase';
-import { DIMENSIONS } from '../engine/types';
+import { DIMENSIONS, type ShapeKind } from '../engine/types';
 import { modeOf } from '../modes';
 import { PersonaStack } from '../ui/PersonaChip';
 import { isBuilding, needsBuildUpdate, openBuildHref, startBuildHref, updateBuildHref } from '../engine/handoff';
@@ -26,13 +26,98 @@ import { Scorecard } from '../ui/Scorecard';
 
 const SECTIONS = ['Headline', 'Problem', "Who It's For", 'Chosen Shape', 'Success Metric', 'Scope', 'Top Risks', 'Test Scenarios', 'Open Questions'];
 const INSIGHTS_SECTIONS = ['Headline', 'Problem', "Who It's For", 'Chosen Shape', 'Questions It Will Answer', 'Data It Needs', 'Success Metric', 'Scope', 'Top Risks', 'Open Questions'];
-/** Sections shown before "Show full brief". */
-const PREVIEW_SECTIONS = 2;
 
-/** Splits Markdown at its H2 headings, keeping any preamble with the first part. */
-function splitSections(md: string): string[] {
-  const parts = md.split(/(?=^##\s)/m).filter(p => p.trim());
-  return parts.length ? parts : [md];
+const ROLES: Record<ShapeKind, { ai: string; human: string }> = {
+  insight: { ai: 'Highlight what changed.', human: 'Decide whether to act and what to do.' },
+  copilot: { ai: 'Suggest a next step.', human: 'Review, change or reject the suggestion before acting.' },
+  automation: { ai: 'Check the rules and stop if permission is unclear.', human: 'Set the limits and review exceptions before proceeding.' },
+  ask: { ai: 'Answer questions in Genie.', human: 'Check the answer and decide what to do.' },
+  monitor: { ai: 'Show key measures on a scorecard.', human: 'Review changes and decide when to intervene.' },
+  signal: { ai: 'Flag changes that may need attention.', human: 'Check the signal and decide how to respond.' },
+};
+
+function DecisionSummary({ flow }: { flow: IdeaFlow }) {
+  const idea = flow.idea!;
+  const shape = chosenShape(idea);
+  const test = priorityBenchmark(idea);
+  const { failure, issues } = decisionChecks(idea);
+  const constraints = collectConstraints(idea);
+  const boundaries = constraints.filter(c => /\b(human|manual|approval|approve|supervisor|sign[- ]?off)\b/i.test(c));
+  const extraReview = idea.catalogRef || shape?.policyConflicts?.length || boundaries.length
+    || [idea.seed, idea.spark?.statement, ...constraints].some(c =>
+      c && /\b(pii|phi|sensitive|personal|confidential|regulated|shared|external|public|privacy)\b/i.test(c));
+  const linked = idea.genieQuestions?.filter(q => idea.questionDetails?.[q]?.drivesAction).length ?? 0;
+  const details = [
+    idea.spark?.primaryEntity, shape?.decisionStyle, shape?.cadence,
+    linked ? `${linked} of ${idea.genieQuestions?.length} questions linked to an action` : null,
+  ].filter(Boolean);
+  return (
+    <section aria-label="Decision summary" className="min-w-0 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4 text-ui-sm text-foreground">
+      <dl className="grid gap-x-5 gap-y-3 @2xl/step:grid-cols-2 [&_dt]:mb-1 [&_dt]:font-semibold">
+        <div className="col-span-full">
+          <dt>Today’s problem</dt>
+          <dd>{idea.summary?.problemToday || idea.seed || idea.spark?.statement}</dd>
+        </div>
+        {shape && (
+          <>
+            <div>
+              <dt>Proposed AI role</dt>
+              <dd>{shape.aiAction?.trim() || ROLES[shape.kind]?.ai || 'To be defined.'}</dd>
+            </div>
+            <div>
+              <dt>What stays human</dt>
+              <dd>{shape.humanAction?.trim() || ROLES[shape.kind]?.human || 'To be defined.'}</dd>
+              {boundaries.filter(c => c !== shape.humanAction).map(c => <dd key={c} className="mt-1 font-medium">{c}</dd>)}
+            </div>
+          </>
+        )}
+        <div className="col-span-full rounded-xl border border-primary/20 bg-card px-3 py-2">
+          <dt className="text-primary">Test first{test && ` · Q${test.number}`}</dt>
+          <dd>{test?.question || 'No priority question selected.'}</dd>
+          {test && (
+            <dd className="mt-1 whitespace-pre-wrap text-muted-foreground">
+              Expected result: {test.expectedResult || 'Not specified.'}
+            </dd>
+          )}
+          {!flow.readOnly && (
+            <dd>
+              <button type="button" className="mt-1 rounded py-1 text-ui-xs font-medium text-primary hover:underline focus-visible:outline-2" onClick={() => flow.setViewStep('questions')}>
+                {test ? 'Edit first test' : 'Pick a question (optional)'}
+              </button>
+            </dd>
+          )}
+        </div>
+        <div>
+          <dt>Failure case to try</dt>
+          <dd>{failure || 'No failure case specified. When should a person step in?'}</dd>
+        </div>
+        <div>
+          <dt>Open issues</dt>
+          <dd>
+            {issues[0] || 'No issues recorded.'}
+            {issues.length > 1 && (
+              <details className="mt-1">
+                <summary className="cursor-pointer py-1 text-ui-xs font-medium text-primary">{issues.length - 1} more to review</summary>
+                <ul className="list-disc space-y-1 pl-4">{issues.slice(1).map(issue => <li key={issue}>{issue}</li>)}</ul>
+              </details>
+            )}
+          </dd>
+        </div>
+      </dl>
+      {extraReview && (
+        <p className="mt-3 border-t border-border pt-3 text-muted-foreground">
+          Consider an extra review with the data owner or an affected team before sharing. This doesn’t replace formal approval.
+        </p>
+      )}
+      {flow.ideaStudioVersion === 'v2' && (!!details.length || !!idea.summary?.keyResults?.length) && (
+        <details className="mt-3 border-t border-border pt-2">
+          <summary className="cursor-pointer py-1 font-medium">Decision details and targets</summary>
+          <p className="text-muted-foreground">{details.join(' · ')}</p>
+          {idea.summary?.keyResults?.map(({ kr, target }, index) => <p key={index}>{kr}: {target}</p>)}
+        </details>
+      )}
+    </section>
+  );
 }
 
 export function BriefStep({ flow }: { flow: IdeaFlow }) {
@@ -47,50 +132,14 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
   const [submitOpen, setSubmitOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const canReview = useCanReview();
-  const [fullBrief, setFullBrief] = useState(false);
   const [caseOpen, setCaseOpen] = useState(false);
   const [assetsOpen, setAssetsOpen] = useState(false);
   const { copied: reviewReqCopied, handleCopy: copyReviewReq } = useCopyToClipboard();
   const sectionNames = idea.mode === 'insights' ? INSIGHTS_SECTIONS : SECTIONS;
-  const sections = useMemo(() => splitSections(text), [text]);
-  const collapsed = !streaming && !fullBrief && sections.length > PREVIEW_SECTIONS + 1;
-  const visibleText = collapsed ? sections.slice(0, PREVIEW_SECTIONS + (sections[0].startsWith('##') ? 0 : 1)).join('') : text;
   const openCase = () => (config.mode === 'ideate' && location.pathname.startsWith('/ideate') ? navigate(`/ideate/${idea.id}/business-case`) : setCaseOpen(true));
   const shape = chosenShape(idea);
   const personas = placedLeaf(idea)?.personas ?? [];
   const figures = caseFigures(idea);
-  const detailedQuestions = (idea.genieQuestions ?? []).filter(q => !!idea.questionDetails?.[q]).length;
-  const v2Summary = flow.ideaStudioVersion === 'v2' && (idea.spark?.primaryEntity || shape?.decisionStyle || detailedQuestions > 0) ? (
-    <section className="@container/summary min-w-0 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4" aria-label="Decision-Guided summary">
-      <p className="text-ui-2xs uppercase tracking-wider font-semibold text-primary">Decision-Guided summary · v2</p>
-      <div className="grid gap-2 mt-3 @2xl/summary:grid-cols-3">
-        <div className="rounded-xl border border-border/70 bg-card/70 p-3">
-          <p className="flex items-center gap-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground"><Crosshair className="w-3.5 h-3.5" /> Decision grain</p>
-          <p className="text-ui-sm font-medium text-foreground mt-1">{idea.spark?.primaryEntity || 'Defined in the brief'}</p>
-        </div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-3">
-          <p className="flex items-center gap-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground"><Clock className="w-3.5 h-3.5" /> Decision mode</p>
-          <p className="text-ui-sm font-medium text-foreground mt-1">{[shape?.decisionStyle, shape?.cadence].filter(Boolean).join(' · ') || 'Defined by the chosen approach'}</p>
-        </div>
-        <div className="rounded-xl border border-border/70 bg-card/70 p-3">
-          <p className="flex items-center gap-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground"><Target className="w-3.5 h-3.5" /> Action-linked questions</p>
-          <p className="text-ui-sm font-medium text-foreground mt-1">{detailedQuestions} of {idea.genieQuestions?.length ?? 0} carry action and data guidance</p>
-        </div>
-      </div>
-      {!!idea.summary?.keyResults?.length && (
-        <div className="mt-3 border-t border-primary/15 pt-3">
-          <p className="text-ui-2xs font-semibold uppercase tracking-wider text-muted-foreground">Key Results</p>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {idea.summary.keyResults.map((kr, index) => (
-              <span key={index} className="rounded-lg bg-card border border-border px-2.5 py-1.5 text-ui-xs text-foreground">
-                <strong className="text-primary">{kr.kr}:</strong> {kr.target}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
-  ) : null;
 
   const done = useMemo(() => {
     const heads = (text.match(/^##\s+(.+)$/gm) ?? []).map(h => h.replace(/^##\s+/, '').toLowerCase());
@@ -131,12 +180,12 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
     setTimeout(() => setToast(null), 2500);
   };
 
-  const approved = idea.approved.includes('brief');
-  if (approved && !streaming && !flow.readOnly) {
+  const confirmed = idea.approved.includes('brief');
+  if (confirmed && !streaming && !flow.readOnly) {
     return (
       <div className="relative grid grid-cols-1 items-start gap-4 @6xl/step:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @6xl/step:gap-5">
         <div className="col-span-full min-w-0 space-y-4">
-          {v2Summary}
+          <DecisionSummary flow={flow} />
           <InlineBusinessCase flow={flow} onOpenFull={() => setCaseOpen(true)} />
         </div>
 
@@ -173,7 +222,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
 
         <section className="@container/outcome min-w-0 rounded-2xl border border-primary/25 bg-primary/[0.04] p-4 @2xl/step:p-5 space-y-4" aria-label="Next actions">
           <div>
-            <p className="text-ui-xl font-semibold text-foreground">{canOpenExistingBuild ? 'Your existing build is ready' : reviewApproved ? 'Approved and ready to build' : review?.status === 'pending' ? 'Pending approval' : review?.status === 'changes_requested' ? 'Changes requested' : review?.status === 'rejected' ? 'Not approved yet' : 'Choose what happens next'}</p>
+            <p className="text-ui-xl font-semibold text-foreground">{canOpenExistingBuild ? 'Continue your existing build' : reviewApproved ? 'Revision approved' : review?.status === 'pending' ? 'Pending approval' : review?.status === 'changes_requested' ? 'Changes requested' : review?.status === 'rejected' ? 'Not approved yet' : 'Brief confirmed · not yet approved'}</p>
             <p className="text-ui-sm text-muted-foreground mt-1">
               {canOpenExistingBuild
                 ? 'You can reopen work that was already started. Approval is still required before starting a new build or applying a changed revision.'
@@ -181,11 +230,11 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
                 ? 'The current revision is approved. Server authorization is checked again when you start the build.'
                 : review?.status === 'pending'
                   ? canReview
-                    ? "You're an approver, so you can review this revision and approve it yourself. Building unlocks as soon as it's approved."
-                    : 'An approver is looking at this revision. This page updates the moment they decide.'
+                    ? 'You can review this revision and record your decision.'
+                    : 'This revision is waiting for a reviewer’s decision.'
                   : review?.status === 'changes_requested' || review?.status === 'rejected'
                     ? `${personName(review.reviewer)}: ${review.note || 'Edit the idea using the journey steps, then resubmit the new revision.'}`
-                    : 'Park the idea for later, or submit the one-pager and business case for required approval.'}
+                    : 'Submit the brief and business case for approval, or park the idea for later.'}
             </p>
             {review && review.status !== 'draft' && <ApprovalTracker idea={idea} building={building} size="md" className="mt-4 flex-wrap" />}
           </div>
@@ -267,7 +316,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
             className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-ui-xs font-semibold"
             title={`${money(figures.hard)} hard and ${money(figures.soft)} soft dollars a year. Pilot: ${money(figures.pilot.value)} a year.`}
           >
-            ~{money(figures.value.expected)} a year{figures.rollout ? ` across ${units(figures.rollout.units, figures.rollout.unit)}` : ''}
+            Estimate: ~{money(figures.value.expected)} a year{figures.rollout ? ` across ${units(figures.rollout.units, figures.rollout.unit)}` : ''}
           </span>
         )}
         <PersonaStack names={personas} />
@@ -288,24 +337,21 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
         </div>
       )}
 
-      <div className={`grid grid-cols-1 items-start gap-4 ${v2Summary ? '@5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-5' : ''}`}>
-        <div className="min-w-0 rounded-2xl border border-border bg-card p-4 @2xl/step:p-5">
-          <div className="prose-sm max-w-[85ch]">
-            {text ? (
-              <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{visibleText}</ReactMarkdown>
-            ) : (
-              <p className="flex items-center gap-2 text-ui-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Writing your brief…</p>
-            )}
-            {streaming && text && <span className="inline-block w-2 h-4 bg-primary/70 animate-pulse align-middle" />}
-            {collapsed && (
-              <button onClick={() => setFullBrief(true)} className="mt-4 inline-flex items-center gap-1 text-ui-sm font-medium text-primary hover:underline">
-                Show full brief ({sections.length - PREVIEW_SECTIONS} more sections) <ChevronDown className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+      {!streaming && text && <DecisionSummary flow={flow} />}
+      <details key={streaming ? 'draft' : 'brief'} open={streaming || !text} className="group min-w-0 rounded-2xl border border-border bg-card">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-ui-sm font-medium text-foreground">
+          <FileText className="size-4 text-primary" /> {streaming ? 'Writing your brief…' : 'Full brief'}
+          <ChevronDown className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
+        </summary>
+        <div className="prose-sm max-w-[85ch] border-t border-border p-4">
+          {text ? (
+            <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{text}</ReactMarkdown>
+          ) : (
+            <p className="flex items-center gap-2 text-ui-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Writing your brief…</p>
+          )}
+          {streaming && text && <span className="inline-block w-2 h-4 bg-primary/70 animate-pulse align-middle" />}
         </div>
-        {v2Summary}
-      </div>
+      </details>
 
       {!streaming && idea.brief && (
         <>
@@ -366,7 +412,7 @@ export function BriefStep({ flow }: { flow: IdeaFlow }) {
               <History className="w-4 h-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
               {update
                 ? 'Your answers changed since the build was set up. Update the build to carry them over; the current build keeps working until you do.'
-                : 'Your answers changed since the build was set up. Approve this brief, then update the build. The current build keeps working until you do.'}
+                : 'Your answers changed since the build was set up. Confirm the brief and submit the revision for approval before updating the build.'}
             </p>
           )}
 

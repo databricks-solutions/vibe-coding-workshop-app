@@ -26,6 +26,14 @@ Rules you always follow:
 - Return ONLY a single valid JSON object matching the schema. No prose, no code fences."""
 
 
+WORKFLOW_COMPARISON = """
+"workflow" is a proposal, not today's process. Respect all human approvals and scope limits. Do not assume permission to act.
+Only in "workflow", add optional "ai_action" on the human recipient's node when the builder's idea or answers support a specific AI contribution BEFORE that person acts. Start with a verb and name the signal, draft or recommendation in under 10 words. Keep "action" for what the person does next. Never repeat their action or assign their approval to AI.
+Omit "ai_action" when unsupported, on system nodes and in "current_workflow". Never invent AI involvement or authorization. Keep ordinary automation as a generic system step; do not label it AI or add a separate step for the same contribution.
+Optional additional key "current_workflow": 2 to 4 steps ONLY if the builder explicitly describes today's actual sequence in rawIdea, answers, confirmedIntent.statement, currentWorkflow or feedback. Otherwise omit it entirely. A stated problem, goal, proposed workflow, industry norm or assumed manual task is NOT evidence of today's steps.
+Use the same node schema without "ai_action" and with "evidence" on each current step: a short exact quote from the builder supporting that step. Do not fill gaps or invent baselines, customers or handoffs in current_workflow. Compare the same event. Reuse identical actor names, kinds, order and wording for unchanged work; change only the proposed tasks and handoffs that differ."""
+
+
 STEP_PROMPTS = {
     "spark": """{rules}
 
@@ -113,7 +121,7 @@ Schema:
 
 TASK: Ambiguity sweep and workflow playback.
 1. Ask ONE targeted follow-up only for the most consequential contradiction or gap affecting who acts, what they may do, the deadline or how success is judged. Offer concrete choices that resolve it. Do not repeat a settled question or press for optional ROI estimates. Otherwise set "followup" to null.
-2. Also build "workflow": a 3 or 4 step sequence showing how the workflow happens from trigger to outcome, using the personas from "industryPlacement.personas" and the user's answers.
+2. Also build "workflow": a 3 or 4 step proposal showing how the workflow could happen from trigger to outcome, using the personas from "industryPlacement.personas" and the user's answers.
    - Keep it 100% generic user-flow language: NEVER use platform, database, or product names like "Lakehouse", "Lakebase", "Data Warehouse", "DWH", "Unity Catalog", "Databricks", "Genie", "Dashboard", or "App" as an actor or inside the action text.
    - Focus on human roles (e.g. "Store Manager", "Ramp Controller", "Replenishment Analyst") and the end customer. If an automated trigger or step is needed, use plain everyday words like "Automated alert" or "Smart assistant".
    - Work backwards from the customer: whenever this use case directly or indirectly affects an end customer (shopper, passenger, patient, guest, borrower, client, policyholder), the customer MUST appear as an actor with "kind": "customer" (typically the final step showing how it helps them, or first and last if they trigger it).
@@ -127,7 +135,7 @@ Schema:
 {{
   "followup": {{"dimension": "business", "question": "Short question?", "why": "What the answer decides", "options": ["A", "B", "C"], "recommended": -1}} or null,
   "workflow": [
-    {{"actor": "Replenishment analyst", "kind": "persona", "action": "Sees 48-hour stockout risk and approves top reorders", "handoff": "Sends order"}},
+    {{"actor": "Replenishment analyst", "kind": "persona", "ai_action": "Flags items likely to run out within 48 hours", "action": "Reviews risks and approves top reorders", "handoff": "Sends order"}},
     {{"actor": "Store manager", "kind": "persona", "action": "Receives priority restock list before the morning rush", "handoff": "Refills shelf"}},
     {{"actor": "Shopper", "kind": "customer", "action": "Finds everyday fast-moving items on the shelf", "handoff": ""}}
   ]
@@ -148,7 +156,7 @@ TASK: Build or refine the 3 or 4 step actor workflow showing how this idea plays
 Schema:
 {{
   "workflow": [
-    {{"actor": "Ramp controller", "kind": "persona", "action": "Reviews gate swap flagged 60 minutes ahead", "handoff": "Clicks approve"}},
+    {{"actor": "Ramp controller", "kind": "persona", "ai_action": "Suggests a gate swap 60 minutes ahead", "action": "Reviews the proposed swap", "handoff": "Clicks approve"}},
     {{"actor": "Crew lead", "kind": "persona", "action": "Moves ramp crew to the new gate before arrival", "handoff": "Turns aircraft"}},
     {{"actor": "Passenger", "kind": "customer", "action": "Boards on time and makes tight connection", "handoff": ""}}
   ]
@@ -156,11 +164,13 @@ Schema:
 
     "shape": """{rules}
 
-TASK: Frame three genuinely different ways to deliver this idea. They must differ in who does the work, not just in features.
+TASK: Frame three genuinely different ways to deliver this idea, exactly one of each kind. They must differ in who does the work, not just in features.
 
 - kind "copilot": a human stays in the loop and the AI assists them.
-- kind "automation": an agent acts on its own within guardrails, escalating exceptions.
+- kind "automation": an agent checks rules, acting only with explicit permission, otherwise stopping for human review.
 - kind "insight": people get answers or signals from a Genie space next to an AI/BI dashboard, and act themselves.
+- Rehearse the SAME situation, trigger and people in all three options. Ground it in the builder's answers and workflow. Give distinct "ai_action" and "human_action" phrases (under 12 words each): insight flags a signal and you decide; copilot drafts a suggestion and you review; automation checks permission and you handle exceptions or required approvals. Never imply a real action, unattended payout or approval bypass. A proposed workflow is not permission.
+- "exception": one short condition that would stop the task for human review, e.g. a required input is missing. Use the same condition across options so the comparison stays fair. Omit any unsupported detail; never invent a policy, number or baseline.
 - Evaluate every option against "confirmedIntent.constraints" and any "nfr" / "scope" answers. If an option strains or conflicts with a constraint (for example, autonomous execution when human sign-off is required, or extra data surfaces when PII must stay isolated), list 1 or 2 short conflict notes (under 15 words each) in "policy_conflicts"; otherwise return [].
 - Keep every string field crisp (1 short sentence under 18 words) and at most 2 concise "ask_examples" per option so generation stays fast.
 
@@ -173,6 +183,9 @@ Schema:
   "options": [
     {{
       "kind": "copilot",
+      "ai_action": "What AI would do, starting with a verb",
+      "human_action": "What you still decide or do",
+      "exception": "One concrete condition that stops the task",
       "title": "Short name in the industry's language",
       "value": "One line: what changes for the persona and which money line moves",
       "value_lever": "cost_avoided | revenue_uplift | time_saved",
@@ -333,7 +346,7 @@ TASK: Write the Initiative Brief: a one-page, decision-ready Markdown document b
 Use exactly these sections, in this order, with these H2 headings:
 
 ## Headline
-One press-release style sentence, followed by one short paragraph (PRFAQ style) describing the customer benefit as if it already shipped.
+One sentence and a short paragraph describing the proposed customer benefit. Do not claim deployment or observed results.
 
 ## Problem
 ## Who It's For
@@ -352,6 +365,7 @@ A numbered list of 3. Include any "policyConflicts" flagged on the chosen approa
 
 ## Test Scenarios
 Three scenarios in Given / When / Then form: one happy path and two failure paths. Bold the scenario name.
+If the builder confirmed a "priorityTest", use "priorityTest.question" verbatim in the first scenario and "priorityTest.expectedResult" verbatim when supplied. Treat it as an expectation to verify, not a prediction, measured baseline or passed test. If absent, leave the expected result open for the builder. Never substitute an unconfirmed suggestion from questionDetails. Use the same decision for the failure paths and show where a person must step in.
 
 ## Open Questions
 Bullets. Include any assumption the user has not confirmed.
@@ -463,9 +477,10 @@ TASK: Suggest the plain-English questions business users should be able to ask G
 - For NEW questions only: use the persona's words, name the measure and unit of analysis, and include the relevant time window when known. Each must be testable from business data, end with "?" and be under 16 words.
 - Cover the success metric and a decision the user can actually make. Do not suggest excluded actions or assume data is available. Include a value question when supported. No duplicates or near-duplicates.
 - "alternates": 3 or 4 more good questions, distinct from "questions", that the user can add with one tap. Each covers something the main set does not, such as a breakdown, a trend, or an exception.
+- In "question_details", use "expected_result" only for a question whose answer can be checked against a specific example or explicit rule supplied by the builder. Give the inputs and expected outcome in one short line. Never invent values, baselines or targets, assume records exist, or claim a test passed. Omit the field when unknown.
 
 Schema:
-{{ "questions": ["Which stores missed their sales target last week?"], "alternates": ["How did shrink trend by region this quarter?"] }}"""
+{{ "questions": ["Which stores missed their sales target last week?"], "alternates": ["How did shrink trend by region this quarter?"], "question_details": [{{"question": "Exact question text?", "expected_result": "Optional grounded example"}}] }}"""
 
 SUMMARY_STACK_IDEATE = '- "stack": one short line each for how data arrives, how it is shaped, how it is served, and how people use it, naming Databricks products (Declarative Pipelines, Lakebase, Model Serving, Genie, Databricks App, AI/BI Dashboards). Use "Not needed" for a lane that does not apply.'
 SUMMARY_STACK_INSIGHTS = '- "stack": one short line each. "data": the existing governed tables in Unity Catalog it reads. "shape": the curated views and business definitions (metrics, joins, synonyms) that make answers consistent. "serve": the Genie space, tested on the questions in the context. "use": how the persona uses Genie and the AI/BI Dashboard day to day. Do not mention pipelines, apps, agents, or model serving.'
@@ -511,7 +526,7 @@ Version 2 Decision-Guided additions:
     "workflow": """
 
 Version 2 Decision-Guided additions:
-- Anchor the first step on the early-warning signal and lead time, the middle step(s) on the concrete operational action lever, and the final step on the customer outcome.""",
+- In the proposed "workflow" only, anchor the first step on the early-warning signal and lead time when known, the middle step(s) on the concrete operational action lever, and the final step on the customer outcome.""",
 
     "shape": """
 
@@ -524,8 +539,8 @@ Version 2 Decision-Guided additions:
 
 Version 2 Decision-Guided additions:
 - Cover a natural decision progression across "questions": looking back at patterns ("look_back"), tracking live status ("track_live"), looking ahead at risk ("look_ahead"), and deciding what action to take ("what_to_do"). Include at least one "look_ahead" or "what_to_do" question.
-- Extend the response schema with "question_details", containing exactly one object for each item in "questions", in the same order:
-  {"question": "Exact question text?", "kind": "look_back | track_live | look_ahead | what_to_do", "drives_action": "Short plain-English action lever under 10 words, e.g. Deploy platform staff before peak crowding", "metrics": ["1 or 2 measures needed"], "dimensions": ["2 or 3 grain dimensions needed"]}
+- Include exactly one object per question in "question_details", in the same order. Extend each object with:
+  {"kind": "look_back | track_live | look_ahead | what_to_do", "drives_action": "Short plain-English action lever under 10 words, e.g. Deploy platform staff before peak crowding", "metrics": ["1 or 2 measures needed"], "dimensions": ["2 or 3 grain dimensions needed"]}
 - The final JSON object must therefore contain all three keys: "questions", "alternates", and "question_details".""",
 
     "summary": """
@@ -547,6 +562,8 @@ def build_step_system_prompt(step: str, mode: str = "ideate", version: str = "v1
     template = INSIGHTS_STEP_OVERRIDES.get(step, STEP_PROMPTS[step]) if mode == "insights" else STEP_PROMPTS[step]
     base = template.format(rules=rules_for(mode), value_fields=SHAPE_VALUE_RULES,
                            genie_fields=SHAPE_GENIE_RULES_INSIGHTS if mode == "insights" else SHAPE_GENIE_RULES)
+    if step in ("followup", "workflow"):
+        base += WORKFLOW_COMPARISON
     if version == "v2" and step in V2_STEP_ADDITIONS:
         return base + V2_STEP_ADDITIONS[step]
     return base

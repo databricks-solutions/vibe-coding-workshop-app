@@ -12,6 +12,7 @@ import { useModelPick } from './useModelPick';
 
 interface BlueprintScreenProps {
   questions: string[];
+  priorityQuestion?: string;
   initialSlug: string | null;
   /** Used to pick the closest model when there is no earlier choice. */
   hint: ModelHint;
@@ -158,7 +159,7 @@ const modelCopy = (label: string, catalog: string): ExplorerCopy => ({
   ],
 });
 
-export function BlueprintScreen({ questions, initialSlug, hint, context, initialChoice, progress, onBack, onNext }: BlueprintScreenProps) {
+export function BlueprintScreen({ questions, priorityQuestion, initialSlug, hint, context, initialChoice, progress, onBack, onNext }: BlueprintScreenProps) {
   const catalog = useBlueprintCatalog();
   const modelPick = useModelPick(hint);
   const [slug, setSlug] = useState<string | null>(initialChoice?.slug ?? initialSlug);
@@ -237,6 +238,7 @@ export function BlueprintScreen({ questions, initialSlug, hint, context, initial
       <ModelExplorer
         digest={d}
         questions={questions}
+        priorityQuestion={priorityQuestion}
         context={context}
         initial={initialChoice && initialChoice.slug === d.slug ? { areas: initialChoice.areas, kpis: initialChoice.kpis } : null}
         fitFetcher={blueprintApi.fit}

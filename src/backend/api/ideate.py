@@ -185,6 +185,12 @@ QUESTION_KINDS = {
 }
 
 
+def _phrase(value: Any, limit: int = 120) -> str:
+    """Drop malformed/overlong suggestions instead of cutting off a condition or unit."""
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    return text if len(text) <= limit else ""
+
+
 def _normalize_questions(data: Dict[str, Any], provided: Any) -> Optional[Dict[str, Any]]:
     """Provided questions first and verbatim, then new ones, deduped and capped."""
     out: List[str] = []
@@ -267,6 +273,10 @@ def _normalize_questions(data: Dict[str, Any], provided: Any) -> Optional[Dict[s
             detail_entry["metrics"] = metrics
         if dimensions:
             detail_entry["dimensions"] = dimensions
+        # A fuzzy or positional match is not safe for a specific expected answer.
+        expected = _phrase(item.get("expected_result") or item.get("expectedResult"), 240)
+        if expected and raw_q.rstrip("?").casefold() == canonical.rstrip("?").casefold():
+            detail_entry["expectedResult"] = expected
         if detail_entry:
             details_map[canonical] = detail_entry
 
@@ -277,6 +287,9 @@ def _normalize_questions(data: Dict[str, Any], provided: Any) -> Optional[Dict[s
 
 
 def _context_block(idea: Dict[str, Any], feedback: Optional[str], extra: str = "") -> str:
+    if idea.get("priorityTest"):
+        # Keep the builder's test ahead of bulky generated details when context is clipped.
+        idea = {"priorityTest": idea["priorityTest"], **idea}
     context = json.dumps(idea, ensure_ascii=False, indent=1)
     if len(context) > MAX_CONTEXT_CHARS:
         context = context[:MAX_CONTEXT_CHARS] + "\n...(truncated)"
@@ -733,7 +746,7 @@ def _infer_actor_kind(raw_actor: str, given: str) -> str:
     return "persona"
 
 
-def _normalize_workflow(raw: Any) -> List[Dict[str, Any]]:
+def _normalize_workflow(raw: Any, *, proposed: bool = True) -> List[Dict[str, Any]]:
     """Fail-open normalization for the optional 2-4 step actor workflow."""
     if not isinstance(raw, list):
         return []
@@ -759,6 +772,11 @@ def _normalize_workflow(raw: Any) -> List[Dict[str, Any]]:
             "kind": kind,
             "action": action,
         }
+        if proposed and kind != "system":
+            ai_action = _scrub_workflow_action(_phrase(item.get("ai_action") or item.get("aiAction"), 110))
+            ai_words = re.findall(r"\w+", ai_action.casefold())
+            if ai_words and ai_words != re.findall(r"\w+", action.casefold()):
+                node["aiAction"] = ai_action
         if handoff:
             node["handoff"] = handoff
         steps.append(node)
@@ -768,7 +786,31 @@ def _normalize_workflow(raw: Any) -> List[Dict[str, Any]]:
     return steps
 
 
-def _normalize(step: str, data: Dict[str, Any], idea: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+def _current_workflow(raw: Any, idea: Dict[str, Any], feedback: Optional[str]) -> List[Dict[str, Any]]:
+    """Require a builder quote for every current step. Never splice partial evidence into a new sequence."""
+    if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_WORKFLOW_STEPS:
+        return []
+    intent = idea.get("confirmedIntent")
+    sources = [idea.get("rawIdea"), feedback]
+    if isinstance(intent, dict):
+        sources.append(intent.get("statement"))
+    for field, key in (("answers", "answer"), ("currentWorkflow", "action")):
+        items = idea.get(field)
+        if isinstance(items, list):
+            sources.extend(item.get(key) for item in items if isinstance(item, dict))
+    texts = [" ".join(s.split()).casefold() for s in sources if isinstance(s, str)]
+    for node in raw:
+        if not isinstance(node, dict) or not _phrase(node.get("actor"), 44) or not _phrase(node.get("action"), 110):
+            return []
+        quote = _phrase(node.get("evidence") or node["action"], 300).casefold()
+        if not quote or quote == "not sure yet" or not any(quote in text for text in texts):
+            return []
+    steps = _normalize_workflow(raw, proposed=False)
+    return steps if len(steps) == len(raw) else []
+
+
+def _normalize(step: str, data: Dict[str, Any], idea: Optional[Dict[str, Any]] = None,
+               feedback: Optional[str] = None) -> Optional[Dict[str, Any]]:
     idea = idea or {}
     if step == "questions":
         return _normalize_questions(data, idea.get("providedQuestions"))
@@ -783,20 +825,24 @@ def _normalize(step: str, data: Dict[str, Any], idea: Optional[Dict[str, Any]] =
             if isinstance(q, dict) and q.get("question")
         ]
         return {"questions": questions} if questions else None
-    if step == "followup":
-        f = data.get("followup")
+    if step in ("followup", "workflow"):
+        reply: Dict[str, Any] = {}
         workflow = _normalize_workflow(data.get("workflow"))
-        out_followup: Dict[str, Any] = {"followup": None}
+        if workflow or step == "workflow":
+            reply["workflow"] = workflow
+        current = _current_workflow(data.get("current_workflow") or data.get("currentWorkflow"), idea, feedback)
+        if current:
+            reply["currentWorkflow"] = current
+        if step == "workflow":
+            return reply
+        f = data.get("followup")
+        reply["followup"] = None
         if isinstance(f, dict) and f.get("question"):
             q = _clarify_question({"dimension": "business", **f}, _slug("followup-" + str(f.get("question")), set()))
             q["multi"] = False
             q.pop("maxPicks", None)
-            out_followup["followup"] = {**q, "isFollowup": True}
-        if workflow:
-            out_followup["workflow"] = workflow
-        return out_followup
-    if step == "workflow":
-        return {"workflow": _normalize_workflow(data.get("workflow"))}
+            reply["followup"] = {**q, "isFollowup": True}
+        return reply
     if step == "shape":
         used = set()
         options = []
@@ -835,6 +881,11 @@ def _normalize(step: str, data: Dict[str, Any], idea: Optional[Dict[str, Any]] =
                 opt_entry["decisionStyle"] = decision_style
             if cadence:
                 opt_entry["cadence"] = cadence
+            if kind in SHAPE_KINDS["ideate"]:
+                for src, dest in (("ai_action", "aiAction"), ("human_action", "humanAction"), ("exception", "exception")):
+                    phrase = _phrase(o.get(src) or o.get(dest))
+                    if phrase:
+                        opt_entry[dest] = phrase
             options.append(opt_entry)
         # Do not endorse a conflicting choice when a compatible alternative exists.
         if any(not opt.get("policyConflicts") for opt in options):
@@ -952,7 +1003,7 @@ async def ideate_step(body: IdeateStepRequest, request: Request):
             or (isinstance(completion_tokens, int) and completion_tokens >= int(max_tokens * 0.95))
         )
         parsed = _parse_json(text)
-        normalized = _normalize(body.step, parsed, body.idea) if parsed else None
+        normalized = _normalize(body.step, parsed, body.idea, body.feedback) if parsed else None
         if normalized is not None and body.step == "spark":
             key = normalized.get("catalogIndustry")
             normalized["catalogIndustry"] = key if key in catalog else None

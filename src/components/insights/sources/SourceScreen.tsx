@@ -12,6 +12,7 @@ import { ServicePopover } from '../../ServicePopover';
 
 interface SourceScreenProps {
   questions: string[];
+  priorityQuestion?: string;
   /** The idea in plain text, for matching it to areas and tables. */
   context: string;
   /** catalog.schema ids picked on the data step. */
@@ -185,7 +186,7 @@ function proposedLine(d: BlueprintDigest, kpiId: string): string | null {
   return `${k.id} on ${table?.fqn ?? k.table}: ${measures}${slices ? `; by ${slices}` : ''}`;
 }
 
-export function SourceScreen({ questions, context, sources, initialChoice, certifiedOnly, onCertifiedOnlyChange, progress, onSourcesChange, onBack, onNext }: SourceScreenProps) {
+export function SourceScreen({ questions, priorityQuestion, context, sources, initialChoice, certifiedOnly, onCertifiedOnlyChange, progress, onSourcesChange, onBack, onNext }: SourceScreenProps) {
   const { sources: approved } = useApprovedSources();
   const key = sourceKey(sources);
   const [attempt, setAttempt] = useState(0);
@@ -239,6 +240,7 @@ export function SourceScreen({ questions, context, sources, initialChoice, certi
         key={certifiedOnly ? 'certified' : 'all'}
         digest={d}
         questions={questions}
+        priorityQuestion={priorityQuestion}
         context={context}
         initial={initial}
         fitFetcher={sourcesApi.fit(certifiedOnly)}

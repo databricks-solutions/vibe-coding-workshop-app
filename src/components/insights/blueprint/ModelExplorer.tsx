@@ -78,6 +78,7 @@ export interface MatchSummary {
 interface ModelExplorerProps {
   digest: BlueprintDigest;
   questions: string[];
+  priorityQuestion?: string;
   /** The idea in plain text, for matching it to areas and tables. */
   context: string;
   /** Earlier picks for this same digest; they skip the matching wait. */
@@ -227,7 +228,7 @@ const notesFromFit = (fit: BlueprintFit): Record<string, AreaNote> =>
   Object.fromEntries(fit.areas.map(a => [a.name, { role: a.role, why: a.why, join: a.join }]));
 
 /** The match, map, diagram, KPIs and tables of one digest, with the sticky footer. */
-export function ModelExplorer({ digest: d, questions, context, initial, fitFetcher, copy, footerStatus, sourceFooter, notice, onFinish, onBack }: ModelExplorerProps) {
+export function ModelExplorer({ digest: d, questions, priorityQuestion, context, initial, fitFetcher, copy, footerStatus, sourceFooter, notice, onFinish, onBack }: ModelExplorerProps) {
   const [lens, setLens] = useState<Lens>('map');
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
@@ -343,9 +344,26 @@ export function ModelExplorer({ digest: d, questions, context, initial, fitFetch
   if (matching) return <MatchingState noun={copy.noun} questions={questions.length} />;
 
   const unc = copy.uncovered(uncovered, recipes.length);
+  const firstIndex = priorityQuestion ? questions.indexOf(priorityQuestion) : -1;
+  const first = recipes[firstIndex];
+  const firstMatched = first?.confidence === 'strong' && first.kpi && focus.includes(first.kpi.area)
+    && pinned.includes(first.kpi.id) && fitData?.questions.some(q => q.index === firstIndex && q.kpi === first.kpi?.id);
   return (
     <>
       <div className="space-y-4 @3xl:space-y-6">
+        {first && (
+          <section role="status" className={`rounded-2xl border px-4 py-3 text-ui-sm ${firstMatched ? 'border-primary/30 bg-primary/5' : 'border-amber-500/35 bg-amber-500/5'}`}>
+            <p className="font-semibold text-foreground">Test first · {priorityQuestion}</p>
+            {firstMatched ? (
+              <p>A likely match: {first.kpi?.label}. Verify the answer against your example in Genie.</p>
+            ) : fit.refining ? <p>Checking which data supports this question…</p> : (
+              <>
+                <p>{answeredAt(firstIndex) ? 'Possible match only. Check the selected measures, level of detail and time window.' : 'No match found for your priority question.'} Other matches don’t establish that this question can be answered.</p>
+                <GhostButton onClick={onBack}><ArrowLeft className="size-4" /> Choose other data or practice with samples</GhostButton>
+              </>
+            )}
+          </section>
+        )}
         {(fit.failed || (fitData?.mode === 'tables' && !fit.refining)) && !initial && (
           <FadeIn className="flex items-start gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.05] px-4 py-3">
             <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0 text-amber-500" />

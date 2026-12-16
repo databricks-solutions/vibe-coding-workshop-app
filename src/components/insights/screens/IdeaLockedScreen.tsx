@@ -36,7 +36,7 @@ export function IdeaLockedScreen({ idea, readOnly, onEdit, onOpenCase, onNext, b
           <h1 className="text-3xl @2xl:text-4xl font-semibold tracking-tight text-foreground leading-[1.1]">{idea.title}</h1>
           <p className="max-w-prose text-ui-lg text-muted-foreground leading-relaxed">
             {!build
-              ? 'Your brief is locked in at base camp. Ahead is the build climb: analyze your data, build your solution, and deploy it.'
+              ? 'Your brief is ready. Next, check your data, build a prototype and test it against your questions.'
               : build.changed
                 ? 'Your answers changed since the build was set up. Update the build to carry them into every chapter; the current build keeps working until you do.'
                 : 'Nothing has changed since the build was set up.'}

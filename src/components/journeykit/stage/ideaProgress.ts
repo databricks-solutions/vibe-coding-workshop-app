@@ -1,4 +1,4 @@
-import { Database, Hammer, Rocket } from 'lucide-react';
+import { ClipboardCheck, Database, Hammer } from 'lucide-react';
 import { ideaStepAvailable, ideaStepPoints } from '../../../constants/scoring';
 import { STEP_ART } from '../art';
 import { stepIndex, stepsOf } from '../engine/ideaContext';
@@ -43,9 +43,9 @@ export const BUILD_CLIMB_STEPS: { key: string; label: string; icon: typeof Datab
   },
   {
     key: 'build_deploy',
-    label: 'Deploy',
-    icon: Rocket,
-    detail: 'Test against your benchmark questions, verify end-to-end, and publish the live solution for your team.',
+    label: 'Test the prototype',
+    icon: ClipboardCheck,
+    detail: 'Compare answers with your examples. Fix gaps before handing the prototype over for release review.',
     minutes: 10,
   },
 ];

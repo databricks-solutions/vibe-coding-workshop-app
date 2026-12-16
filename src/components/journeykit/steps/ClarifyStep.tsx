@@ -9,6 +9,7 @@ import { NOT_SURE } from '../engine/types';
 export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
   const idea = flow.idea!;
   const questions = idea.questions ?? [];
+  const problem = idea.spark?.statement || idea.seed;
   const firstOpen = questions.findIndex(q => !idea.answers[q.id]);
   const [editing, setEditing] = useState<number | null>(null);
 
@@ -77,14 +78,21 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
       )}
 
       {!q && flow.loading !== 'followup' && (
-        <div className="space-y-4 animate-slide-up-fade">
-          {idea.workflow && idea.workflow.length >= 2 && (
+        <div className="min-w-0 space-y-4">
+          {idea.workflow && idea.workflow.length >= 2 ? (
             <WorkflowPlayback
               workflow={idea.workflow}
+              currentWorkflow={idea.currentWorkflow}
+              problem={problem}
               readOnly={flow.readOnly}
-              decisionGuided={flow.ideaStudioVersion === 'v2'}
+              headline={idea.id === 'sample-retail' ? 'Spot the shortage before the shopper does' : undefined}
               onChange={flow.updateWorkflow}
+              onCurrentChange={flow.updateCurrentWorkflow}
             />
+          ) : problem && (
+            <p className="text-ui-sm text-muted-foreground [overflow-wrap:anywhere]">
+              <span className="font-semibold text-foreground">The problem you described: </span>{problem}
+            </p>
           )}
           <div className="space-y-2">
             <p className="text-ui-2xs uppercase tracking-wider font-semibold text-emerald-400">All set. Here's what you told me</p>

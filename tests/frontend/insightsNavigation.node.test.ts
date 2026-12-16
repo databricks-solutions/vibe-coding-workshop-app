@@ -23,12 +23,13 @@ test('Ideate-to-Insights handoff shows ClimbRoute on IdeaLockedScreen with Base 
   assert.match(locked, /<ClimbRoute/);
   assert.match(locked, /steps=\{ideaLockedClimbSteps\(idea\)\}/);
   assert.match(locked, /campKey="brief"/);
-  assert.match(locked, /analyze your data, build your solution, and deploy it/i);
+  assert.match(locked, /check your data, build a prototype and test it against your questions/i);
 
   const progress = readFileSync(new URL('../../src/components/journeykit/stage/ideaProgress.ts', import.meta.url), 'utf-8');
   assert.match(progress, /Analyze your data/);
   assert.match(progress, /label: 'Build'/);
-  assert.match(progress, /label: 'Deploy'/);
+  assert.match(progress, /label: 'Test the prototype'/);
+  assert.doesNotMatch(progress, /publish the live solution/i);
   assert.match(progress, /Next climb:/);
 
   const steps = STEPS.map(s => ({ key: s.key, label: s.label, icon: (() => null) as never, state: 'done' as const, optional: s.optional }));

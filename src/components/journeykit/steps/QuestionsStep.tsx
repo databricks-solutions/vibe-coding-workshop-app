@@ -24,14 +24,14 @@ export function QuestionsStep({ flow }: { flow: IdeaFlow }) {
       <aside className="@container/guidance @5xl/step:order-last min-w-0 space-y-2 rounded-2xl border border-border bg-secondary/30 p-4 animate-fade-in">
         <p className="text-ui-lg font-semibold text-foreground leading-snug">Which business questions should your product answer on day one?</p>
         <p className="flex items-start gap-1.5 text-ui-xs text-muted-foreground">
-          <Info className="w-3 h-3 mt-0.5 shrink-0" /> These become the evaluation test set for your product, and they decide which data it needs.
+          <Info className="w-3 h-3 mt-0.5 shrink-0" /> These questions guide the data search and give you a way to check the answers.
         </p>
         <p className="max-w-prose text-ui-base text-muted-foreground">
           {fromUseCase > 0
-            ? `${fromUseCase} came from your use case${suggested ? ` and ${suggested} are recommended` : ''}. Keep, edit, or add your own. Aim for 3 to 6.`
+            ? `${fromUseCase} came from your use case${suggested ? ` and ${suggested} are recommended` : ''}. Keep the ones that matter or add your own.`
             : suggested > 0
-              ? `${suggested} recommended to start. Remove any that miss, tap one below to swap in, or add your own. Aim for 3 to 6.`
-              : 'Plain-English questions business users need answered. Keep the ones that matter, edit freely, aim for 3 to 6.'}
+              ? `${suggested} recommended to start. Remove any that miss or add your own.`
+              : 'Use the words people would use to ask a colleague.'}
         </p>
         {flow.ideaStudioVersion === 'v2' && (
           <div className="border-t border-border pt-3">
@@ -57,6 +57,9 @@ export function QuestionsStep({ flow }: { flow: IdeaFlow }) {
           max={MAX_GENIE_QUESTIONS}
           sources={idea.genieQuestionSources}
           details={flow.ideaStudioVersion === 'v2' ? idea.questionDetails : undefined}
+          priorityTest={idea.priorityTest}
+          onPriorityChange={flow.readOnly ? undefined : flow.setPriorityTest}
+          suggestedResult={idea.priorityTest && idea.questionDetails?.[idea.priorityTest.question]?.expectedResult}
           validating={flow.validatingQuestions}
           onUseClearer={flow.replaceGenieQuestion}
           onKindChange={flow.setQuestionKind}

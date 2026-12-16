@@ -6,6 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
 import type { Idea } from '../../src/components/journeykit/engine/types.ts';
 
@@ -33,7 +35,7 @@ type IdeaContextModule = typeof import('../../src/components/journeykit/engine/i
 type HandoffModule = typeof import('../../src/components/journeykit/engine/handoff.ts');
 type BriefModule = typeof import('../../src/components/insights/brief.ts');
 
-const { buildDlcAssets, buildStakeholderReviewRequest, collectConstraints, collectAffectedSystems } =
+const { buildDlcAssets, buildStakeholderReviewRequest, collectConstraints, collectAffectedSystems, decisionChecks } =
   await load<DlcAssetsModule>('src/components/journeykit/engine/dlcAssets.ts');
 const { buildZipBytes } = await load<ZipModule>('src/components/journeykit/engine/zip.ts');
 const { buildContext, clarityByDimension, matchingContext, questionRequirements } = await load<IdeaContextModule>('src/components/journeykit/engine/ideaContext.ts');
@@ -170,6 +172,94 @@ test('buildDlcAssets produces the 4 AI-DLC files with intent, constraints, confl
   assert.equal(evals.testScenarios[0].name, 'Happy path');
 });
 
+test('the pinned question keeps its benchmark ID and only its explicit expectation is exported', () => {
+  const question = sampleIdea.genieQuestions![1];
+  const idea: Idea = {
+    ...sampleIdea,
+    priorityTest: { question, expectedResult: 'Only claim 42 is overdue.' },
+    questionDetails: { [question]: { expectedResult: 'Unconfirmed example' } },
+    shapes: [{ ...sampleIdea.shapes![0], aiAction: 'Draft a reply.', humanAction: 'Check it before sending.' }],
+  };
+  const [intent, spec, agents, raw] = buildDlcAssets(idea).map(a => a.content);
+  for (const text of [intent, spec, agents, buildStakeholderReviewRequest(idea)]) {
+    assert.ok(text.includes(`Test first (Q2): ${question}`));
+    assert.match(text, /Expected result: Only claim 42 is overdue\./);
+    assert.doesNotMatch(text, /Unconfirmed example/);
+  }
+  assert.match(spec, /Human responsibility: Check it before sending\./);
+  const { genieBenchmarks } = JSON.parse(raw);
+  assert.equal(genieBenchmarks[0].id, 'eval-q-1');
+  assert.equal(genieBenchmarks[0].question, sampleIdea.genieQuestions![0]);
+  assert.equal(genieBenchmarks[0].priority, undefined);
+  assert.equal(genieBenchmarks[1].id, 'eval-q-2');
+  assert.equal(genieBenchmarks[1].question, question);
+  assert.equal(genieBenchmarks[1].priority, true);
+  assert.equal(genieBenchmarks[1].expectedResult, idea.priorityTest!.expectedResult);
+});
+
+test('a pin without an expected result never adopts a suggestion; stale or cleared pins disappear', () => {
+  const question = sampleIdea.genieQuestions![1];
+  const idea: Idea = { ...sampleIdea, questionDetails: { [question]: { expectedResult: 'Unconfirmed example' } } };
+  const pinned = buildDlcAssets({ ...idea, priorityTest: { question } });
+  assert.equal(JSON.parse(pinned[3].content).genieBenchmarks[1].priority, true);
+  for (const file of pinned) assert.doesNotMatch(file.content, /Unconfirmed example|expectedResult|Expected result/);
+  for (const priorityTest of [undefined, { question: 'Removed question', expectedResult: 'Stale answer' }]) {
+    assert.deepEqual(buildDlcAssets({ ...idea, priorityTest }), buildDlcAssets(idea));
+  }
+});
+
+test('decision checks show a failure from the brief and unresolved issues, not a successful scenario', () => {
+  assert.equal(decisionChecks(sampleIdea).failure, undefined);
+  const idea = {
+    ...sampleIdea,
+    brief: `${sampleIdea.brief}
+**Missing status:**
+Given no claim status, when asked, then route to the handler.
+
+## Open Questions
+- Who checks the source?`,
+  };
+  const { failure, issues } = decisionChecks(idea);
+  assert.equal(failure, 'Given no claim status, when asked, then route to the handler.');
+  assert.ok(issues.includes('Who checks the source?'));
+  assert.ok(issues.includes('Ensure portal never caches raw claim notes'));
+  assert.ok(!issues.includes('Existing SSO token carries policy ID.'));
+});
+
+test('the question editor shows one blank optional field and keeps a suggested answer separate', async () => {
+  const { QuestionListEditor } = await load<typeof import('../../src/components/journeykit/ui/QuestionListEditor.tsx')>(
+    'src/components/journeykit/ui/QuestionListEditor.tsx',
+  );
+  const questions = sampleIdea.genieQuestions!;
+  const render = (priorityTest?: Idea['priorityTest']) => renderToStaticMarkup(createElement(QuestionListEditor, {
+    questions, priorityTest, max: 10, onChange: () => {}, onPriorityChange: () => {}, suggestedResult: 'Suggested example',
+  }));
+  assert.doesNotMatch(render(), /textarea|Suggested example/);
+  const pinned = render({ question: questions[1] });
+  assert.equal(pinned.match(/aria-pressed="true"/g)?.length, 1);
+  assert.match(pinned, /<textarea[^>]*><\/textarea>/);
+  assert.match(pinned, /Use example/);
+  const saved = render({ question: questions[1], expectedResult: 'My expectation' });
+  assert.match(saved, /<textarea[^>]*>My expectation<\/textarea>/);
+  assert.doesNotMatch(saved, /Suggested example/);
+});
+
+test('workflow context keeps the AI warning with its recipient and leaves today unchanged', async () => {
+  const { sampleById } = await load<typeof import('../../src/components/journeykit/samples.ts')>(
+    'src/components/journeykit/samples.ts',
+  );
+  const retail = sampleById('sample-retail')!;
+  const context = buildContext(retail);
+  assert.deepEqual(context.currentWorkflow, retail.currentWorkflow);
+  assert.ok(retail.currentWorkflow!.every(node => !('aiAction' in node)));
+  const [analyst, manager, shopper] = context.workflow as NonNullable<Idea['workflow']>;
+  assert.equal(analyst.actor, 'Replenishment analyst');
+  assert.equal(analyst.aiAction, 'Flags items at risk of selling out within 48 hours.');
+  assert.match(analyst.action, /Decides what to reorder/);
+  assert.ok(!('aiAction' in manager) && !('aiAction' in shopper));
+  assert.equal(buildContext({ ...retail, approved: [] }).workflow, undefined);
+});
+
 test('selected owner and active question details survive setup, matching and export', () => {
   const question = 'Which SKUs will run out within 48 hours?';
   const idea: Idea = {
@@ -200,6 +290,23 @@ test('selected owner and active question details survive setup, matching and exp
     assert.match(output, /Inventory/);
     assert.doesNotMatch(output, /Status call count|Prioritize top call drivers/);
   }
+});
+
+test('a priority question survives the build snapshot without reordering or retaining removed questions', () => {
+  const questions = sampleIdea.genieQuestions!;
+  const priorityTest = { question: questions[1], expectedResult: 'Only claim C42 is overdue.' };
+  const idea = { ...sampleIdea, priorityTest };
+  assert.deepEqual(buildContext(idea).priorityTest, priorityTest);
+  assert.ok(matchingContext(idea).includes(`Test first: ${questions[1]}`));
+  const brief = { name: 'Claims', industryLabel: 'Insurance', dataSource: 'existing' as const,
+    dataLocation: 'claims.gold', questions, idea: { headline: idea.title, priorityTest } };
+  const snapshot = parseBrief(composeBrief(brief));
+  assert.deepEqual(snapshot.questions, questions);
+  assert.deepEqual(snapshot.priorityTest, priorityTest);
+  const remaining = questions.slice(0, 1);
+  assert.equal(parseBrief(composeBrief({ ...brief, questions: remaining })).priorityTest, undefined);
+  assert.equal(buildContext({ ...idea, genieQuestions: remaining }).priorityTest, undefined);
+  assert.equal(parseBrief(composeBrief({ ...brief, idea: undefined })).priorityTest, undefined);
 });
 
 test('buildZipBytes emits valid PKZIP local headers, central directory, and EOCD', () => {

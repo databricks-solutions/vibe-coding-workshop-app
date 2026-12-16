@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { BadgeCheck, CornerDownLeft, Loader2, Plus, Sparkles, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { BadgeCheck, CornerDownLeft, Loader2, Pin, Plus, Sparkles, X } from 'lucide-react';
 import { VoiceTextarea } from './VoiceTextarea';
-import type { QuestionDetail, QuestionKind, QuestionSource } from '../engine/types';
+import type { Idea, QuestionDetail, QuestionKind, QuestionSource } from '../engine/types';
 
 const KIND_BADGE: Record<QuestionKind, { label: string; className: string }> = {
   look_back: { label: 'Look back', className: 'bg-secondary text-muted-foreground' },
@@ -39,6 +39,10 @@ interface QuestionListEditorProps {
   sources?: Record<string, QuestionSource>;
   /** Optional decision metadata per question (v2). */
   details?: Record<string, QuestionDetail>;
+  priorityTest?: Idea['priorityTest'];
+  onPriorityChange?: (test: Idea['priorityTest']) => void;
+  /** Example for the pinned question only. Never used as the input's default value. */
+  suggestedResult?: string;
   /** One-tap additions shown under the list. */
   suggestions?: string[];
   /** Heading above the one-tap additions. */
@@ -52,12 +56,14 @@ interface QuestionListEditorProps {
 /** Numbered, animated list of plain-English questions with voice input. */
 export function QuestionListEditor({
   questions, onChange, max, sources = {}, details, suggestions = [], suggestionsLabel, autoFocus = false,
-  validating = new Set(), onUseClearer, onKindChange,
+  validating = new Set(), onUseClearer, onKindChange, priorityTest, onPriorityChange, suggestedResult,
 }: QuestionListEditorProps) {
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(autoFocus || questions.length === 0);
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const resultRef = useRef<HTMLTextAreaElement>(null);
+  const reduceMotion = useReducedMotion();
   const full = questions.length >= max;
   const open = suggestions.filter(s => !questions.includes(s));
 
@@ -71,10 +77,9 @@ export function QuestionListEditor({
     const incoming = text
       .split('\n')
       .map(s => s.replace(/^[-*\d.)\s]+/, '').trim())
-      .filter(Boolean)
-      .filter(q => !questions.includes(q));
+      .filter(q => q && !questions.includes(q));
     if (incoming.length === 0) return;
-    onChange([...questions, ...incoming].slice(0, max));
+    onChange([...questions, ...new Set(incoming)].slice(0, max));
   };
 
   const commitDraft = () => {
@@ -93,15 +98,16 @@ export function QuestionListEditor({
             const tag = SOURCE_TAG[sources[q] ?? 'you'];
             const detail = details?.[q];
             const kindBadge = detail?.kind ? KIND_BADGE[detail.kind] : undefined;
+            const pinned = priorityTest?.question === q;
             return (
               <motion.div
                 key={q}
-                layout
-                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                layout={reduceMotion ? false : 'position'}
+                initial={reduceMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 24, transition: { duration: 0.18 } }}
+                exit={reduceMotion ? undefined : { opacity: 0, x: 24, transition: { duration: 0.18 } }}
                 transition={{ duration: 0.25 }}
-                className={`group flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-[0_1px_0_rgba(0,0,0,0.02)] ${sources[q] === 'ai' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-border bg-card'}`}
+                className={`flex flex-wrap items-start gap-x-3 rounded-2xl border px-4 py-3 shadow-[0_1px_0_rgba(0,0,0,0.02)] ${pinned ? 'border-primary/50 bg-primary/[0.04]' : sources[q] === 'ai' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-border bg-card'}`}
               >
                 <span className="flex items-center justify-center w-7 h-7 mt-0.5 rounded-full bg-primary/10 text-primary text-ui-sm font-semibold shrink-0">{i + 1}</span>
                 <div className="flex-1 min-w-0">
@@ -138,6 +144,18 @@ export function QuestionListEditor({
                       ))}
                     </div>
                   )}
+                  {onPriorityChange && (
+                    <button
+                      type="button"
+                      aria-pressed={pinned}
+                      aria-label={`Test this first: question ${i + 1}${pinned ? ' (clear priority)' : ''}`}
+                      onClick={() => onPriorityChange(pinned ? undefined : { question: q })}
+                      className={`mt-1 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-ui-xs font-medium hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary ${pinned ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-primary'}`}
+                    >
+                      <Pin aria-hidden="true" className="size-3.5 shrink-0" fill={pinned ? 'currentColor' : 'none'} />
+                      {pinned ? 'Test this first · Clear' : 'Test this first'}
+                    </button>
+                  )}
                 </div>
                 {kindBadge && (onKindChange ? (
                   <select
@@ -157,12 +175,49 @@ export function QuestionListEditor({
                   </span>
                 )}
                 <button
+                  type="button"
                   onClick={() => onChange(questions.filter(x => x !== q))}
-                  className="p-1.5 rounded-lg text-muted-foreground/60 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-secondary hover:text-foreground transition-all shrink-0"
+                  className="p-2 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary shrink-0"
                   aria-label={`Remove question ${i + 1}`}
                 >
                   <X className="w-4 h-4" />
                 </button>
+                {pinned && !onPriorityChange && (
+                  <p className="mt-2 basis-full text-ui-sm text-muted-foreground">
+                    <strong className="text-primary">Test this first</strong>
+                    {priorityTest.expectedResult && ` · Expected result: ${priorityTest.expectedResult}`}
+                  </p>
+                )}
+                {pinned && onPriorityChange && (
+                  <div className="mt-2 min-w-0 basis-full">
+                    <label className="block text-ui-sm font-medium text-foreground">
+                      I’d trust the answer if… <span className="font-normal text-muted-foreground">(optional)</span>
+                      <textarea
+                        ref={resultRef}
+                        rows={2}
+                        value={priorityTest.expectedResult ?? ''}
+                        onChange={e => onPriorityChange({ question: q, expectedResult: e.target.value || undefined })}
+                        placeholder="Describe a known example and the result you expect."
+                        className="mt-1 block w-full resize-y rounded-xl border border-border bg-card px-3 py-2 font-normal placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                      />
+                    </label>
+                    {suggestedResult?.trim() && !priorityTest.expectedResult?.trim() && (
+                      <div className="mt-1 text-ui-xs text-muted-foreground">
+                        Example: {suggestedResult}{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onPriorityChange({ question: q, expectedResult: suggestedResult });
+                            resultRef.current?.focus();
+                          }}
+                          className="min-h-8 rounded px-1 font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          Use example
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </motion.div>
             );
           })}
