@@ -46,7 +46,7 @@ export const STEPS: StepMeta[] = [
   { key: 'shape', label: 'Pick an approach', hint: 'Three ways to bring it to life', detail: 'Compare three ways to build it, with the effort and value of each, and pick one.', minutes: 2 },
   { key: 'questions', label: 'Business questions', hint: 'What business questions should this answer?', detail: 'List the core business questions your product must answer. Your solution is tested on them.', minutes: 2 },
   { key: 'impact', label: 'ROI & business value', hint: 'Estimate your ROI & business impact', detail: 'Optional. Size the expected annual ROI, payback period, and value drivers for your business case.', optional: true, minutes: 2 },
-  { key: 'brief', label: 'Your brief', hint: 'Your decision-ready one-pager', detail: 'Everything you decided, on one page you can share and submit for approval.', minutes: 2 },
+  { key: 'brief', label: 'Your brief', hint: 'Review your brief', detail: 'Check your decisions and confirm the brief before sharing it.', minutes: 2 },
 ];
 
 export const INSIGHTS_STEPS: StepMeta[] = [

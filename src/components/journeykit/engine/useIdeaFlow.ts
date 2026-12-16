@@ -201,7 +201,8 @@ export function useIdeaFlow(ideaId: string) {
       { idea: buildContext(current), feedback, current_brief: priorBrief },
       chunk => { text += chunk; setBriefDraft(text); },
       () => { setLoading(null); if (text) patch({ brief: text, gaps: undefined }); },
-      err => { setLoading(null); setError(err); if (text) patch({ brief: text }); },
+      // Partial text remains a preview, never a confirmable or submittable brief.
+      err => { setLoading(null); setError(err); },
     );
   }, [patch, readOnly]);
 

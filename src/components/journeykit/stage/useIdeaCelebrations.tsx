@@ -13,9 +13,8 @@ const rankAgainst = (ideaId: string) => () =>
   apiClient.insightsLeaderboard({ limit: 100 }).then(rows => rows.filter(r => r.idea_id !== ideaId).map(r => r.total));
 
 /**
- * Celebrates an idea's progress with the workshop's own celebration: a points pop per stop,
- * the milestone modal at each camp, and the scorecard at the top. Host it where the flow
- * stays mounted, since Insights leaves the idea screen as soon as the brief is locked.
+ * Celebrate steps and camps in both flows. Ideate shows the scorecard inline;
+ * Insights needs a milestone overlay because it leaves the brief for the build.
  */
 export function useIdeaCelebrations(idea: Idea | undefined, { readOnly = false, onRaise }: { readOnly?: boolean; onRaise?: (step: StepKey) => void } = {}) {
   const { celebrate, clear, overlay } = useCelebration({ disabled: readOnly || !idea || !!idea.sample });
@@ -39,10 +38,11 @@ export function useIdeaCelebrations(idea: Idea | undefined, { readOnly = false, 
     const points = ideaStepPoints(idea, step);
     const phase = getCompletedIdeaPhase({ mode: idea.mode, approved: before.approved }, step);
     const total = calculateIdeaScore(idea).total;
-    const trail = modeOf(idea).trail;
-    const raise = onRaise ? (s: StepKey) => { clear(); onRaise(s); } : undefined;
 
     if (step === 'brief') {
+      const { trail } = modeOf(idea);
+      if (!trail.briefMilestone) return;
+      const raise = onRaise ? (s: StepKey) => { clear(); onRaise(s); } : undefined;
       void celebrate({
         type: 'milestone',
         pointsEarned: points,

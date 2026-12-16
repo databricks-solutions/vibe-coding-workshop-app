@@ -456,6 +456,113 @@ test('switching mid-animation cancels the earlier handoff and announces only the
   await expect(scene.getByRole('button', { name: 'Replay' })).toBeVisible();
 });
 
+test('sample brief has one copy action, returns from the business case and opens an editable unsubmitted copy', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/ideate/sample-retail');
+  const steps = page.getByRole('navigation', { name: 'Idea steps' });
+  await steps.getByRole('button', { name: /Step 7 of 7/ }).click();
+  const next = page.getByRole('complementary', { name: 'What happens next' });
+  const copy = page.getByRole('button', { name: 'Create editable copy' });
+  const businessCase = page.getByRole('button', { name: 'View sample business case' });
+  await expect(copy).toHaveCount(1);
+  await expect(copy).toBeInViewport();
+  await expect(businessCase).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0);
+  await businessCase.click();
+  await expect(page.getByRole('button', { name: 'Regenerate' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to brief' }).click();
+  await expect(steps.getByRole('button', { name: /Step 7 of 7/ })).toHaveAttribute('aria-current', 'step');
+  await businessCase.click();
+  await page.goBack();
+  await expect(copy).toBeVisible();
+  for (const width of [1920, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(copy).toBeInViewport();
+    expect(await copy.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await copy.click();
+  await expect(next.getByRole('heading', { name: 'Your editable copy' })).toBeVisible();
+  await expect(next.getByRole('button', { name: 'Submit for approval' })).toBeInViewport();
+  await expect(copy).toHaveCount(0);
+  const [saved] = await page.evaluate(() => JSON.parse(localStorage.getItem('v2v.ideate.ideas.v1')!));
+  expect(saved).toMatchObject({ step: 'brief', review: { status: 'draft' } });
+  expect(saved.sessionId).toBeUndefined();
+  await next.getByRole('button', { name: 'Check tests' }).click();
+  await expect(steps.getByRole('button', { name: /Step 5 of 7/ })).toHaveAttribute('aria-current', 'step');
+});
+
+test('confirmation does not submit, failed saves block submission and a retry reaches My Ideas', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('v2v.ideate.ideas.v1', JSON.stringify([{
+      id: 'brief-flow', industry: 'Retail', title: 'Restock sooner', mode: 'ideate', step: 'brief', revision: 2,
+      brief: '## Problem\nAn empty shelf', seed: 'Shortages', spark: { title: 'Restock sooner', industry: 'Retail', statement: 'Shortages' },
+      approved: ['spark', 'map', 'clarify', 'shape', 'questions', 'impact'], trailSeenAt: new Date().toISOString(),
+    }]));
+  });
+  let canSave = false;
+  let submissions = 0;
+  await page.route('**/api/ideate/ideas/brief-flow', route => route.fulfill(canSave
+    ? { json: { id: 'brief-flow' } } : { status: 503, json: { error: 'Offline' } }));
+  await page.route('**/api/ideate/ideas/similar', route => route.fulfill({ json: { matches: [] } }));
+  await page.route('**/api/ideate/submit', route => {
+    submissions++;
+    return route.fulfill({ json: { industry: 'retail', industryLabel: 'Retail', useCase: 'shortages', useCaseLabel: 'Shortages', version: 1,
+      review: { status: 'pending', revision: 2, history: [] } } });
+  });
+  await page.goto('/ideate/brief-flow');
+  await page.getByRole('button', { name: 'Confirm my brief' }).click();
+  await expect(page.getByRole('heading', { name: 'Ready to submit for approval' })).toBeFocused();
+  expect(submissions).toBe(0);
+  const primary = page.getByRole('complementary', { name: 'What happens next' }).getByRole('button', { name: 'Submit for approval' });
+  await primary.click();
+  const dialog = page.getByRole('dialog', { name: 'Submit for approval' });
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(primary).toBeFocused();
+  await primary.click();
+  const submit = dialog.getByRole('button', { name: 'Submit for approval' });
+  await submit.click();
+  await expect(page.getByText(/Save this idea to the server/)).toBeVisible();
+  expect(submissions).toBe(0);
+  canSave = true;
+  await submit.click();
+  await expect(page.getByText('Submitted for approval', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My ideas' })).toBeVisible();
+  await expect(page.getByText('Submitted "Restock sooner" for approval')).toBeVisible();
+  expect(submissions).toBe(1);
+});
+
+test('brief actions follow the current revision and reviewer role without starting a build', async ({ page }) => {
+  await page.addInitScript(() => {
+    const cases = ['pending', 'changes_requested', 'approved', 'stale', 'update', 'continue'];
+    localStorage.setItem('v2v.ideate.ideas.v1', JSON.stringify(cases.map(id => ({
+      id, title: 'Stock check', mode: 'ideate', step: 'brief', revision: 3, brief: '## Problem\nShortages',
+      approved: ['spark', 'map', 'clarify', 'shape', 'questions', 'impact', 'brief'],
+      review: { status: ['pending', 'changes_requested'].includes(id) ? id : 'approved', revision: 3,
+        approvedRevision: id === 'stale' ? 2 : 3, note: 'Check the delivery estimate.', history: [] },
+      ...(['update', 'continue'].includes(id) && { sessionId: 'project', buildTarget: 'insights', buildStage: 'studio', builtRevision: id === 'update' ? 2 : 3 }),
+    }))));
+  });
+  let reviewer = false;
+  await page.route('**/api/ideate/reviews/capability', route => route.fulfill({ json: { canReview: reviewer } }));
+  const next = page.getByRole('complementary', { name: 'What happens next' });
+  for (const [id, name] of [
+    ['pending', 'Track in My Ideas'], ['changes_requested', 'Revise the idea'], ['stale', 'Submit for approval'],
+    ['approved', 'Start building'], ['update', 'Update build'], ['continue', 'Continue build'],
+  ]) {
+    await page.goto(`/ideate/${id}`);
+    await expect(next.getByRole('button', { name, exact: true })).toBeInViewport();
+    if (id === 'changes_requested') await expect(next.getByText(/Check the delivery estimate/)).toBeVisible();
+    if (id === 'stale') await expect(next.getByRole('button', { name: /Start building|Update build/ })).toHaveCount(0);
+  }
+  reviewer = true;
+  await page.goto('/ideate/pending');
+  await next.getByRole('button', { name: 'Review submission' }).click();
+  await expect(page.getByRole('dialog', { name: 'Stock check' })).toBeVisible();
+});
+
 test('a resumed Idea-to-Build session uses the available space without clipping controls', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('sidebar-collapsed', 'false');

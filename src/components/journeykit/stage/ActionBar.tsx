@@ -135,7 +135,7 @@ export function StepActions({
     <div className="grid grid-cols-1 @xl/refine:grid-cols-2 @4xl/refine:grid-cols-[1fr_auto_auto] items-center gap-2 rounded-xl border border-dashed border-border bg-secondary/30 p-2">
       <p className="col-span-full @4xl/refine:col-auto text-ui-sm text-muted-foreground px-2">
         <span className="font-semibold text-foreground">{approved ? 'Want to revisit it?' : 'Not quite right?'}</span>{' '}
-        {approved ? 'You can still change it.' : 'Refine it before you approve.'}
+        {approved ? 'You can still change it.' : 'Refine it before you confirm.'}
       </p>
       <RefineButton icon={PenLine} tone="primary" label="Change something" hint="Say or type what to fix" onClick={() => setEditing(true)} disabled={busy} />
       <RefineButton

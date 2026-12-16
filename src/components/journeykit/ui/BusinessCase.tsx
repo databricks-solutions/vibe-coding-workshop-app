@@ -23,17 +23,17 @@ interface BusinessCaseViewProps {
 
 /** The decision-ready business case one-pager, shared by Ideate and Insights. */
 export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: BusinessCaseViewProps) {
-  const { idea, loading, error } = flow;
+  const { idea, loading, error, readOnly } = flow;
   const [submitOpen, setSubmitOpen] = useState(false);
   const asked = useRef(false);
 
   useEffect(() => {
-    if (!idea?.brief || idea.summary || loading || error || asked.current) return;
+    if (readOnly || !idea?.brief || idea.summary || loading || error || asked.current) return;
     asked.current = true;
     flow.generateSummary();
-  }, [idea, loading, error, flow]);
+  }, [readOnly, idea, loading, error, flow]);
 
-  const opened = !idea || !!idea.caseOpenedAt || flow.readOnly;
+  const opened = !idea || !!idea.caseOpenedAt || readOnly;
   useEffect(() => {
     if (!opened) flow.patch({ caseOpenedAt: new Date().toISOString() });
   }, [opened, flow]);
@@ -64,13 +64,15 @@ export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: 
           <p className="flex-1 text-ui-base font-semibold text-foreground">Business case<span className="hidden @min-[48rem]/case:inline"> 1-pager</span></p>
           {summary && (
             <>
-              <button onClick={regenerate} aria-label="Regenerate" disabled={!!loading} className="flex items-center gap-1.5 p-2 rounded-lg text-ui-sm text-muted-foreground hover:text-foreground hover:bg-secondary/60 disabled:opacity-40">
-                <RefreshCw className={`w-3.5 h-3.5 ${loading === 'summary' ? 'animate-spin' : ''}`} /> <span className="hidden @min-[48rem]/case:inline">Regenerate</span>
-              </button>
+              {!readOnly && (
+                <button onClick={regenerate} aria-label="Regenerate" disabled={!!loading} className="flex items-center gap-1.5 p-2 rounded-lg text-ui-sm text-muted-foreground hover:text-foreground hover:bg-secondary/60 disabled:opacity-40">
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading === 'summary' ? 'animate-spin' : ''}`} /> <span className="hidden @min-[48rem]/case:inline">Regenerate</span>
+                </button>
+              )}
               <button onClick={download} aria-label="Download PDF" className="flex items-center gap-1.5 p-2 rounded-lg bg-secondary text-foreground text-ui-sm font-medium hover:bg-secondary/80">
                 <Download className="w-3.5 h-3.5" /> <span className="hidden @min-[36rem]/case:inline">Download PDF</span>
               </button>
-              {config.briefOutcomes && idea.status === 'committed' && idea.review?.status !== 'pending' && (
+              {!readOnly && config.briefOutcomes && idea.status === 'committed' && idea.review?.status !== 'pending' && (
                 idea.review?.status === 'approved' && idea.review.approvedRevision === (idea.revision ?? 0) ? (
                   <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 text-ui-sm font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Approved</span>
@@ -87,7 +89,9 @@ export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: 
       </div>
 
       <div className="max-w-5xl mx-auto px-5 py-8">
-        {!idea.brief ? (
+        {readOnly && (!idea.brief || !summary) ? (
+          <p className="text-center py-16 text-ui-sm text-muted-foreground">This sample doesn’t include a business case.</p>
+        ) : !idea.brief ? (
           <div className="text-center py-16">
             <p className="text-ui-lg font-semibold text-foreground">Finish the brief first</p>
             <p className="text-ui-sm text-muted-foreground mt-1">The business case is built from your approved brief.</p>
@@ -106,7 +110,7 @@ export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: 
           <Thinking label="Writing your business case" image={STEP_ART.brief.image} />
         ) : (
           <>
-            {!figures && (
+            {!readOnly && !figures && (
               <p className="mb-4 text-ui-sm text-muted-foreground">
                 No numbers yet, so this is a one-page narrative.{' '}
                 <button onClick={onAddNumbers} className="text-primary hover:underline">Add rough numbers in the Impact step</button> for the full two-page case.
@@ -127,7 +131,7 @@ export function BusinessCaseView({ flow, leading, onBackToFlow, onAddNumbers }: 
         )}
       </div>
 
-      {submitOpen && <SubmitDialog idea={idea} onClose={() => setSubmitOpen(false)} />}
+      {!readOnly && submitOpen && <SubmitDialog idea={idea} onClose={() => setSubmitOpen(false)} />}
     </>
   );
 }

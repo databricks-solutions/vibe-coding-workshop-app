@@ -40,10 +40,10 @@ export interface TrailConfig {
   beyond?: { label: string; hint: string };
   /** Copy for the trailhead: what the summit is. */
   summitLine: string;
-  /** Title of the milestone when the brief is approved. */
-  briefMilestone: string;
+  /** Omit when the confirmed brief stays on screen with its own scorecard. */
+  briefMilestone?: string;
   /** Close button on that milestone. */
-  briefMilestoneClose: string;
+  briefMilestoneClose?: string;
 }
 
 const THINKING: Record<StepKey, string> = {
@@ -60,11 +60,18 @@ const PROMISE = {
   ...Object.fromEntries(Object.entries(STEP_ART).map(([k, v]) => [k, v.promise])) as Record<StepKey, string>,
   questions: 'Pick the questions that matter. You can pin one to test first and describe the answer you expect.',
   impact: 'Estimate annual value and payback, or skip this step. These estimates are not measured results.',
-  brief: 'Confirm that this reflects your decision. Submitting it for approval is a separate step.',
+  brief: 'Confirm your choices. You can submit for approval separately.',
 };
 
-const approveLabel: ModeConfig['approveLabel'] = (step, prefilled) =>
-  step === 'brief' ? 'Confirm my brief' : prefilled ? 'Looks right' : step === 'questions' ? 'Use these questions' : 'Looks good';
+const IDEATE_ACTIONS: Record<StepKey, string> = {
+  spark: 'Confirm my idea',
+  map: 'Confirm where it fits',
+  clarify: 'Confirm the workflow',
+  shape: 'Choose an approach',
+  questions: 'Confirm test questions',
+  impact: 'Confirm estimates',
+  brief: 'Confirm my brief',
+};
 
 export const MODE_CONFIG: Record<JourneyMode, ModeConfig> = {
   ideate: {
@@ -73,15 +80,12 @@ export const MODE_CONFIG: Record<JourneyMode, ModeConfig> = {
     phaseLabel: 'Shape your idea',
     thinking: THINKING,
     promise: PROMISE,
-    approveLabel,
+    approveLabel: step => IDEATE_ACTIONS[step],
     briefOutcomes: true,
     caseSource: 'Ideate',
     trail: {
       briefMarker: 'summit',
-      beyond: { label: 'Build & deploy', hint: 'Analyze data → Build → Deploy' },
-      summitLine: 'Your brief is the ideation summit — with the build climb waiting on the next peak.',
-      briefMilestone: 'Base camp reached',
-      briefMilestoneClose: 'See what to do next',
+      summitLine: 'Finish with a brief you can share or submit for approval.',
     },
   },
   insights: {
@@ -94,7 +98,8 @@ export const MODE_CONFIG: Record<JourneyMode, ModeConfig> = {
       shape: 'Each one is a Genie and a dashboard, used a different way',
       brief: 'Check the questions and expected result before you confirm your brief and pick your data.',
     },
-    approveLabel,
+    approveLabel: (step, prefilled) =>
+      step === 'brief' ? 'Confirm my brief' : prefilled ? 'Looks right' : step === 'questions' ? 'Use these questions' : 'Looks good',
     briefOutcomes: false,
     caseSource: 'Idea-to-Build',
     trail: {

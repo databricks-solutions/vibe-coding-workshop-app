@@ -66,6 +66,7 @@ interface IdeaStepStageProps {
 export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseCase, onContinueAfterBrief }: IdeaStepStageProps) {
   const { idea, viewStep, loading, error } = flow;
   const autoRan = useRef<string | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   const [lastStep, setLastStep] = useState(viewStep);
   const [direction, setDirection] = useState(1);
@@ -90,7 +91,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
   }, [idea, viewStep]);
 
   useEffect(() => {
-    document.querySelector('main .overflow-auto')?.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
+    stage.current?.closest('.overflow-y-auto, .overflow-auto')?.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' });
   }, [viewStep, reduceMotion]);
 
   if (!idea) return null;
@@ -110,6 +111,8 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
   const showContent = hasOutput(idea, viewStep) || streamingBrief || (viewStep === 'brief' && !!flow.briefDraft);
 
   const comparing = viewStep === 'shape' && isDecisionComparison(idea);
+  const standaloneBrief = viewStep === 'brief' && config.briefOutcomes && !onContinueAfterBrief;
+  const handoff = standaloneBrief && !!idea.brief?.trim() && !streamingBrief && (approved || flow.readOnly);
   const savedShape = comparing && idea.shapes?.find(shape => shape.id === idea.chosenShapeId);
   const continueWith = savedShape ? `Continue with ${SHAPE_KINDS[savedShape.kind].label}` : undefined;
   const canApprove = (() => {
@@ -120,7 +123,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
       case 'shape': return comparing ? !!savedShape : !!idea.chosenShapeId;
       case 'questions': return !!idea.genieQuestions?.length;
       case 'impact': return !!idea.impact && (!!idea.impact.skipped || idea.impact.questions.every(q => idea.impact!.answers[q.key]));
-      case 'brief': return !!idea.brief && !streamingBrief && !approved;
+      case 'brief': return !!idea.brief?.trim() && !streamingBrief && !approved;
     }
   })();
 
@@ -151,8 +154,8 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
     : config.promise[viewStep];
 
   return (
-    <div className="@container/step min-w-0 space-y-4 wrap-anywhere">
-      {!flow.readOnly && <WelcomeBack idea={idea} />}
+    <div ref={stage} className="@container/step min-w-0 space-y-4 wrap-anywhere">
+      {!flow.readOnly && !standaloneBrief && <WelcomeBack idea={idea} />}
       <div className={`flex items-center gap-4 ${comparing ? 'mx-auto max-w-[1200px]' : ''}`}>
         <img
           src={STEP_ART[viewStep].image}
@@ -165,10 +168,12 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           <p className="text-ui-2xs font-semibold uppercase tracking-wider text-primary">
             {`${config.phaseLabel} · Step ${index + 1} of ${steps.length}${meta.optional ? ' · Optional' : ''}`}
           </p>
-          <h1 className="text-ui-2xl @2xl/step:text-ui-3xl font-semibold text-foreground text-balance">{comparing ? 'How much should AI handle?' : meta.hint}</h1>
-          <p className="max-w-[80ch] text-ui-base text-muted-foreground">
+          <h1 className="text-ui-2xl @2xl/step:text-ui-3xl font-semibold text-foreground text-balance">
+            {standaloneBrief ? idea.title : comparing ? 'How much should AI handle?' : meta.hint}
+          </h1>
+          {!standaloneBrief && <p className="max-w-[80ch] text-ui-base text-muted-foreground">
             {comparing ? 'Select an approach to see who acts and where you step in.' : subtitle}
-          </p>
+          </p>}
         </div>
       </div>
 
@@ -201,7 +206,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           <History className="w-4 h-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
           <p className="text-ui-sm text-muted-foreground">
             <span className="font-medium text-foreground">You changed {revising.label.toLowerCase()}.</span>{' '}
-            Check each step after it, then approve the brief again.
+            Check each step after it, then confirm the brief again.
             {hasBuild(idea) && ' Your build keeps working on the previous version until you choose Update build.'}
           </p>
         </div>
@@ -241,8 +246,10 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.25, ease: 'easeOut' }}
         >
-          <StepView flow={flow} />
-          {flow.readOnly ? (
+          {viewStep === 'brief' ? (
+            <BriefStep flow={flow} standalone={standaloneBrief} back={handoff && onBack ? { onBack, backLabel } : undefined} />
+          ) : <StepView flow={flow} />}
+          {handoff ? null : flow.readOnly ? (
             <ActionBar
               onBack={onBack}
               backLabel={backLabel}
@@ -269,7 +276,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           ) : <StepActions
             canApprove={canApprove}
             requirement={APPROVAL_REQUIREMENT[viewStep]}
-            allowEnter={!comparing}
+            allowEnter={!comparing && !standaloneBrief}
             approveLabel={continueWith ?? (approved && viewStep === 'brief' ? 'Approved' : config.approveLabel(viewStep, prefilled))}
             onApprove={() => flow.approve(viewStep)}
             onChange={fb => flow.run(viewStep, fb)}
@@ -288,7 +295,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
             dock={dock}
             extra={canSkip && (
               <GhostButton onClick={flow.skipImpact} className="shrink-0">
-                Skip this step <SkipForward className="w-3.5 h-3.5" />
+                {config.mode === 'ideate' ? 'Skip estimates' : 'Skip this step'} <SkipForward className="w-3.5 h-3.5" />
               </GhostButton>
             )}
           />}

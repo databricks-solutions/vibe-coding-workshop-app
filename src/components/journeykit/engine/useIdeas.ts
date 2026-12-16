@@ -135,17 +135,17 @@ function applyScore(id: string, score: IdeaScore) {
   commit(snapshot.map(i => (i.id === id ? { ...i, score } : i)));
 }
 
-function schedulePush(id: string, delay = SAVE_DELAY_MS) {
+function schedulePush(id: string, delay = SAVE_DELAY_MS, retry = false) {
   if (!serverEnabled) return;
   clearTimeout(pending.get(id));
-  setSync('saving');
+  if (!retry) setSync('saving');
   pending.set(id, setTimeout(() => void push(id), delay));
 }
 
-async function push(id: string) {
+async function push(id: string): Promise<boolean> {
   pending.delete(id);
   const idea = snapshot.find(i => i.id === id);
-  if (!idea || idea.sample) return;
+  if (!idea || idea.sample) return false;
   try {
     const r = await apiClient.ideaSave(forServer(idea), caseFigures(idea)?.value.expected ?? null);
     applyScore(id, r.score as IdeaScore);
@@ -153,6 +153,7 @@ async function push(id: string) {
       commit(snapshot.map(i => (i.id === id ? { ...i, review: r.review as IdeaReview } : i)));
     }
     if (!pending.size) setSync('saved');
+    return true;
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status === 401 || status === 404 || status === 405) {
@@ -164,8 +165,9 @@ async function push(id: string) {
       if (!pending.size) setSync('offline');
     } else {
       setSync('offline');
-      schedulePush(id, RETRY_MS);
+      schedulePush(id, RETRY_MS, true);
     }
+    return false;
   }
 }
 
@@ -230,8 +232,8 @@ export function useSyncState(): SyncState {
 export async function flushIdea(id: string): Promise<boolean> {
   if (!serverEnabled) return false;
   clearTimeout(pending.get(id));
-  await push(id);
-  return serverEnabled && syncState !== 'offline';
+  // A scheduled retry is not a successful save of this revision.
+  return push(id);
 }
 
 export const serverSyncEnabled = () => serverEnabled;

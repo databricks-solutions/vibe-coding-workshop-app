@@ -23,6 +23,7 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
   const [similarGate, setSimilarGate] = useState<{
     matches: SimilarIdeaMatch[];
     fingerprint: string;
@@ -53,10 +54,27 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
   }, [industry]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    const trigger = document.activeElement;
+    dialog.current?.focus();
+    return () => { if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true }); };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (similarGate) return;
+      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key !== 'Tab' || !dialog.current) return;
+      const items = dialog.current.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled');
+      const first = items[0], last = items[items.length - 1];
+      if (!first) return;
+      if (e.shiftKey ? document.activeElement === first || document.activeElement === dialog.current : document.activeElement === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onClose]);
+  }, [busy, onClose, similarGate]);
 
   const industryLabel = industry === NEW ? newIndustry.trim() : industries?.find(i => i.value === industry)?.label ?? '';
   const ready = !!industryLabel && !!name.trim() && !busy;
@@ -120,7 +138,7 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in" onMouseDown={() => !busy && onClose()}>
-      <div className="relative w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl animate-scale-in" onMouseDown={e => e.stopPropagation()}>
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="submit-brief-title" className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl outline-none motion-safe:animate-scale-in" onMouseDown={e => e.stopPropagation()}>
         <button onClick={onClose} disabled={busy} className="absolute top-3 right-3 p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary/60" aria-label="Close">
           <X className="w-4 h-4" />
         </button>
@@ -128,7 +146,7 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
         {done ? (
           <div className="text-center py-2">
             <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-400" />
-            <p className="text-ui-lg font-semibold text-foreground mt-3">Submitted for approval</p>
+            <p id="submit-brief-title" role="status" className="text-ui-lg font-semibold text-foreground mt-3">Submitted for approval</p>
             <p className="text-ui-sm text-muted-foreground mt-1">
               Taking you to My Ideas, where you can follow it to approval.
             </p>
@@ -139,9 +157,9 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
           </div>
         ) : (
           <>
-            <p className="text-ui-lg font-semibold text-foreground">{idea.review?.status === 'changes_requested' || idea.review?.status === 'rejected' ? 'Resubmit for approval' : 'Submit for approval'}</p>
+            <p id="submit-brief-title" className="pr-6 text-ui-lg font-semibold text-foreground">{idea.review?.status === 'changes_requested' || idea.review?.status === 'rejected' ? 'Resubmit for approval' : 'Submit for approval'}</p>
             <p className="text-ui-sm text-muted-foreground mt-1">
-              Approval is required before this idea can start a build. The reviewer will see the one-pager, business case, evidence, and current revision.
+              Reviewers will see your brief, business case and supporting evidence. Approval publishes this revision to the library and lets you build. It won’t start the build automatically.
             </p>
             <div className="mt-5 rounded-xl border border-border bg-secondary/30 p-4">
               <p className="text-ui-sm font-medium text-foreground">{idea.title}</p>
@@ -156,7 +174,7 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
                     <option value={NEW}>New industry…</option>
                   </select>
                 )}
-                {industry === NEW && <input value={newIndustry} onChange={e => setNewIndustry(e.target.value)} placeholder="Industry name" className="mt-2 w-full bg-secondary/50 rounded-xl px-3 py-2 text-ui-sm outline-none border border-transparent focus:border-primary/40" />}
+                {industry === NEW && <input aria-label="Industry name" value={newIndustry} onChange={e => setNewIndustry(e.target.value)} placeholder="Industry name" className="mt-2 w-full bg-secondary/50 rounded-xl px-3 py-2 text-ui-sm outline-none border border-transparent focus:border-primary/40" />}
               </label>
               <label className="block">
                 <span className="text-ui-xs font-medium text-muted-foreground">Use case name</span>
@@ -169,9 +187,9 @@ export function SubmitDialog({ idea, onClose }: { idea: Idea; onClose: () => voi
               {!!chips.length && <span className="flex flex-wrap gap-1.5 mt-2">{chips.map(c => <button type="button" key={c} onClick={() => setCategory(c)} className="px-2 py-0.5 rounded-full border border-border text-ui-2xs text-muted-foreground hover:text-foreground">{c}</button>)}</span>}
             </label>
 
-            {error && <p className="mt-4 text-ui-sm text-red-400">{error}</p>}
+            {error && <p role="alert" className="mt-4 text-ui-sm text-red-700 dark:text-red-300">{error}</p>}
 
-            <div className="flex items-center justify-end gap-3 mt-6">
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
               <button onClick={onClose} disabled={busy} className="px-4 py-2 text-ui-sm text-muted-foreground hover:text-foreground">Cancel</button>
               <button
                 onClick={() => void submit()}

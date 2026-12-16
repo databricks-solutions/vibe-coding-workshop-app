@@ -1,4 +1,4 @@
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Lightbulb, Menu } from 'lucide-react';
 import {
   IdeaStepNav, IdeaStepStage, IdeaTools, JourneyScreen, SampleBanner, SaveStatus, ideaProgressSteps, openBuildHref, showsTrailhead, useIdeaCelebrations, useIdeaFlow,
@@ -14,8 +14,28 @@ export function IdeaFlow(props: IdeaFlowProps) {
   return <IdeaFlowView key={ideaId} ideaId={ideaId} {...props} />;
 }
 
-function IdeaFlowView({ ideaId, onOpenMobileNav }: IdeaFlowProps & { ideaId: string }) {
+function useRoutedIdeaFlow(ideaId: string) {
   const flow = useIdeaFlow(ideaId);
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (!flow.readOnly) return flow;
+
+  // Remember the brief on this history entry only. Browser Back restores it,
+  // while a fresh link to the same sample still starts at Spark.
+  const atBrief = location.state?.sampleBrief === true;
+  const viewStep = atBrief ? 'brief' : flow.viewStep;
+  const setViewStep: typeof flow.setViewStep = step => {
+    const next = typeof step === 'function' ? step(viewStep) : step;
+    if (next !== 'brief') flow.setViewStep(next);
+    if (atBrief !== (next === 'brief')) {
+      navigate(location, { replace: true, state: { ...location.state, sampleBrief: next === 'brief' } });
+    }
+  };
+  return { ...flow, viewStep, setViewStep };
+}
+
+function IdeaFlowView({ ideaId, onOpenMobileNav }: IdeaFlowProps & { ideaId: string }) {
+  const flow = useRoutedIdeaFlow(ideaId);
   const { idea, viewStep } = flow;
   const celebrationOverlay = useIdeaCelebrations(idea, { readOnly: flow.readOnly, onRaise: flow.setViewStep });
 
@@ -62,7 +82,7 @@ function IdeaFlowView({ ideaId, onOpenMobileNav }: IdeaFlowProps & { ideaId: str
         }
         navigation={showsTrailhead(idea, flow.readOnly) ? undefined : <IdeaStepNav steps={ideaProgressSteps(idea, viewStep)} onSelectStep={k => flow.setViewStep(k as StepKey)} />}
       >
-        {flow.readOnly && <SampleBanner idea={idea} />}
+        {flow.readOnly && viewStep !== 'brief' && <SampleBanner idea={idea} />}
         <IdeaStepStage flow={flow} />
       </JourneyScreen>
       {celebrationOverlay}

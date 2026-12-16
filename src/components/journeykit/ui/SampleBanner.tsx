@@ -4,14 +4,17 @@ import { useIdeas } from '../engine/useIdeas';
 import type { Idea } from '../engine/types';
 import { IndustryBadge } from './IndustryBadge';
 
-/** Saves a copy of a sample to My ideas, every step still approved, and opens it. */
+/** Saves an editable copy to My ideas and opens it. */
 function useMakeItMine(idea: Idea) {
   const { adoptIdea } = useIdeas();
   const navigate = useNavigate();
-  return () => navigate(`/ideate/${adoptIdea(idea, `Copied from the ${idea.industry} sample`)}`);
+  return () => {
+    const copyId = adoptIdea(idea, `Copied from the ${idea.industry} sample`);
+    navigate(`/ideate/${copyId}`, { state: idea.sample ? { copiedSampleRevision: idea.revision ?? 1 } : undefined });
+  };
 }
 
-export function MakeItMineButton({ idea, size = 'md' }: { idea: Idea; size?: 'sm' | 'md' }) {
+export function MakeItMineButton({ idea, size = 'md', label = 'Create editable copy' }: { idea: Idea; size?: 'sm' | 'md'; label?: string }) {
   const makeItMine = useMakeItMine(idea);
   return (
     <button
@@ -19,7 +22,7 @@ export function MakeItMineButton({ idea, size = 'md' }: { idea: Idea; size?: 'sm
       title="Save an editable copy to My ideas"
       className={`inline-flex items-center gap-1.5 rounded-xl bg-primary text-primary-foreground font-semibold hover:opacity-90 active:scale-95 transition-all shrink-0 ${size === 'sm' ? 'px-3 py-1.5 text-ui-xs' : 'px-4 py-2 text-ui-sm'}`}
     >
-      <CopyPlus className={size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} /> Make it mine
+      <CopyPlus className={size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} /> {label}
     </button>
   );
 }
@@ -31,8 +34,8 @@ export function SampleBanner({ idea }: { idea: Idea }) {
       <Eye className="w-4 h-4 text-primary shrink-0" aria-hidden />
       <IndustryBadge industry={idea.industry} catalogKey={idea.sourceUseCase?.industry} />
       <p className="flex-1 min-w-[12rem] text-ui-sm text-muted-foreground">
-        <span className="font-medium text-foreground">Sample, read only.</span>{' '}
-        Every step is filled in and approved. Step through it, then make it yours to change anything.
+        <span className="font-medium text-foreground">Read-only sample.</span>{' '}
+        Explore each step or create a copy to make changes.
       </p>
       <MakeItMineButton idea={idea} />
     </div>
