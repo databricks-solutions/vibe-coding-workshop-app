@@ -109,6 +109,9 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
   const streamingBrief = viewStep === 'brief' && loading === 'brief';
   const stepLoading = loading === viewStep && !streamingBrief;
   const showContent = hasOutput(idea, viewStep) || streamingBrief || (viewStep === 'brief' && !!flow.briefDraft);
+  // Clarify owns both question drafts and review. Saved answers alone cannot
+  // tell the generic step controls whether it's safe to advance.
+  const clarifying = viewStep === 'clarify' && showContent && !stepLoading;
 
   const comparing = viewStep === 'shape' && isDecisionComparison(idea);
   const standaloneBrief = viewStep === 'brief' && config.briefOutcomes && !onContinueAfterBrief;
@@ -119,7 +122,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
     switch (viewStep) {
       case 'spark': return !!idea.spark?.statement.trim();
       case 'map': return !!idea.map?.placedLeafId;
-      case 'clarify': return !!idea.questions?.length && idea.questions.every(q => idea.answers[q.id]) && loading !== 'followup';
+      case 'clarify': return false;
       case 'shape': return comparing ? !!savedShape : !!idea.chosenShapeId;
       case 'questions': return !!idea.genieQuestions?.length;
       case 'impact': return !!idea.impact && (!!idea.impact.skipped || idea.impact.questions.every(q => idea.impact!.answers[q.key]));
@@ -154,9 +157,9 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
     : config.promise[viewStep];
 
   return (
-    <div ref={stage} className="@container/step min-w-0 space-y-4 wrap-anywhere">
-      {!flow.readOnly && !standaloneBrief && <WelcomeBack idea={idea} />}
-      <div className={`flex items-center gap-4 ${comparing ? 'mx-auto max-w-[1200px]' : ''}`}>
+    <div ref={stage} data-clarify={clarifying || undefined} className={`@container/step min-w-0 space-y-4 wrap-anywhere ${clarifying ? 'flex flex-1 flex-col' : ''}`}>
+      {!flow.readOnly && !standaloneBrief && !clarifying && <WelcomeBack idea={idea} />}
+      {!clarifying && <div className={`flex items-center gap-4 ${comparing ? 'mx-auto max-w-[1200px]' : ''}`}>
         <img
           src={STEP_ART[viewStep].image}
           alt=""
@@ -175,7 +178,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
             {comparing ? 'Select an approach to see who acts and where you step in.' : subtitle}
           </p>}
         </div>
-      </div>
+      </div>}
 
       {flow.ideaStudioVersion === 'v2' && !flow.readOnly && viewStep === 'spark' && idea.spark && !idea.spark.primaryEntity && (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-primary/25 bg-primary/[0.04] px-3 py-2" role="status">
@@ -242,6 +245,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
       ) : showContent ? (
         <motion.div
           key={`${viewStep}-view`}
+          className={clarifying ? 'flex flex-1 flex-col' : undefined}
           initial={reduceMotion ? false : { opacity: 0, x: 16 * direction }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.25, ease: 'easeOut' }}
@@ -249,7 +253,7 @@ export function IdeaStepStage({ flow, unavailable, onBackFromFirst, onChangeUseC
           {viewStep === 'brief' ? (
             <BriefStep flow={flow} standalone={standaloneBrief} back={handoff && onBack ? { onBack, backLabel } : undefined} />
           ) : <StepView flow={flow} />}
-          {handoff ? null : flow.readOnly ? (
+          {handoff || clarifying ? null : flow.readOnly ? (
             <ActionBar
               onBack={onBack}
               backLabel={backLabel}

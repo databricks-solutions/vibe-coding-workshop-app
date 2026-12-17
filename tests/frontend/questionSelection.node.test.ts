@@ -1,8 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MULTI_SEPARATOR, NOT_SURE_PICK, restoreQuestionSelection } from '../../src/components/journeykit/ui/questionSelection.ts';
+import { draftAnswer, MULTI_SEPARATOR, NOT_SURE_PICK, restoreQuestionSelection } from '../../src/components/journeykit/ui/questionSelection.ts';
 
 const options = ['Gate agent', 'Dispatcher', 'Station manager'];
+
+test('an open text editor never silently saves an old option', () => {
+  const picks = ['Gate agent'];
+  assert.equal(draftAnswer({ picks, custom: ' ' }, options, false, 'Not sure yet'), '');
+  assert.equal(draftAnswer({ picks, custom: ' New role ' }, options, false, 'Not sure yet'), 'New role');
+  assert.equal(draftAnswer({ picks, custom: null }, options, false, 'Not sure yet'), 'Gate agent');
+});
+
+test('multiple answers include edited custom text once, respect the cap and keep not-sure exclusive', () => {
+  const answer = (picks: string[], custom: string | null) => draftAnswer({ picks, custom }, options, true, 'Not sure yet', 2);
+  assert.equal(answer(['Gate agent', 'Old role'], 'New role'), 'Gate agent; New role');
+  assert.equal(answer(['Gate agent'], 'Gate agent'), 'Gate agent');
+  assert.equal(answer(['Gate agent'], 'New role; Third role'), '');
+  assert.equal(answer([NOT_SURE_PICK], null), 'Not sure yet');
+  assert.equal(answer([NOT_SURE_PICK], 'New role'), 'New role');
+});
 
 test('restores a predefined answer as selected', () => {
   assert.deepEqual(

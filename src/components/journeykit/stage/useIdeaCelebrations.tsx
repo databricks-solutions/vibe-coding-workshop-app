@@ -54,6 +54,10 @@ export function useIdeaCelebrations(idea: Idea | undefined, { readOnly = false, 
         hideFeedback: true,
         closeLabel: trail.briefMilestoneClose,
       });
+    } else if (step === 'clarify' && idea.mode !== 'insights') {
+      // Confirmation already opens the approach chooser. Don't put a second
+      // "Keep climbing" button in front of it.
+      void celebrate({ type: 'step', pointsEarned: points, stepTitle: phase?.display ?? 'Answers confirmed' });
     } else if (phase) {
       const phasePoints = phase.steps.reduce((n, s) => n + ideaStepPoints(idea, s), 0);
       void celebrate({

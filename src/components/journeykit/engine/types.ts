@@ -492,6 +492,8 @@ export interface Idea {
   /** Optional 2-4 step animated actor-to-customer workflow playback validated in Step 3. */
   workflow?: WorkflowNode[];
   currentWorkflow?: WorkflowNode[];
+  /** Answers changed since playback was drafted. Keep manual edits for explicit review. */
+  workflowNeedsReview?: boolean;
   shapes?: ShapeOption[];
   chosenShapeId?: string;
   impact?: Impact;

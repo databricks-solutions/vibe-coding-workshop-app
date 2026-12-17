@@ -60,7 +60,7 @@ function resetFrom(idea: Idea, step: StepKey): Partial<Idea> {
   };
   if (after('spark')) patch.spark = undefined;
   if (after('map')) patch.map = undefined;
-  if (after('clarify')) Object.assign(patch, { questions: undefined, answers: {}, followupChecked: false, workflow: undefined, currentWorkflow: undefined });
+  if (after('clarify')) Object.assign(patch, { questions: undefined, answers: {}, followupChecked: false, workflow: undefined, currentWorkflow: undefined, workflowNeedsReview: undefined });
   if (after('shape')) Object.assign(patch, { shapes: undefined, chosenShapeId: undefined });
   if (after('questions') && idea.genieQuestions) {
     // Questions from the approved use case are the user's starting point, so they survive a reset.
@@ -112,6 +112,11 @@ export function useIdeaFlow(ideaId: string) {
 
   // A sample is a walkthrough, so it opens at the start rather than where it ended.
   const [viewStep, setViewStep] = useState<StepKey>(readOnly ? 'spark' : idea?.step ?? 'spark');
+  const [draftPending, setDraftPending] = useState(false);
+  const canLeaveStep = useCallback(() => !draftPending || window.confirm('Discard your unsaved changes and leave this question or workflow?'), [draftPending]);
+  const navigateStep = useCallback((step: Parameters<typeof setViewStep>[0]) => {
+    if (canLeaveStep()) setViewStep(step);
+  }, [canLeaveStep]);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aiUnavailable, setAiUnavailable] = useState(false);
@@ -228,7 +233,7 @@ export function useIdeaFlow(ideaId: string) {
     if (step === 'clarify' && feedback !== undefined && current.questions?.length && current.questions.every(q => current.answers[q.id])) {
       logDecision(`Refined workflow on ${stepMeta(current, 'clarify').label}: "${feedback}"`);
       const r = await call<Playback>('workflow', 'workflow', buildContext(current, 'clarify'), feedback);
-      if (r?.workflow?.length) revise('clarify', { workflow: r.workflow }, 'Refined the workflow');
+      if (r?.workflow?.length) revise('clarify', { workflow: r.workflow, workflowNeedsReview: undefined }, 'Refined the workflow');
       return;
     }
     if (feedback !== undefined) {
@@ -256,7 +261,7 @@ export function useIdeaFlow(ideaId: string) {
     } else if (step === 'clarify') {
       const r = await call<{ questions: ClarifyQuestion[] }>('clarify', 'clarify', ctx, feedback);
       if (!r) return;
-      patch({ questions: r.questions, answers: {}, followupChecked: false, workflow: undefined, currentWorkflow: undefined });
+      patch({ questions: r.questions, answers: {}, followupChecked: false, workflow: undefined, currentWorkflow: undefined, workflowNeedsReview: undefined });
     } else if (step === 'shape') {
       const r = await call<WithAssumptions<{ options: ShapeOption[] }>>('shape', 'shape', ctx, feedback);
       if (!r) return;
@@ -301,6 +306,7 @@ export function useIdeaFlow(ideaId: string) {
     const next = nextStep(current, step);
     patch(i => ({
       approved: i.approved.includes(step) ? i.approved : [...i.approved, step],
+      ...(step === 'clarify' ? { workflowNeedsReview: undefined } : {}),
       prefilled: i.prefilled?.filter(s => s !== step),
       step: stepIndex(next, i.mode) > stepIndex(i.step, i.mode) ? next : i.step,
     }));
@@ -372,12 +378,15 @@ export function useIdeaFlow(ideaId: string) {
 
   const answer = useCallback(async (questionId: string, value: string) => {
     if (ideaRef.current?.answers[questionId] === value) return;
-    revise('clarify', i => ({ answers: { ...i.answers, [questionId]: value } }), 'Changed a clarifying answer');
+    revise('clarify', i => ({
+      answers: { ...i.answers, [questionId]: value },
+      workflowNeedsReview: i.workflow?.length ? true : undefined,
+    }), 'Changed a clarifying answer');
     const current = ideaRef.current;
     if (!current?.questions) return;
     const answers = { ...current.answers, [questionId]: value };
     const allDone = current.questions.every(q => answers[q.id]);
-    if (allDone && !current.followupChecked) {
+    if (allDone && !current.followupChecked && !current.workflow?.length) {
       patch({ followupChecked: true });
       const r = await call<Playback & { followup: ClarifyQuestion | null }>('followup', 'followup', buildContext({ ...current, answers }, 'clarify'));
       if (r?.workflow?.length && !r.followup) patch({ workflow: r.workflow, currentWorkflow: r.currentWorkflow });
@@ -387,7 +396,9 @@ export function useIdeaFlow(ideaId: string) {
       (async () => {
         try {
           const r = await apiClient.ideateStep<Playback>('workflow', buildContext({ ...current, answers }, 'clarify'));
-          if (r?.workflow?.length && !ideaRef.current?.workflow && ideaRef.current?.answers[questionId] === value) {
+          const latest = ideaRef.current;
+          if (r?.workflow?.length && latest && !latest.workflow?.length && latest.questions === current.questions
+            && current.questions?.every(q => latest.answers[q.id] === answers[q.id])) {
             patch({ workflow: r.workflow, currentWorkflow: r.currentWorkflow });
           }
         } catch {
@@ -568,7 +579,10 @@ export function useIdeaFlow(ideaId: string) {
   return {
     idea,
     viewStep,
-    setViewStep,
+    setViewStep: navigateStep,
+    draftPending,
+    setDraftPending,
+    canLeaveStep,
     loading,
     error,
     aiUnavailable,

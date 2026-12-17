@@ -57,6 +57,7 @@ function IdeaFlowView({ ideaId, onOpenMobileNav }: IdeaFlowProps & { ideaId: str
               )}
               <Link
                 to="/ideate"
+                onClick={event => { if (!flow.canLeaveStep()) event.preventDefault(); }}
                 aria-label="Back to Idea Studio"
                 className="inline-flex items-center gap-1.5 rounded-lg py-1.5 pr-2 text-ui-sm font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground shrink-0"
               >
@@ -75,7 +76,7 @@ function IdeaFlowView({ ideaId, onOpenMobileNav }: IdeaFlowProps & { ideaId: str
               )}
             </div>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-              {!flow.readOnly && <SaveStatus />}
+              {!flow.readOnly && !flow.draftPending && <SaveStatus />}
               <IdeaTools flow={flow} />
             </div>
           </div>

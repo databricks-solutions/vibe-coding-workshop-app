@@ -35,11 +35,11 @@ export function JourneyScreen({ header, progress, navigation, tools, sticky = fa
     </div>
   );
   return (
-    <div>
+    <div className="has-[[data-clarify]]:flex has-[[data-clarify]]:min-h-full has-[[data-clarify]]:flex-col">
       {rows && (sticky
         ? <div className="[@media(min-height:32rem)]:sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border/60">{rows}</div>
         : rows)}
-      <div className={`${column} ${width === 'default' ? 'px-1 py-6 space-y-8' : 'py-4 space-y-5'}`}>{children}</div>
+      <div className={`${column} ${width === 'default' ? 'px-1 py-6 space-y-8' : 'py-4 space-y-5'} has-[[data-clarify]]:flex has-[[data-clarify]]:flex-1 has-[[data-clarify]]:flex-col has-[[data-clarify]]:pb-0`}>{children}</div>
     </div>
   );
 }

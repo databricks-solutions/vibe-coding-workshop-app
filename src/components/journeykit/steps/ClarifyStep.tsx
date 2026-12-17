@@ -1,10 +1,59 @@
-import { useState } from 'react';
-import { Check, Loader2, Pencil } from 'lucide-react';
-import type { IdeaFlow } from '../engine/useIdeaFlow';
-import { QuestionCard } from '../ui/QuestionCard';
-import { AnswerTrail } from '../ui/AnswerTrail';
-import { WorkflowPlayback } from '../ui/WorkflowPlayback';
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Pencil, Sparkles } from 'lucide-react';
 import { NOT_SURE } from '../engine/types';
+import type { IdeaFlow } from '../engine/useIdeaFlow';
+import { ideaProgressSteps } from '../stage/ideaProgress';
+import { StepDock } from '../stage/StepDock';
+import { AnswerTrail } from '../ui/AnswerTrail';
+import { ClarifyQuestion } from '../ui/ClarifyQuestion';
+import { draftAnswer, restoreQuestionSelection, type AnswerDraft } from '../ui/questionSelection';
+import { PrimaryButton, SecondaryButton } from '../ui/primitives';
+import { VoiceTextarea } from '../ui/VoiceTextarea';
+import { WorkflowPlayback } from '../ui/WorkflowPlayback';
+
+interface Action {
+  label: string;
+  run: () => void;
+  note?: string;
+  disabled?: boolean;
+  dirty?: boolean;
+  cancel?: () => void;
+  back?: () => void;
+}
+
+function ClarifyDock({ flow, action }: { flow: IdeaFlow; action: Action }) {
+  const { setDraftPending } = flow;
+  useLayoutEffect(() => {
+    if (!action.dirty) return;
+    setDraftPending(true);
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      setDraftPending(false);
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [action.dirty, setDraftPending]);
+
+  return (
+    <StepDock focused steps={ideaProgressSteps(flow.idea!, 'clarify')} note={action.note}
+      back={action.cancel ? (
+        <button type="button" className="min-h-11 rounded-lg px-2 text-ui-sm font-medium hover:bg-secondary" onClick={action.cancel}>Cancel</button>
+      ) : action.back && (
+        <SecondaryButton aria-label="Back" className="min-h-11 @max-sm/dock:w-11 @max-sm/dock:px-0" onClick={action.back}>
+          <ArrowLeft className="size-4" /><span className="hidden @sm/dock:inline">Back</span>
+        </SecondaryButton>
+      )}
+      actions={
+        <PrimaryButton size="lg" type="button" className="w-[min(16rem,100cqw-5rem)] @sm/dock:text-ui-md"
+          disabled={action.disabled} onClick={event => { if (event.detail <= 1) action.run(); }}>
+          {flow.loading && <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />}
+          {action.label}
+          {!flow.loading && <ArrowRight aria-hidden className="size-4" />}
+        </PrimaryButton>
+      }
+    />
+  );
+}
 
 export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
   const idea = flow.idea!;
@@ -12,111 +61,161 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
   const problem = idea.spark?.statement || idea.seed;
   const firstOpen = questions.findIndex(q => !idea.answers[q.id]);
   const [editing, setEditing] = useState<number | null>(null);
-
-  const active = flow.readOnly ? null : editing ?? (firstOpen === -1 ? null : firstOpen);
-  const q = active !== null ? questions[active] : null;
-  const answeredCount = questions.filter(x => idea.answers[x.id]).length;
-  const lastOpen = questions.filter(x => !idea.answers[x.id]).length <= 1;
+  // Keep the unfinished answer separate when temporarily revisiting a saved row.
+  const [unfinished, setUnfinished] = useState<AnswerDraft | null>(null);
+  const [edit, setEdit] = useState<AnswerDraft | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const checking = flow.loading === 'followup';
+  const active = editing ?? firstOpen;
+  const q = flow.readOnly ? undefined : questions[active];
   const trail = questions
     .map((x, index) => ({ key: x.id, index, question: x.question, answer: idea.answers[x.id], soft: idea.answers[x.id] === NOT_SURE }))
     .filter(x => x.answer);
+  const screen = q?.id ?? (checking ? 'checking' : 'review');
 
-  const pick = (value: string) => {
-    if (!q || !value.trim()) return;
-    flow.answer(q.id, value.trim());
-    setEditing(null);
-  };
+  useLayoutEffect(() => {
+    const container = root.current;
+    if (!container) return;
+    container.closest('.overflow-y-auto, .overflow-auto')?.scrollTo({ top: 0, behavior: 'instant' });
+    if (!container.querySelector('textarea:focus')) container.querySelector('h1')?.focus({ preventScroll: true });
+  }, [screen]);
 
-  return (
-    <div className={`grid grid-cols-1 items-start gap-4 ${q && trail.length ? '@5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-x-5' : ''}`}>
-      <div className="col-span-full flex items-center gap-1.5">
-        {questions.map((x, i) => (
-          <button
-            key={x.id}
-            aria-label={`Question ${i + 1}: ${x.question}`}
-            aria-current={i === active ? 'step' : undefined}
-            disabled={flow.readOnly}
-            onClick={() => idea.answers[x.id] && setEditing(i)}
-            className={`h-1.5 rounded-full transition-all duration-300 ${
-              i === active ? 'w-8 bg-primary' : idea.answers[x.id] ? 'w-4 bg-emerald-500' : 'w-4 bg-secondary'
-            }`}
-          />
-        ))}
-        <span className="ml-2 shrink-0 text-ui-xs text-muted-foreground">{answeredCount} of {questions.length}</span>
-      </div>
+  const back = () => flow.setViewStep('map');
+  const startEdit = (index: number) => { setEditing(index); setEdit(null); };
+  const finishEdit = () => { setEditing(null); setEdit(null); };
+  const frame = (content: ReactNode, action: Action) => (
+    <>
+      <div ref={root} className="min-w-0 pb-5 [&_button]:scroll-mb-24 [&_textarea]:scroll-mb-28">{content}</div>
+      <ClarifyDock flow={flow} action={action} />
+    </>
+  );
 
-      {q && (
-        <QuestionCard
-          key={q.id}
-          question={q.question}
-          options={q.options}
-          selected={idea.answers[q.id]}
-          why={q.why}
-          recommended={q.recommended}
-          multi={q.multi}
-          maxPicks={q.maxPicks}
-          eyebrow={q.isFollowup
-            ? <p className="text-ui-2xs uppercase tracking-wider font-semibold text-amber-400 mb-1">One quick follow-up</p>
-            : flow.ideaStudioVersion === 'v2' && q.dimension === 'trigger'
-              ? <p className="text-ui-2xs uppercase tracking-wider font-semibold text-primary mb-1">Decision trigger & lead time</p>
-              : undefined}
+  if (q) {
+    const saved = idea.answers[q.id];
+    const revisiting = editing !== null;
+    const draft = (revisiting ? edit : unfinished) ?? {
+      picks: restoreQuestionSelection(saved, q.options, !!q.multi, [NOT_SURE]).picks, custom: null,
+    };
+    const value = draftAnswer(draft, q.options, !!q.multi, NOT_SURE, q.maxPicks);
+    const changed = value !== (saved ?? '');
+    const last = trail.length === questions.length - 1;
+    const position = q.isFollowup && !revisiting ? 'One follow-up'
+      : `${revisiting ? 'Editing question' : 'Question'} ${active + 1} of ${questions.length}`;
+    const save = () => {
+      if (!value || flow.loading) return;
+      if (changed) void flow.answer(q.id, value);
+      if (!revisiting) setUnfinished(null);
+      finishEdit();
+    };
+    const label = revisiting
+      ? changed ? 'Save changes' : firstOpen < 0 ? 'Back to review' : 'Resume questions'
+      : last ? 'Review answers' : 'Next question';
+    const invalid = draft.custom?.trim() && q.maxPicks ? `Choose at most ${q.maxPicks} answers.`
+      : draft.custom !== null ? 'Enter an answer to continue.' : 'Choose an answer to continue.';
+    return frame(
+      <div className="grid min-w-0 items-start gap-4 @5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-6">
+        <ClarifyQuestion key={q.id} question={q} position={`Clarify · ${position}`}
+          draft={draft} change={revisiting ? setEdit : setUnfinished} submit={save}
           hint={flow.ideaStudioVersion === 'v2' && q.dimension === 'business'
             ? 'Align this KPI with your executive sponsor. A shared priority makes the idea easier to approve.'
-            : undefined}
-          confirmLabel={editing !== null || lastOpen ? 'Done' : 'Next'}
-          onPick={pick}
-          onNotSure={() => pick(NOT_SURE)}
-        />
-      )}
+            : undefined} />
+        <AnswerTrail compact items={trail} activeIndex={editing} onEdit={startEdit} disabled={revisiting && changed} />
+      </div>,
+      {
+        label, run: save, disabled: !value || !!flow.loading, dirty: changed || !!unfinished?.picks.length || !!unfinished?.custom?.trim(),
+        note: !value ? invalid : revisiting && changed ? 'Changes not yet saved' : undefined,
+        cancel: revisiting && changed ? finishEdit : undefined,
+        back: revisiting ? undefined : active > 0 ? () => startEdit(active - 1) : back,
+      },
+    );
+  }
 
-      {q && <AnswerTrail items={trail} activeIndex={editing} onEdit={setEditing} />}
+  if (checking) return frame(
+    <h1 tabIndex={-1} className="text-ui-xl font-semibold outline-none">Checking whether we need a follow-up…</h1>,
+    { label: 'Checking answers…', run: () => {}, disabled: true },
+  );
 
-      {!q && flow.loading === 'followup' && (
-        <p className="flex items-center gap-2 text-ui-sm text-muted-foreground animate-fade-in">
-          <Loader2 className="w-4 h-4 animate-spin" /> Checking your answers for anything unclear…
-        </p>
-      )}
-
-      {!q && flow.loading !== 'followup' && (
-        <div className="min-w-0 space-y-4">
-          {idea.workflow && idea.workflow.length >= 2 ? (
-            <WorkflowPlayback
-              workflow={idea.workflow}
-              currentWorkflow={idea.currentWorkflow}
-              problem={problem}
-              readOnly={flow.readOnly}
-              headline={idea.id === 'sample-retail' ? 'Spot the shortage before the shopper does' : undefined}
-              onChange={flow.updateWorkflow}
-              onCurrentChange={flow.updateCurrentWorkflow}
-            />
-          ) : problem && (
-            <p className="text-ui-sm text-muted-foreground [overflow-wrap:anywhere]">
-              <span className="font-semibold text-foreground">The problem you described: </span>{problem}
-            </p>
+  const approved = idea.approved.includes('clarify');
+  const playback = (idea.workflow?.length ?? 0) >= 2;
+  const advance = approved || flow.readOnly;
+  const busy = !!flow.loading;
+  const review: NonNullable<ComponentProps<typeof WorkflowPlayback>['renderWithEditor']> = (content, editor) => {
+    const refining = feedback !== null;
+    const apply = () => {
+      if (!feedback?.trim() || busy) return;
+      void flow.run('clarify', feedback.trim());
+      setFeedback(null);
+      flow.clearPushbacks();
+    };
+    const action: Action = editor ? {
+      label: 'Save changes', run: editor.save, disabled: !editor.valid, cancel: editor.cancel, dirty: editor.dirty,
+    } : refining ? {
+      label: 'Apply change', run: apply, disabled: !feedback.trim() || busy,
+      cancel: () => setFeedback(null), dirty: !!feedback.trim(),
+    } : {
+      label: busy ? 'Working…' : advance ? 'Next: Pick an approach' : playback ? 'Confirm workflow' : 'Confirm answers',
+      run: () => advance ? flow.setViewStep('shape') : flow.approve('clarify'),
+      note: !advance ? 'Next: Pick an approach' : undefined, back, disabled: busy,
+    };
+    return frame(
+      <div className="space-y-4">
+        <div>
+          <p className="mb-1 text-ui-xs font-semibold uppercase tracking-wider text-muted-foreground">Clarify · Review</p>
+          <h1 tabIndex={-1} className="text-ui-2xl @2xl/step:text-ui-3xl font-semibold tracking-tight outline-none">
+            {playback ? 'Does this workflow look right?' : 'Do these answers look right?'}
+          </h1>
+          {playback && idea.workflowNeedsReview && (
+            <p className="mt-2 text-ui-base text-muted-foreground">Your answers changed. Check the existing workflow or edit it before confirming.</p>
           )}
+          {!advance && !editor && !refining && <p className="mt-1 text-ui-sm text-muted-foreground @xl/step:hidden">Next: Pick an approach</p>}
+        </div>
+        {content ?? (problem && <p className="text-ui-base text-muted-foreground">{problem}</p>)}
+        {!editor && !flow.readOnly && (refining ? (
+          <VoiceTextarea autoFocus rows={3} value={feedback} onChange={setFeedback} onSubmit={apply}
+            placeholder="What should change in the workflow? Speak or type." />
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 text-ui-sm font-medium">
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-secondary" disabled={busy} onClick={() => setFeedback('')}>
+              <Pencil className="size-4" /> Change workflow
+            </button>
+            <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-secondary" disabled={busy} onClick={() => flow.challenge('clarify')}>
+              <Sparkles className="size-4" /> Challenge me
+            </button>
+            {flow.pushbacks && (
+              <div className="w-full space-y-2 rounded-xl border border-border p-3">
+                <p>Choose a suggestion to edit before applying it.</p>
+                {flow.pushbacks.map(text => <button type="button" key={text} className="block min-h-11 text-left hover:underline" onClick={() => setFeedback(text)}>{text}</button>)}
+                <button type="button" className="min-h-11 text-muted-foreground" onClick={flow.clearPushbacks}>Dismiss</button>
+              </div>
+            )}
+          </div>
+        ))}
+        {!editor && !refining && (
           <div className="space-y-2">
-            <p className="text-ui-2xs uppercase tracking-wider font-semibold text-emerald-400">All set. Here's what you told me</p>
+            <h2 className="text-ui-base font-semibold">Saved answers ({trail.length})</h2>
             <div className="grid gap-2 @2xl/step:grid-cols-2 @6xl/step:grid-cols-3">
-              {questions.map((x, i) => (
-                <button
-                  key={x.id}
-                  disabled={flow.readOnly}
-                  onClick={() => setEditing(i)}
-                  className="group w-full flex items-start gap-3 text-left rounded-xl border border-border bg-card/60 px-4 py-3 hover:border-primary/40 animate-cascade-in"
-                  style={{ animationDelay: `${i * 50}ms` }}
-                >
-                  <Check className="w-4 h-4 mt-0.5 text-emerald-400 shrink-0" />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-ui-xs text-muted-foreground">{x.question}</span>
-                    <span className={`block text-ui-base ${idea.answers[x.id] === NOT_SURE ? 'text-amber-400' : 'text-foreground'}`}>{idea.answers[x.id]}</span>
+              {trail.map(item => (
+                <button type="button" key={item.key} disabled={flow.readOnly || busy} onClick={() => startEdit(item.index)}
+                  className="flex min-h-11 items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left enabled:hover:bg-secondary/60">
+                  <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-ui-xs text-muted-foreground">{item.question}</span>
+                    <span className={`block text-ui-base ${item.soft ? 'text-amber-700 dark:text-amber-300' : ''}`}>{item.answer}</span>
                   </span>
-                  {!flow.readOnly && <Pencil className="w-3.5 h-3.5 mt-1 text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" />}
+                  {!flow.readOnly && <Pencil aria-hidden className="mt-1 size-3.5 shrink-0 text-muted-foreground" />}
                 </button>
               ))}
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
+        )}
+      </div>, action,
+    );
+  };
+  return playback && idea.workflow ? (
+    <WorkflowPlayback workflow={idea.workflow} currentWorkflow={idea.currentWorkflow} problem={problem}
+      readOnly={flow.readOnly || feedback !== null || busy}
+      headline={idea.id === 'sample-retail' ? 'Spot the shortage before the shopper does' : undefined}
+      onChange={flow.updateWorkflow} onCurrentChange={flow.updateCurrentWorkflow} renderWithEditor={review} />
+  ) : review(null, null);
 }

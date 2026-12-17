@@ -318,6 +318,168 @@ test('the AI signal can be replayed without a baseline or a workflow edit', asyn
   await expect.poll(() => panel.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
+test.describe('Step 3: clarify', () => {
+  async function openQuestions(page: Page, completed = false) {
+    await page.addInitScript(done => {
+      localStorage.setItem('v2v.ideate.ideas.v1', JSON.stringify([{
+        id: 'stock-check', mode: 'ideate', title: 'Refill shelves', seed: 'Spot shortages',
+        spark: { title: 'Refill shelves', industry: 'Retail', statement: 'Spot shortages' },
+        step: done ? 'brief' : 'clarify', trailSeenAt: new Date().toISOString(), revision: 7,
+        approved: done ? ['spark', 'map', 'clarify', 'shape', 'questions', 'impact', 'brief'] : ['spark', 'map'],
+        questions: [
+          { id: 'who', question: 'Who acts?', options: ['Store manager', 'Shift lead', 'Buyer', 'Analyst'] },
+          { id: 'signals', question: 'Which signals matter?', options: ['Low stock', 'Late orders'], multi: true },
+        ],
+        answers: done ? { who: 'Store manager', signals: 'Low stock' } : {},
+        followupChecked: done, brief: done ? 'Existing brief' : undefined,
+      }]));
+    }, completed);
+    await page.goto('/ideate/stock-check');
+  }
+
+  async function onlyAction(page: Page, label: string) {
+    const action = page.getByRole('button', { name: label, exact: true });
+    await expect(action).toBeVisible();
+    await expect(page.getByRole('button', {
+      name: /^(Next|Next question|Review answers|Checking answers…|Confirm answers|Confirm workflow|Next: Pick an approach|Back to review|Resume questions|Save changes|Apply change|Done|Save answer)$/,
+    })).toHaveCount(1);
+    return action;
+  }
+
+  test('one bottom action waits for a choice, a follow-up and explicit confirmation', async ({ page }) => {
+    let releaseCheck!: () => void;
+    const checking = new Promise<void>(resolve => { releaseCheck = resolve; });
+    await page.route('**/api/ideate/step', async route => {
+      if (route.request().postDataJSON().step !== 'followup') return route.fallback();
+      await checking;
+      return route.fulfill({ json: { data: { followup: {
+        id: 'when', question: 'When must they act?', options: ['By noon', 'By closing'], isFollowup: true,
+      } } } });
+    });
+    await openQuestions(page);
+    const next = await onlyAction(page, 'Next question');
+    await expect(next).toBeDisabled();
+    for (const [width, height] of [[320, 740], [390, 844], [1280, 600]]) {
+      await page.setViewportSize({ width, height });
+      await expect(next).toBeInViewport({ ratio: 1 });
+      const box = (await next.boundingBox())!;
+      expect(box.y + box.height).toBeGreaterThan(height - 100);
+    }
+    const manager = page.getByRole('button', { name: /Store manager/ });
+    await manager.click();
+    await expect(manager).toHaveAttribute('aria-pressed', 'true');
+    await expect(next).toBeEnabled();
+    await next.click();
+    const review = await onlyAction(page, 'Review answers');
+    await expect(review).toBeDisabled();
+    await page.getByRole('button', { name: /Low stock/ }).click();
+    await review.click();
+    const pending = await onlyAction(page, 'Checking answers…');
+    await expect(pending).toBeDisabled();
+    releaseCheck();
+    await page.getByRole('button', { name: /By noon/ }).click();
+    await review.click();
+    const confirm = await onlyAction(page, 'Confirm answers');
+    await expect(confirm).toBeEnabled();
+    await expect(page.getByRole('region', { name: 'How the workflow plays out' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Step 3 of 7/ })).toHaveAttribute('aria-current', 'step');
+  });
+
+  test('one stable action while revising a completed airline workflow on desktop and mobile', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await page.route('**/api/ideate/ideas', route => route.fulfill({ json: { ideas: [] } }));
+    await page.route('**/api/ideate/ideas/*', route => route.fulfill({ json: {} }));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/ideate/sample-airlines');
+    await page.getByRole('button', { name: 'Create editable copy' }).click();
+    const steps = page.getByRole('navigation', { name: 'Idea steps' });
+    await steps.getByRole('button', { name: /Step 3 of 7/ }).click();
+    await page.getByRole('button', { name: /Who acts on a late turn first/ }).click();
+    const back = await onlyAction(page, 'Back to review');
+    const position = await back.boundingBox();
+    await expect(page.getByRole('heading', { name: /Editing question 1 of 6/ })).toBeFocused();
+    await page.getByRole('button', { name: /Gate planners/ }).click();
+    const save = await onlyAction(page, 'Save changes');
+    await expect(page.getByText('Saved', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Changes not yet saved')).toBeVisible();
+    expect(await save.boundingBox()).toEqual(position);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('button', { name: 'Saved answers (6)' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await save.dblclick();
+    await onlyAction(page, 'Confirm workflow');
+    await expect(page.getByText(/Check the existing workflow/)).toBeVisible();
+    await page.getByRole('button', { name: 'Change workflow' }).click();
+    await expect(await onlyAction(page, 'Apply change')).toBeDisabled();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await onlyAction(page, 'Confirm workflow');
+  });
+
+  test('revisiting an answer preserves the unfinished draft and guards step navigation', async ({ page }) => {
+    await openQuestions(page);
+    await page.getByRole('button', { name: /Store manager/ }).click();
+    await page.getByRole('button', { name: 'Next question' }).click();
+    await page.getByRole('button', { name: /Something else/ }).click();
+    await page.locator('textarea:visible').fill('Regional stock counts');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await (await onlyAction(page, 'Resume questions')).click();
+    await expect(page.locator('textarea:visible')).toHaveValue('Regional stock counts');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.getByRole('button', { name: /Step 2 of 7/ }).click();
+    await expect(page.locator('textarea:visible')).toHaveValue('Regional stock counts');
+  });
+
+  test('editing a completed answer only reopens the step on save, then confirms once', async ({ page }) => {
+    await openQuestions(page, true);
+    const steps = page.getByRole('navigation', { name: 'Idea steps' });
+    await steps.getByRole('button', { name: /Step 3 of 7/ }).click();
+    const saved = page.getByRole('button').filter({ hasText: 'Store manager' });
+    const readIdea = () => page.evaluate(() => JSON.parse(localStorage.getItem('v2v.ideate.ideas.v1')!)[0]);
+    await onlyAction(page, 'Next: Pick an approach');
+    await saved.click();
+    const back = await onlyAction(page, 'Back to review');
+    await back.click();
+    await onlyAction(page, 'Next: Pick an approach');
+    await saved.click();
+    await page.getByRole('button', { name: /Shift lead/ }).click();
+    const save = await onlyAction(page, 'Save changes');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await onlyAction(page, 'Next: Pick an approach');
+    expect(await readIdea()).toMatchObject({ revision: 7, brief: 'Existing brief', answers: { who: 'Store manager' } });
+    await saved.click();
+    await page.getByRole('button', { name: /Shift lead/ }).click();
+    await save.click();
+    const confirm = await onlyAction(page, 'Confirm answers');
+    await expect.poll(readIdea).toMatchObject({ revision: 8, answers: { who: 'Shift lead' }, approved: ['spark', 'map'] });
+    await confirm.click();
+    await expect(steps.getByRole('button', { name: /Step 4 of 7/ })).toHaveAttribute('aria-current', 'step');
+    await expect(page.getByRole('button', { name: 'Keep climbing' })).toHaveCount(0);
+  });
+
+  test('typed and multi-select answers use the same action and keyboard shortcuts', async ({ page }) => {
+    await page.route('**/api/ideate/step', route => route.fulfill({ json: { data: { followup: null } } }));
+    await openQuestions(page);
+    await page.getByRole('button', { name: /Something else/ }).click();
+    const next = await onlyAction(page, 'Next question');
+    await expect(next).toBeDisabled();
+    await page.locator('textarea:visible').fill('Regional planner');
+    await expect(next).toBeEnabled();
+    await next.click();
+    await onlyAction(page, 'Review answers');
+    await page.keyboard.press('1');
+    await page.keyboard.press('2');
+    for (const name of [/Low stock/, /Late orders/]) {
+      await expect(page.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+    }
+    const review = await onlyAction(page, 'Review answers');
+    await review.press('Enter');
+    await onlyAction(page, 'Confirm answers');
+    await expect(page.getByRole('button').filter({ hasText: 'Regional planner' })).toBeVisible();
+    await expect(page.getByRole('button').filter({ hasText: 'Low stock; Late orders' })).toBeVisible();
+  });
+});
+
 test('editing one timeline preserves repeated roles and never labels ordinary automation AI', async ({ page }) => {
   await page.addInitScript(() => {
     const manager = { actor: 'Store manager', kind: 'persona' };
@@ -339,17 +501,17 @@ test('editing one timeline preserves repeated roles and never labels ordinary au
   await expect(aiInput).toHaveCount(0);
   await panel.getByRole('button', { name: /Edit Proposed workflow step 2/ }).click();
   await aiInput.fill('Flags shortages.');
-  await panel.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(panel.getByText('AI flags shortages.')).toBeVisible();
   await today.getByRole('button', { name: /Edit Today step 2/ }).click();
   await expect(aiInput).toHaveCount(0);
   await panel.getByLabel('What happens').fill('Checks open orders');
-  await panel.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(today.getByRole('listitem')).toHaveText([/Counts items/, /Checks open orders/]);
   await panel.getByRole('button', { name: /Edit With AI step 2/ }).click();
   await expect(aiInput).toHaveValue('Flags shortages.');
   await aiInput.clear();
-  await panel.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(panel.getByRole('heading', { name: 'Proposed workflow' })).toBeVisible();
   await expect(panel.getByText('Reorders items')).toBeVisible();
 });

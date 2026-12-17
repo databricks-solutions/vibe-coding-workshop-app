@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { Check, ChevronDown, Cog, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { avatarsForList } from '../art';
@@ -12,6 +12,12 @@ interface WorkflowPlaybackProps {
   headline?: string;
   onChange?: (workflow: WorkflowNode[]) => void;
   onCurrentChange?: (workflow: WorkflowNode[]) => void;
+  renderWithEditor?: (content: ReactNode, editor: {
+    save: () => void;
+    cancel: () => void;
+    valid: boolean;
+    dirty: boolean;
+  } | null) => ReactNode;
 }
 
 const MAX_STEPS = 4;
@@ -47,6 +53,11 @@ function cleanActionText(action: string): string {
 const actorKey = (node: WorkflowNode) => cleanActorLabel(node.actor, node.kind).trim().toLowerCase();
 const contribution = (node: WorkflowNode) => node.kind !== 'system' ? node.aiAction?.trim() : undefined;
 
+// A stable ref on the keyed editor scrolls only when opening or switching steps.
+function revealEditor(element: HTMLDivElement | null) {
+  element?.scrollIntoView({ block: 'nearest' });
+}
+
 function aiSentence(action: string) {
   const text = cleanActionText(action);
   if (/^AI\b/i.test(text)) return text;
@@ -68,20 +79,26 @@ function Pulse({ delay }: { delay: number }) {
 
 export function WorkflowPlayback({
   workflow, currentWorkflow, problem, readOnly = false, headline,
-  onChange: onProposedChange, onCurrentChange,
+  onChange: onProposedChange, onCurrentChange, renderWithEditor,
 }: WorkflowPlaybackProps) {
   const reduce = useReducedMotion();
   const firstHandoff = useRef<HTMLSpanElement>(null);
   const visible = useInView(firstHandoff, { once: true, amount: 0.75 });
-  const [editSide, setEditSide] = useState<Side>('proposed');
   const [playKey, setPlayKey] = useState<number | null>(0);
-  const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const [draft, setDraft] = useState<WorkflowNode | null>(null);
+  const [edit, setEdit] = useState<{
+    side: Side;
+    index: number;
+    initial: WorkflowNode;
+    draft: WorkflowNode;
+  } | null>(null);
 
   const proposed = workflow.slice(0, MAX_STEPS);
-  if (proposed.length < MIN_STEPS) return null;
+  if (proposed.length < MIN_STEPS) return renderWithEditor ? renderWithEditor(null, null) : null;
   const today = currentWorkflow && currentWorkflow.length >= MIN_STEPS ? currentWorkflow.slice(0, MAX_STEPS) : [];
   const comparing = today.length > 0;
+  const editSide = edit?.side ?? 'proposed';
+  const editingIdx = edit?.index ?? null;
+  const draft = edit?.draft;
   const isToday = editSide === 'today';
   const steps = isToday ? today : proposed;
   const onChange = isToday ? onCurrentChange : onProposedChange;
@@ -97,34 +114,45 @@ export function WorkflowPlayback({
   const adding = editingIdx === steps.length;
   const insertAt = steps.at(-1)?.kind === 'customer' ? steps.length - 1 : steps.length;
   const hasNext = adding ? insertAt < steps.length : editingIdx !== null && editingIdx < steps.length - 1;
+  const valid = !!draft?.actor.trim() && !!draft.action.trim();
+  // Compare with what the user saw on open, not the uncleaned workflow text.
+  const dirty = !!edit && !!draft && (
+    draft.kind !== edit.initial.kind ||
+    draft.actor.trim() !== edit.initial.actor.trim() ||
+    draft.action.trim() !== edit.initial.action.trim() ||
+    (draft.handoff ?? '').trim() !== (edit.initial.handoff ?? '').trim() ||
+    (!isToday && (contribution(draft) || '') !== (contribution(edit.initial) || ''))
+  );
+
+  const setDraft = (draft: WorkflowNode) => {
+    if (edit) setEdit({ ...edit, draft });
+  };
+  const cancelEdit = () => setEdit(null);
 
   const startEdit = (side: Side, idx: number) => {
+    if (dirty) return;
     setPlayKey(null);
     if (editSide === side && editingIdx === idx) {
-      setEditingIdx(null);
-      setDraft(null);
+      cancelEdit();
       return;
     }
-    setEditSide(side);
     const current = (side === 'today' ? today : proposed)[idx];
-    setEditingIdx(idx);
-    setDraft({
+    const initial: WorkflowNode = current ? {
       ...current,
       actor: cleanActorLabel(current.actor, current.kind),
       action: cleanActionText(current.action),
-    });
-  };
-
-  const cancelEdit = () => {
-    setEditingIdx(null);
-    setDraft(null);
+    } : { id: crypto.randomUUID(), actor: '', kind: 'persona', action: '' };
+    setEdit({ side, index: idx, initial, draft: initial });
   };
 
   const saveEdit = () => {
-    if (editingIdx === null || !draft || !onChange) return;
+    if (editingIdx === null || !draft || !onChange || !valid) return;
+    if (!dirty) {
+      cancelEdit();
+      return;
+    }
     const actor = draft.actor.trim();
     const action = draft.action.trim();
-    if (!actor || !action) return;
     const next = [...steps];
     next.splice(adding ? insertAt : editingIdx, adding ? 0 : 1, {
       ...draft, actor, action, handoff: draft.handoff?.trim() || undefined,
@@ -142,18 +170,12 @@ export function WorkflowPlayback({
       i === idx - 1 || i === arr.length - 1 ? { ...s, handoff: undefined } : s
     ));
     onChange(next);
-    setEditingIdx(null);
-    setDraft(null);
+    cancelEdit();
   };
 
-  const addStep = (side: Side) => {
-    setPlayKey(null);
-    setEditSide(side);
-    setEditingIdx(side === 'today' ? today.length : proposed.length);
-    setDraft({ id: crypto.randomUUID(), actor: '', kind: 'persona', action: '' });
-  };
+  const editor = edit && canEdit ? { save: saveEdit, cancel: cancelEdit, valid, dirty } : null;
 
-  return (
+  const content = (
     <section
       aria-label="How the workflow plays out"
       className="rounded-2xl border border-border bg-card shadow-sm [overflow-wrap:anywhere]"
@@ -204,8 +226,9 @@ export function WorkflowPlayback({
                   <button
                     type="button"
                     aria-label={`Add step to ${title}`}
-                    onClick={() => addStep(side)}
-                    className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-ui-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    disabled={dirty}
+                    onClick={() => startEdit(side, nodes.length)}
+                    className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-ui-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
                   >
                     <Plus aria-hidden className="size-3.5" /> Add step
                   </button>
@@ -269,7 +292,7 @@ export function WorkflowPlayback({
                         <span className={`min-w-0 flex-1 ${last ? '' : 'pb-5'}`}>
                           <span className="flex items-center justify-between gap-1 text-ui-base font-semibold">
                             {actor}
-                            {editable && <Pencil aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />}
+                            {editable && !dirty && <Pencil aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />}
                           </span>
                           <span className="mt-0.5 block text-ui-base leading-snug text-foreground/85">{cleanActionText(node.action)}</span>
                           {!last && node.handoff && (
@@ -287,8 +310,9 @@ export function WorkflowPlayback({
                         <button
                           type="button"
                           aria-expanded={selected}
+                          disabled={dirty}
                           onClick={() => startEdit(side, index)}
-                          className={`group block w-full rounded-xl text-left hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-primary ${selected ? 'ring-2 ring-primary/40' : ''}`}
+                          className={`group block w-full rounded-xl text-left enabled:hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-primary ${selected ? 'ring-2 ring-primary/40' : ''}`}
                         >
                           <span className="sr-only">Edit {title} step {index + 1}: </span>
                           {content}
@@ -306,8 +330,9 @@ export function WorkflowPlayback({
       {editingIdx !== null && draft && canEdit && (
         <div
           key={`${editSide}-${editingIdx}`}
+          ref={revealEditor}
           onKeyDown={e => { if (e.key === 'Escape') cancelEdit(); }}
-          className="space-y-3 border-t border-primary/30 p-4"
+          className="space-y-3 border-t border-primary/30 p-4 [@media(min-height:32rem)]:scroll-mt-40 [@media(min-height:32rem)]:scroll-mb-28"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-ui-xs font-semibold text-foreground">
@@ -401,8 +426,8 @@ export function WorkflowPlayback({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            {!adding && steps.length > MIN_STEPS ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 empty:hidden">
+            {!adding && steps.length > MIN_STEPS && (
               <button
                 type="button"
                 onClick={() => removeStep(editingIdx)}
@@ -410,27 +435,31 @@ export function WorkflowPlayback({
               >
                 <Trash2 className="w-3.5 h-3.5" /> Remove step
               </button>
-            ) : <span />}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={cancelEdit}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-ui-xs text-muted-foreground hover:text-foreground hover:bg-secondary/60"
-              >
-                <X className="w-3.5 h-3.5" /> Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveEdit}
-                disabled={!draft.actor.trim() || !draft.action.trim()}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-primary text-primary-foreground text-ui-xs font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                <Check className="w-3.5 h-3.5" /> Done
-              </button>
-            </div>
+            )}
+            {!renderWithEditor && (
+              <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-ui-xs text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                >
+                  <X className="w-3.5 h-3.5" /> Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={saveEdit}
+                  disabled={!valid}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-primary text-primary-foreground text-ui-xs font-medium hover:opacity-90 disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" /> Done
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
     </section>
   );
+
+  return renderWithEditor ? renderWithEditor(content, editor) : content;
 }

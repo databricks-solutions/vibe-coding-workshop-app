@@ -9,6 +9,27 @@ export interface QuestionSelection {
   custom: string[];
 }
 
+export interface AnswerDraft {
+  picks: string[];
+  /** Null means the custom input is closed. An open, empty input is not an answer. */
+  custom: string | null;
+}
+
+/** Both the dock and keyboard shortcuts must submit exactly what is on screen. */
+export function draftAnswer(draft: AnswerDraft, options: string[], multi: boolean, notSure: string, maxPicks?: number) {
+  let values = draft.picks;
+  if (draft.custom !== null) {
+    const text = draft.custom.trim();
+    if (!text) return '';
+    const kept = multi ? values.filter(value => options.includes(value)) : [];
+    const typed = multi ? text.split(MULTI_SEPARATOR).map(value => value.trim()).filter(Boolean) : [text];
+    values = [...new Set([...kept, ...typed])];
+  }
+  if (values.includes(NOT_SURE_PICK)) return notSure;
+  if (maxPicks && values.length > maxPicks) return '';
+  return values.join(MULTI_SEPARATOR);
+}
+
 /**
  * Restores a persisted answer into the local selection model.
  *
