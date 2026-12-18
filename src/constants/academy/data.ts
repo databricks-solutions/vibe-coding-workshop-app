@@ -98,7 +98,7 @@ def hotel_totals():
       { label: 'Python pipeline definitions', url: 'https://docs.databricks.com/aws/en/ldp/developer/python-dev' },
       { label: 'Pipeline modes and editions', url: 'https://docs.databricks.com/aws/en/ldp/configure-pipeline' },
       { label: 'Pipeline update and replay behavior', url: 'https://docs.databricks.com/aws/en/ldp/updates' },
-      { label: 'Incremental refresh of materialized views', url: 'https://docs.databricks.com/aws/en/optimizations/incremental-refresh' },
+      { label: 'Incremental refresh of materialized views', url: 'https://docs.databricks.com/aws/en/ldp/incremental-refresh' },
     ],
     reviewed: '2026-12-13',
     quiz: [
@@ -223,10 +223,10 @@ ORDER BY day_start DESC;`,
       result: 'With 95 non-null amounts and 5 nulls, the fraction is 0.05. Compare complete daily windows first, then inspect channel slices to narrow down the change.',
     },
     sources: [
-      { label: 'Data quality monitoring overview', url: 'https://docs.databricks.com/aws/en/data-quality-monitoring/' },
-      { label: 'Schema anomaly detection', url: 'https://docs.databricks.com/aws/en/data-quality-monitoring/anomaly-detection/' },
-      { label: 'Data profiling and baselines', url: 'https://docs.databricks.com/aws/en/data-quality-monitoring/data-profiling/' },
-      { label: 'Profile and drift metric tables', url: 'https://docs.databricks.com/aws/en/data-quality-monitoring/data-profiling/monitor-output' },
+      { label: 'Data quality monitoring overview', url: 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/' },
+      { label: 'Schema anomaly detection', url: 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/anomaly-detection/' },
+      { label: 'Data profiling and baselines', url: 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/data-profiling/' },
+      { label: 'Profile and drift metric tables', url: 'https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/data-profiling/monitor-output' },
     ],
     reviewed: '2026-12-13',
     quiz: [
@@ -253,7 +253,7 @@ ORDER BY day_start DESC;`,
     audience: 'Analytics engineers building shared metrics for dashboards and Genie',
     prerequisites: 'Know Unity Catalog object names, SQL aggregation and what one source row represents.',
     related: ['uc', 'medallion'],
-    aliases: ['UC Metric Views', 'semantic layer', 'define a KPI', 'MEASURE()', 'metric view YAML', 'RevPAR', 'business metrics'],
+    aliases: ['UC Metric Views', 'semantic layer', 'define a KPI', 'MEASURE()', 'metric view YAML', 'RevPAR', 'business metrics', 'synonyms', 'window measures', 'metric view parameters'],
     sections: [
       {
         title: 'Agree on the calculation before writing YAML',
@@ -268,7 +268,7 @@ WITH METRICS LANGUAGE YAML
 AS $$
 version: 1.1
 source: travel.gold.hotel_day
-dimensions:
+fields:
   - name: hotel_id
     expr: hotel_id
   - name: stay_date
@@ -280,12 +280,14 @@ measures:
     expr: SUM(available_rooms)
   - name: revpar
     expr: MEASURE(revenue_usd) / NULLIF(MEASURE(room_nights), 0)
+    synonyms: ['revenue per available room']
 $$;</pre>`,
       },
       {
         title: 'Recalculate the ratio for each grouping',
         body: `<p>Use <code>MEASURE(revpar)</code> in SQL. Group by hotel and date for daily values, by hotel for the full period, or omit both for the overall value. Dividing the sums at each grouping weights days by their available room nights. Averaging daily ratios gives every day equal weight.</p>
-<p>Check a small sample against the source totals before sharing the definition with Genie or a dashboard. Add synonyms for the names people use. A metric view defines the calculation; precomputing results through materialization is a separate optimization.</p>`,
+<p>Check a small sample against source totals before sharing the definition. Synonyms help Genie Agents recognize the measure. In Unity Ontology, a Page can explain which measure to use and when. Keep the formula in the metric view.</p>
+<p>For a rolling average, use a window measure. For a value that varies by query, such as a discount rate, use a parameter. Both are generally available. Query-time joins and declared relationships between metric views are separate Beta features. Materialization can accelerate eligible queries without changing the measure.</p>`,
       },
     ],
     example: {
@@ -297,10 +299,13 @@ GROUP BY hotel_id;`,
       result: 'H1 returns $50: $500 divided by 10 available room nights. Averaging the two daily rates ($100 and $37.50) would incorrectly give $68.75.',
     },
     sources: [
-      { label: 'Unity Catalog metric views', url: 'https://docs.databricks.com/aws/en/metric-views/' },
-      { label: 'Model, compose and query measures', url: 'https://docs.databricks.com/aws/en/metric-views/create' },
+      { label: 'Unity Catalog metric views', url: 'https://docs.databricks.com/aws/en/uc-semantics/metric-views/' },
+      { label: 'Metric view YAML syntax', url: 'https://docs.databricks.com/aws/en/uc-semantics/metric-views/yaml-reference' },
+      { label: 'Agent metadata and synonyms', url: 'https://docs.databricks.com/aws/en/uc-semantics/agent-metadata' },
+      { label: 'Query measures', url: 'https://docs.databricks.com/aws/en/uc-semantics/metric-views/query' },
+      { label: 'Publish metric views to Power BI', url: 'https://docs.databricks.com/aws/en/partners/bi/power-bi/publish-metric-views' },
     ],
-    reviewed: '2026-12-13',
+    reviewed: '2026-12-18',
     quiz: [
       {
         q: 'A regional report averages hotel RevPAR values even though the hotels have different capacities. How should it calculate regional RevPAR?',
@@ -381,22 +386,28 @@ GRANT SELECT ON TABLE travel.gold.hotel_day TO hotel_analysts;`,
     audience: 'Analysts and app builders enabling natural-language analytics',
     prerequisites: 'Know how to query a governed metric view and check the result in SQL.',
     related: ['metric-views'],
-    aliases: ['Genie Spaces', 'Genie Space', 'AI/BI Genie', 'ask questions in plain English', 'natural language to SQL', 'verified queries', 'test Genie answers', 'benchmarks'],
+    aliases: ['Genie Spaces', 'Genie Space', 'AI/BI Genie', 'ask questions in plain English', 'natural language to SQL', 'verified queries', 'test Genie answers', 'benchmarks', 'Unity Ontology', 'Ontology Manager', 'Discover domains', 'Pages', 'routing Page', 'Unity Search'],
     sections: [
       {
         title: 'Choose the question, sources and audience',
-        body: `<p>A Genie Agent (formerly a Genie Space) is a domain-specific environment for asking questions about data. People can use it through Genie One. Genie Code is the workspace assistant that builders use during the workshop, including to help configure the agent.</p>
+        body: `<p>A Genie Agent answers questions about a focused set of data. People can ask it questions through Genie One. Builders use Genie Code to help configure and test it. Connecting other Genie Agents as subagents is in Beta.</p>
 <p>Start with a question such as “Which hotel earned the most per available room?” Attach the relevant Unity Catalog sources and choose a pro or serverless SQL warehouse. The workshop starts with a single reviewed metric view to reduce ambiguity. Other questions may need different sources. Sharing the agent does not grant each user access to the underlying data.</p>`,
       },
       {
         title: 'Show how business language maps to SQL',
         body: `<p>Describe what a row represents, document currency and dates, and add synonyms such as “revenue per available room” for <code>revpar</code>. Keep the formula in the metric view. Supply a reviewed question and example SQL to demonstrate the intended filters, grouping and ranking.</p>
-<p>Use short text instructions for decisions the data cannot make. For example: “If someone asks for the top hotel without naming a metric, ask whether they mean room revenue or RevPAR.” An instruction is guidance, not a guarantee that the answer is correct.</p>`,
+<p>Use short instructions for decisions the data cannot make. For example: “If someone asks for the top hotel without naming a metric, ask whether they mean room revenue or RevPAR.” Reviewing an example yourself differs from Genie marking an answer verified. In Chat mode, Genie can mark an answer verified when it uses an exact parameterized example query.</p>`,
       },
       {
         title: 'Separate examples from evaluation',
         body: `<p>Example SQL guides generation. Benchmarks test it. Write self-contained benchmark questions because each starts a fresh conversation. Add a reviewed SQL answer, an evaluation note describing acceptable behavior, or both. Include alternate wording and cases where two plausible formulas disagree.</p>
-<p>Review the generated SQL and results, not just the rating. Check dates, filters, grouping and the chosen measure. If the agent ranks by revenue instead of RevPAR, correct the relevant context, then rerun the benchmark set to check that other answers still work.</p>`,
+<p>In Chat or Agent mode, a judge rates the whole response, not whether SQL strings match. Check dates, filters, grouping and the chosen measure. If the agent ranks by revenue instead of RevPAR, correct the relevant context, then rerun the benchmark set.</p>`,
+      },
+      {
+        title: 'Connect business terms to measures in Unity Ontology',
+        body: `<p>Unity Ontology combines modeled knowledge, such as metric views, Pages and curated Genie Agents, with snippets learned from assets and usage. Genie One and Genie Code use this context automatically. Unity Search can also bring indexed external content into Genie One, but Genie Code does not use that content.</p>
+<p>Open <strong>Discover → Ontology</strong> to explore a domain in Ontology Manager. For a routing Page, link “revenue per available room” to <code>travel.gold.hotel_metrics</code> and name <code>MEASURE(revpar)</code>. Explain when to use total revenue instead. This guides interpretation; verify the selected measure in the answer.</p>
+<p>Other agents can retrieve context and save draft Pages through Model Context Protocol (MCP) tools with the caller’s permissions. Review drafts before publishing. A Page manager with <code>MANAGE PAGES</code> on the domain or a curator can publish, including through the Pages REST API. Check the Review queue for suggestions and compare domain retrievals with citations in the 30-day health metrics. Citations show use, not accuracy.</p>`,
       },
     ],
     example: {
@@ -411,11 +422,15 @@ LIMIT 1;`,
     },
     sources: [
       { label: 'Genie One, Genie Agents and Genie Code', url: 'https://docs.databricks.com/aws/en/genie/' },
-      { label: 'Configure and share a Genie Agent', url: 'https://docs.databricks.com/aws/en/genie/set-up' },
-      { label: 'Curate data, examples and instructions', url: 'https://docs.databricks.com/aws/en/genie/best-practices' },
-      { label: 'Test and monitor a Genie Agent', url: 'https://docs.databricks.com/aws/en/genie/benchmarks' },
+      { label: 'Configure and share a Genie Agent', url: 'https://docs.databricks.com/aws/en/genie-agents/set-up' },
+      { label: 'Curate data, examples and instructions', url: 'https://docs.databricks.com/aws/en/genie-agents/tune-quality' },
+      { label: 'Test and monitor a Genie Agent', url: 'https://docs.databricks.com/aws/en/genie-agents/monitor' },
+      { label: 'Unity Ontology', url: 'https://docs.databricks.com/aws/en/unity-ontology/' },
+      { label: 'Ontology Manager and domain health', url: 'https://docs.databricks.com/aws/en/unity-ontology/ontology-manager' },
+      { label: 'Pages and publishing permissions', url: 'https://docs.databricks.com/aws/en/uc-semantics/pages' },
+      { label: 'Unity Ontology MCP tools', url: 'https://docs.databricks.com/aws/en/agents/mcp-tools/unity-ontology' },
     ],
-    reviewed: '2026-12-13',
+    reviewed: '2026-12-18',
     quiz: [
       {
         q: 'The agent ranks hotels by total revenue when users explicitly ask for RevPAR. Which change best demonstrates the intended calculation?',

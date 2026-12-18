@@ -38,7 +38,7 @@ export const STEP_SCORES: Record<number, number> = {
   57: 50, 58: 50, 59: 50, 60: 50, 61: 50,
   // Genie Accelerator — Genie Agent (steps 62-66, 71): 50 points each (T5 PR3c)
   62: 50, 63: 50, 64: 50, 65: 50, 66: 50, 71: 50,
-  // Genie Accelerator — Genie Ontology (steps 67-69): 50 points each (T5 PR3c)
+  // Genie Accelerator — Unity Ontology (steps 67-69): 50 points each (T5 PR3c)
   67: 50, 68: 50, 69: 50,
   // Genie Accelerator — Genie Activation (steps 72-73): 40 points each (T5 PR3c)
   72: 40, 73: 40,
@@ -60,7 +60,8 @@ export const CHAPTERS: Record<string, { steps: Set<number>; display: string }> =
   // 'Chapter 4'/'Activation' sets) so cross-track chapter-completion is unaffected.
   'Semantic Layer': { steps: new Set([57, 58, 59, 60, 61]), display: 'Semantic Layer' },
   'Genie Agent': { steps: new Set([62, 63, 64, 65, 66, 71]), display: 'Genie Agent' },
-  'Genie Ontology': { steps: new Set([67, 68, 69]), display: 'Genie Ontology' },
+  // Keep the original chapter key for learning content and saved feedback.
+  'Genie Ontology': { steps: new Set([67, 68, 69]), display: 'Unity Ontology' },
   'Genie Activation': { steps: new Set([72, 73]), display: 'Genie Activation' },
   'Clean Up': { steps: new Set([31]), display: 'Clean Up' },
 };

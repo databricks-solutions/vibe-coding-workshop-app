@@ -242,11 +242,11 @@ export function getDisabledTagsForLakehouse(
 }
 
 // ---------------------------------------------------------------------------
-// Optional Genie Ontology toggle (Genie Accelerator only).
+// Optional Unity Ontology toggle (Genie Accelerator only).
 // Same shape as the Lakehouse toggle: a single boolean. The manifest flag
 // default stays OFF; NEW sessions take the facilitator default
-// (VIBE_DEFAULT_GENIE_ONTOLOGY) instead. The Genie Ontology arc (Model the
-// Domain, Author Pages, Write Routing) is a Beta, mostly-UI-driven block that
+// (VIBE_DEFAULT_GENIE_ONTOLOGY) instead. The Unity Ontology block (Model the
+// Domain, Author Pages, Write the Routing Page)
 // follows the AI/BI Dashboard and comes before Activation (Lakebase sync, app).
 // Because these three tags cover the entire `genie-ontology` section,
 // disabling them drops the whole section via the engine outline's
@@ -255,7 +255,7 @@ export function getDisabledTagsForLakehouse(
 export const LEVELS_WITH_ONTOLOGY_TOGGLE: ReadonlySet<WorkshopLevel> =
   new Set<WorkshopLevel>(['genie-accelerator']);
 
-// The three Genie Ontology steps (67, 68, 69) — see the `genie-ontology`
+// The three Unity Ontology steps (67, 68, 69) — see the `genie-ontology`
 // section definition. Disabling these tags removes the whole ONTOLOGY section
 // from the default path.
 export const GENIE_ONTOLOGY_TAGS = [
@@ -268,7 +268,7 @@ export function levelSupportsOntologyToggle(level: WorkshopLevel): boolean {
   return LEVELS_WITH_ONTOLOGY_TOGGLE.has(level);
 }
 
-// Translate the Genie Ontology toggle into section_tag strings to disable.
+// Translate the Unity Ontology toggle into section_tag strings to disable.
 // includeGenieOntology === false disables the ontology steps. New sessions take
 // the value from VIBE_DEFAULT_GENIE_ONTOLOGY (unset = on; routes.py
 // default_genie_ontology); the manifest flag default stays false, and a resumed
@@ -342,8 +342,8 @@ export const WORKSHOP_LEVELS: Record<WorkshopLevel, LevelConfig> = {
   },
   'genie-accelerator': {
     label: 'Genie Accelerator',
-    tooltip: 'Build a governed Metric View, a Genie Agent, an ontology, and activate it',
-    description: 'Locate data and build a governed Metric View, stand up and tune a Genie Agent, model the Discover ontology, then activate with a dashboard, Lakebase sync, and a deployable bundle.',
+    tooltip: 'Build a Genie Agent and dashboard with optional business context from Unity Ontology',
+    description: 'Build a governed Metric View, tune a Genie Agent, and create a dashboard. Optionally model your domain in Unity Ontology before syncing to Lakebase and deploying your app.',
     // The new track sections (semantic-layer, genie-agent, genie-ontology, genie-activate)
     // REPLACE the legacy AI/BI beats; data-intelligence is emptied by the engine outline
     // and dropped by its empty-steps filter. This array is a membership set, not display
@@ -653,15 +653,15 @@ export const WORKFLOW_SECTIONS: WorkflowSection[] = [
     steps: [62, 63, 64, 65, 66, 71].map(n => ALL_STEPS[n]),
   },
   {
-    // Genie Ontology sits right after the Genie Agent chapter (agent live,
+    // Unity Ontology sits right after the Genie Agent chapter (agent live,
     // AI/BI Dashboard built) and before Activation: domain-scoping comes
     // before any Lakebase or app step. Optional (includeGenieOntology).
     id: 'genie-ontology',
     optional: true,
     chapter: 'AI and Agents',
-    title: 'Genie Ontology',
-    focus: 'Model the Discover domain, pages, and routing (Genie One)',
-    description: 'Model the domain and subdomains (UI-preferred), author Pages, and write the routing page so Genie One routes questions to the right space. Beta features — mostly UI-driven with Genie Code drafting content.',
+    title: 'Unity Ontology',
+    focus: 'Model your domain and publish Pages for Genie Code and Genie One',
+    description: 'Unity Ontology and Pages are generally available. Genie Code and Genie One use Unity Ontology to combine your modeled definitions with learned snippets. Open Discover → Ontology to model your domain in Ontology Manager, then write a routing Page to guide questions to governed metric views.',
     icon: Globe,
     color: 'text-teal-400',
     bgColor: 'bg-teal-500/15',

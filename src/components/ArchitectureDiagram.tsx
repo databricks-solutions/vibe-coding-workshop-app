@@ -110,13 +110,13 @@ const AGENTS_RIGHT_OBJECTIVES: LearningObjective[] = [
 ];
 
 // Genie Accelerator — replaces the right (ch4) column bullets with the Genie
-// track arc: governed Metric View → Genie Agent → Discover Ontology → AI/BI
+// track arc: governed Metric View → Genie Agent → Unity Ontology → AI/BI
 // Dashboard → Synced Tables → Lakebase → App. ch3 (Bronze/Silver/Gold) is kept
 // as the default data foundation feeding the Metric View.
 const GENIE_RIGHT_OBJECTIVES: LearningObjective[] = [
   { id: 'g1', chapters: ['ch4'], content: <>Author governed <strong className="text-foreground">Metric Views</strong> with synonyms as the semantic foundation</> },
   { id: 'g2', chapters: ['ch4'], content: <>Stand up a <strong className="text-foreground">Genie Agent</strong> — instructions, verified queries, benchmarks, optimize loop</> },
-  { id: 'g3', chapters: ['ch4'], content: <>Model the <strong className="text-foreground">Discover Ontology</strong> — domains, pages, and routing</> },
+  { id: 'g3', chapters: ['ch4'], content: <>Model domains in <strong className="text-foreground">Unity Ontology</strong> and publish Pages that guide questions to governed metric views</> },
   { id: 'g4', chapters: ['ch4'], content: <>Build an <strong className="text-foreground">AI/BI Dashboard</strong> on the Metric View</> },
   { id: 'g5', chapters: ['ch4'], content: <>Sync to <strong className="text-foreground">Lakebase</strong> via Synced Tables and power an <strong className="text-foreground">App</strong></> },
 ];
@@ -128,7 +128,7 @@ const GENIE_RIGHT_OBJECTIVES: LearningObjective[] = [
 const GENIE_REVERSE_DI_OBJECTIVES: ReverseObjective[] = [
   { id: 'gr1', content: <>Author a governed <strong className="text-foreground">Metric View</strong> with synonyms (semantic layer)</> },
   { id: 'gr2', content: <>Stand up a <strong className="text-foreground">Genie Agent</strong> — instructions, verified queries, benchmarks, optimize</> },
-  { id: 'gr3', content: <>Model the <strong className="text-foreground">Discover Ontology</strong> — domains, pages, and routing</> },
+  { id: 'gr3', content: <>Model domains in <strong className="text-foreground">Unity Ontology</strong> and publish Pages that guide questions to governed metric views</> },
   { id: 'gr4', content: <>Build an <strong className="text-foreground">AI/BI Dashboard</strong> on the Metric View</> },
 ];
 
@@ -850,7 +850,7 @@ interface ArchitectureDiagramContentProps {
   /** Genie Accelerator only: when false (default) the optional Lakehouse
    *  (Bronze → Gold) column is replaced by a "Data Source" node. */
   includeLakehouse?: boolean;
-  /** Genie Accelerator only: when false (default) the Discover Ontology box
+  /** Genie Accelerator only: when false (default) the Unity Ontology box
    *  is omitted from the AI and Agents column (arc collapses to the dashboard). */
   includeGenieOntology?: boolean;
 }
@@ -987,7 +987,7 @@ export function ArchitectureDiagramContent({
   const hasAnyObjectives = leftObjectives.length > 0 || middleObjectives.length > 0 || rightObjectives.length > 0;
 
   // Reverse (back-face) objective lists. Genie swaps in its arc-specific copy.
-  // When the optional Discover Ontology is off, drop its bullet (gr3) so the
+  // When the optional Unity Ontology is off, drop its bullet (gr3) so the
   // copy matches the collapsed arc.
   const reverseDiObjectives = (isGenie ? GENIE_REVERSE_DI_OBJECTIVES : REVERSE_DI_OBJECTIVES)
     .filter(obj => includeGenieOntology || obj.id !== 'gr3');

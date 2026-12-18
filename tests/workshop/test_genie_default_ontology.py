@@ -289,7 +289,7 @@ def test_still_ten_tools_within_budget():
 
 
 def test_both_start_prompts_document_the_opt_out():
-    phrase = "If your workspace doesn't have Genie One Pages, say skip the ontology"
+    phrase = "Unity Ontology by default. If you can't publish Pages, say skip the ontology"
     assert phrase in mcp_server.start_genie_accelerator()
     assert phrase in mcp_server.start_track(TRACK)
     assert phrase not in mcp_server.start_track("end-to-end")

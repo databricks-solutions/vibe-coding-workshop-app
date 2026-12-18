@@ -610,14 +610,13 @@ WEB_GOLDEN = {
     "mlflow_prompt_registry|genie-code": "07d2f8146d2c1799550192e275480e115a302626c803ad822672c4d3e1295312",
     "mlflow_scorers_and_judges|default": "419f9acf403477a293e89c7c05e591d05dc5f7f8b574237fd7d27bc002acdadf",
     "mlflow_scorers_and_judges|genie-code": "5eacb5b33686fab740fd504970e9abb8817c2bfad5145dd81c326aa9896f7a6b",
-    "ontology_domain|default": "c6d79ad196d4567c668760d2adc7a7630c994799014e2db7053b8979a40ac3c0",
-    # D-144 (genie-default-ontology PR 1): the served row is now the v3 1124, so this one
-    # cell changes on purpose (was 60e22a22cf4808bccc25e7125d7d5ffa7cb294ef1b011f4843c9124b03fb536d).
-    "ontology_domain|genie-code": "bce0b25525d6d59f3341bc32f05441d0945b891fa42fecf805eaefd78bac1d43",
-    "ontology_pages|default": "1c4c07a81234c43cdd38365f4d1f6b7021749bcf4677e677854d73593d43d521",
-    "ontology_pages|genie-code": "0c8537aca2bf3cb342e8b2010a2ca740d85a7c505f6e3c4a4a96eb2099c43f18",
-    "ontology_routing|default": "c68f828607a0dda90f9846aba9a5ca42db2538d615351a202d7f8dbc6159f9df",
-    "ontology_routing|genie-code": "2c3a91ce283ddba3bea8374875029da3bec88479a6e122c882843a240da251d3",
+    # Unity Ontology rows 1353-1358 change the web prose only; diagram hashes stay pinned.
+    "ontology_domain|default": "fbb9830496736f5ba90240fc211d5f990ed47f8bbf188e9fa62991205c6cfd88",
+    "ontology_domain|genie-code": "dbd5637439655cd015997e4cb76419fcd11ebb02b1f70f667027f06c340980d1",
+    "ontology_pages|default": "6b8d1e349b9e9e39d006ce8da8a554a56d7b16d996fd889fb135025295591b9d",
+    "ontology_pages|genie-code": "c04799c466e4a869fba496d59523e01f2953b758ba0b4a01ebcc751069f886c4",
+    "ontology_routing|default": "2b380270daf428107eb263cb09cbe3f0efca5b64750e4fb00d8c7471e8e2b2b8",
+    "ontology_routing|genie-code": "b83b4768e82dbce27e4a73c4fb57b1a49ef6924df05c273e4ec7c6a7d5f3c39b",
     "optimize_genie|default": "e74e1c6abc088d7f7c1a99dd834006097fb094348faa292863f9c98a044a45ae",
     "optimize_genie|genie-code": "67d09911061d90c84ac3fa632535e64d4ead6a83b6dfcb7dab470bf749575e17",
     "prd_generation|default": "c448e630cd2b6e1a03750d4f5975cc8bc8bf2aeed3603b1192d1ba31a7726bdf",

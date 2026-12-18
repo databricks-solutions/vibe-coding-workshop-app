@@ -5574,7 +5574,7 @@ class SessionSaveRequest(BaseModel):
     workshop_level: Optional[str] = Field(None, description="Workshop level: app-only, app-database, lakehouse, lakehouse-di, end-to-end, accelerator, or genie-accelerator")
     direction: Optional[str] = Field(None, description="Workflow direction: forward or reverse")
     include_lakehouse: Optional[bool] = Field(None, description="Genie Accelerator: include the optional Lakehouse (Bronze -> Gold) block")
-    include_genie_ontology: Optional[bool] = Field(None, description="Genie Accelerator: include the optional Genie Ontology block")
+    include_genie_ontology: Optional[bool] = Field(None, description="Genie Accelerator: include the optional Unity Ontology chapter")
     # Engine composition inputs (Phase 3 T3b-2a). Persisted into session_parameters
     # under the exact keys engine._inputs_for / _flags_for read, so GET
     # /api/track/{track}/outline composes the same variant/sub-toggle outline the
@@ -6317,7 +6317,7 @@ class SessionUpdateMetadataRequest(BaseModel):
     direction: Optional[str] = Field(None, description="Workflow direction: forward or reverse")
     coding_assistant: Optional[str] = Field(None, description="Selected coding assistant: cursor, copilot, or vscode")
     include_lakehouse: Optional[bool] = Field(None, description="Genie Accelerator: include the optional Lakehouse (Bronze -> Gold) block")
-    include_genie_ontology: Optional[bool] = Field(None, description="Genie Accelerator: include the optional Genie Ontology block")
+    include_genie_ontology: Optional[bool] = Field(None, description="Genie Accelerator: include the optional Unity Ontology chapter")
     # Engine composition inputs (Phase 3 T3b-2a) — see SessionSaveRequest for the
     # rationale. Persisted alongside the snake_case keys so GET /outline reflects
     # the UI's climb / reverse / AI+medallion / genie-opt-in state.

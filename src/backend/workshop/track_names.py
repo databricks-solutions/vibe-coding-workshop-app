@@ -51,7 +51,7 @@ TRACK_SYNONYMS: dict[str, tuple[str, ...]] = {
     ),
     "end-to-end": ("complete", "end to end", "full workshop", "everything"),
     "accelerator": ("data product", "data products"),
-    "genie-accelerator": ("genie", "genie code accelerator", "genie ontology"),
+    "genie-accelerator": ("genie", "genie code accelerator", "unity ontology", "genie ontology"),
     "data-engineering-accelerator": ("data engineering", "de accelerator"),
     "skills-accelerator": ("agent skills", "skills", "skills accelerator", "data contract skill"),
     "agents-accelerator": ("agents", "agent accelerator", "agents only"),

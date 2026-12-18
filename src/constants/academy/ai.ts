@@ -35,7 +35,7 @@ Policy lookup → Flexible rates, §2 → 48 hours before check-in`,
     },
     sources: [
       { label: 'Agent Bricks quickstart', url: 'https://docs.databricks.com/aws/en/agents/quickstart' },
-      { label: 'Legacy agent server and Agent Runtime compared', url: 'https://docs.databricks.com/aws/en/generative-ai/agent-framework/author-agent' },
+      { label: 'Legacy agent server and Agent Runtime compared', url: 'https://docs.databricks.com/aws/en/agents/custom-agents/author-agent' },
       { label: 'Agent observability and quality', url: 'https://docs.databricks.com/aws/en/mlflow3/genai/agent-observability-and-quality' },
     ],
     reviewed: '2026-12-13',
@@ -159,7 +159,7 @@ predictions.select("customer_id", "bookings_30d", "prediction").show()`,
       {
         title: 'Keep durable preferences separate',
         body: `<p>“Always show amounts in euros” may be worth retaining across chats. “Only show West for this report” belongs to the current session. Store a concise preference, recall relevant entries before answering and let the user correct or remove them. Query current booking totals again instead of remembering yesterday’s answer as fact.</p>
-<p>The workshop manages its own Lakebase state. Databricks also offers managed agent sessions and memory in Beta, both backed by Lakebase. They replace the earlier Unity Catalog managed-memory approach for new designs. An app or memory pipeline can extract facts into the independent memory store. Deleting a session does not erase those facts.</p>`,
+<p>The workshop manages its own Lakebase state. Databricks also offers managed agent sessions and memory in Beta, both backed by Lakebase. An app or memory pipeline can extract facts into the independent memory store. Deleting a session does not erase those facts. For managed stores created after December 8, 2026, memory history can trace new entries back to a session, request or pipeline run.</p>`,
       },
       {
         title: 'Choose the owner in trusted code',
@@ -185,8 +185,9 @@ matches = memory_store.search(
       { label: 'Agent memory and sessions', url: 'https://docs.databricks.com/aws/en/agents/custom-agents/stateful-agents' },
       { label: 'Managed agent sessions', url: 'https://docs.databricks.com/aws/en/agents/agent-memory/managed-sessions' },
       { label: 'Agent memory and actor isolation', url: 'https://docs.databricks.com/aws/en/agents/agent-memory/managed-memory' },
+      { label: 'Memory history', url: 'https://docs.databricks.com/aws/en/agents/agent-memory/memory-history' },
     ],
-    reviewed: '2026-12-13',
+    reviewed: '2026-12-18',
     quiz: [
       {
         q: 'A user says “For this report only, filter to West.” Where should that instruction go?',
@@ -287,7 +288,7 @@ matches = memory_store.search(
     sections: [
       {
         title: 'Decide whether a document can answer the question',
-        body: `<p>The workshop can use Knowledge Assistant as an optional document tool. It retrieves relevant passages and generates an answer with citations, a pattern called retrieval-augmented generation (RAG). Use it for “What does the flexible rate cover?” Use the analytics tool, such as a Genie Agent (formerly a Genie Space), for “How many flexible rates did we sell?”</p>
+        body: `<p>The workshop can use Knowledge Assistant as an optional document tool. It retrieves relevant passages and generates an answer with citations, a pattern called retrieval-augmented generation (RAG). Use it for “What does the flexible rate cover?” Use the analytics tool, such as a Genie Agent, for “How many flexible rates did we sell?”</p>
 <p>Databricks now lists Knowledge Assistant as a legacy offering. If your workshop provides one, these steps explain how to use and assess it. For new projects, Databricks recommends Genie Agents for low-code experiences over documents and data or the Agent Bricks CLI for a custom agent.</p>`,
       },
       {
@@ -306,7 +307,7 @@ matches = memory_store.search(
       result: 'The passage covers flexible rates only. Cite it with that limitation, explain that prepaid eligibility is unconfirmed and request the prepaid terms. Do not infer eligibility from the 72-hour notice.',
     },
     sources: [
-      { label: 'Knowledge Assistant: sources, sync and limitations', url: 'https://docs.databricks.com/aws/en/generative-ai/agent-bricks/knowledge-assistant' },
+      { label: 'Knowledge Assistant: sources, sync and limitations', url: 'https://docs.databricks.com/aws/en/agents/agent-bricks/knowledge-assistant' },
       { label: 'Genie Agents', url: 'https://docs.databricks.com/aws/en/genie-agents/' },
       { label: 'Agent Bricks quickstart for custom agents', url: 'https://docs.databricks.com/aws/en/agents/quickstart' },
     ],

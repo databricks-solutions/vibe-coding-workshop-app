@@ -15,7 +15,7 @@ O2 against base 44a5c26: every ontology-off outline (all 14 tracks x flag combos
 O3 in-flight session: ontology opted in after some Activation steps were done →
    ontology_domain is current, the done gates stay done, out-of-order completion is
    STEP_LOCKED (MCP), and the web outline endpoint agrees with the MCP outline.
-S1 the genie-code ontology_domain step serves v3 1124; the default step is unchanged.
+S1 Unity Ontology serves the newer rows while retaining the D-144 position clause.
 S2 1124 is 1030 byte for byte except the one reworded position clause.
 S3 against base 44a5c26 the seed only gains 1124; 936 and 1030 are untouched.
 """
@@ -202,15 +202,39 @@ def test_o3_in_flight_session_gets_ontology_next_with_its_gates_intact(walk, mon
     assert _outlines_agree(client, store, sid) == outline
 
 
-# --- S1-S3: the D-144 v3 row ---------------------------------------------------------
+# --- S1-S3: Unity Ontology and the historical D-144 v3 row ---------------------------
 
 
-def test_s1_genie_code_ontology_domain_serves_v3(every_active_version):  # noqa: F811
+def test_s1_genie_code_ontology_domain_serves_v4(every_active_version):  # noqa: F811
     served = routes.get_section_input_template("ontology_domain", "genie-code")
-    assert served["input"] == SEED_ROWS[V3_ID]["input_template"]
+    assert served["input"] == SEED_ROWS[1354]["input_template"]
     assert NEW_CLAUSE in served["input"] and OLD_CLAUSE not in served["input"]
     default = routes.get_section_input_template("ontology_domain", None)
     assert default["input"] != served["input"] and NEW_CLAUSE not in default["input"]
+
+
+@pytest.mark.parametrize("old_id,new_id", [(70, 1353), (V3_ID, 1354), (71, 1355), (1031, 1356), (72, 1357), (1032, 1358)])
+def test_unity_ontology_seed_preserves_workshop_contract(old_id, new_id):
+    old, new = SEED_ROWS[old_id], SEED_ROWS[new_id]
+    assert new["version"] == old["version"] + 1
+    assert new["is_active"] is old["is_active"] is True
+    # Includes trigger, order, assistant, bypass flag and expected deliverables.
+    changed = {"input_id", "version", "input_template", "how_to_apply", "section_description"}
+    assert {k: v for k, v in old.items() if k not in changed} == {k: v for k, v in new.items() if k not in changed}
+    prompt = new["input_template"]
+    if new.get("coding_assistant") == "genie-code":
+        for prefix in ("**State-lock:**", "**Gate:**"):
+            assert next(line for line in old["input_template"].splitlines() if line.startswith(prefix)) in prompt
+    assert "Unity Ontology" in prompt and "Discover → Ontology" in prompt and "Ontology Manager" in prompt
+    text = prompt + new.get("how_to_apply", "") + new.get("section_description", "")
+    for obsolete in ("genie ontology", "beta", "roadmap", "manage discovery", "no api", "no public", "headlessly"):
+        assert obsolete not in text.lower()
+    if new["section_tag"] == "ontology_domain":
+        assert "MANAGE DISCOVER" in prompt and "MANAGE DOMAIN" in prompt
+    else:
+        assert "MANAGE PAGES" in prompt and "wait for me to publish" in prompt.lower()
+    if new["section_tag"] == "ontology_routing":
+        assert "does not guarantee" in prompt
 
 
 def test_s2_v3_is_1030_except_the_position_clause():
@@ -246,7 +270,8 @@ def test_s3_seed_only_gains_1124_and_keeps_936_and_1030(tmp_path):
     # Task 21 adds the wire_ui_agent v3 default 1330 and genie-code v2 fork 1331;
     # Task 22 adds the track_a lakebase_project v2 rows 1332-1334 and the Provisioned-is-retired v2 rows 1335-1339;
     # the final fix wave adds 1340, 1341, 1342, 1343, 1344, 1345, 1346; the learner-experience {user_app_name} rows add 1347-1352.
-    assert set(head) - set(base) == {V3_ID} | {320, 321, 1320, 1321} | {1125} | {1322} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334} | {1335, 1336, 1337, 1338, 1339} | {1340, 1341, 1342, 1343, 1344, 1345, 1346} | {1347, 1348, 1349, 1350, 1351, 1352}
+    # 1353-1358: Unity Ontology defaults and Genie Code forks.
+    assert set(head) - set(base) == {V3_ID} | {320, 321, 1320, 1321} | {1125} | {1322} | {1323} | {1324, 1325} | {1326, 1327, 1328, 1329} | {1330, 1331} | {1332, 1333, 1334} | {1335, 1336, 1337, 1338, 1339} | {1340, 1341, 1342, 1343, 1344, 1345, 1346} | {1347, 1348, 1349, 1350, 1351, 1352} | {1353, 1354, 1355, 1356, 1357, 1358}
     restored = {300, 305, 943, 944, 1300, 1305}
     assert {pk: head[pk] for pk in base if pk not in restored} == {pk: s for pk, s in base.items() if pk not in restored}
     assert (head[V1_ID], head[V2_ID]) == (base[V1_ID], base[V2_ID])

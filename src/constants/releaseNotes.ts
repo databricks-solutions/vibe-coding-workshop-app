@@ -30,6 +30,7 @@ export type ReleaseItemIcon =
 export interface ReleaseItem {
   title: string;
   description: string;
+  link?: { label: string; href: string };
   category: ReleaseItemCategory;
   audience?: ReleaseItemAudience;
   icon?: ReleaseItemIcon;
@@ -46,6 +47,53 @@ export interface Release {
 }
 
 export const RELEASES: Release[] = [
+  {
+    version: '3.0.1',
+    date: '2026-12-18',
+    title: 'Genie Accelerator goes GA with Unity Ontology',
+    items: [
+      {
+        title: 'The Genie Accelerator is now generally available',
+        description:
+          'The workshop track moves from Beta to general availability (GA). Build a governed metric view, connect a Genie Agent, and publish business definitions in Unity Ontology. Your saved progress and workshop steps stay the same.',
+        category: 'new',
+        audience: 'attendee',
+        icon: 'route',
+      },
+      {
+        title: 'From Genie Ontology to Unity Ontology',
+        description:
+          'Genie Ontology and Pages became generally available in November. The new name reflects a wider audience: Genie One and Genie Code use this context automatically, and other agents can now retrieve it or suggest draft Pages through the Model Context Protocol (MCP). Your existing domains, Pages and metric views carry over.',
+        link: {
+          label: 'Read the Databricks Unity Ontology announcement',
+          href: 'https://www.databricks.com/blog/introducing-unity-ontology-open-governed-context-layer-enterprise-ai',
+        },
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'diagram',
+      },
+      {
+        title: 'Explore business context in Ontology Manager',
+        description:
+          'The Learning Academy and information panels explain how published Pages and learned snippets guide answers. Open Discover → Ontology to review suggestions and see which sources Genie One cites most.',
+        link: {
+          label: 'Explore Ontology Manager',
+          href: 'https://docs.databricks.com/aws/en/unity-ontology/ontology-manager',
+        },
+        category: 'improved',
+        audience: 'attendee',
+        icon: 'search',
+      },
+      {
+        title: 'Manage definitions as code',
+        description:
+          'Databricks also announced an open-source Unity Ontology and the Ontology Management API. Teams can review business definitions in source control and publish approved changes programmatically. The workshop still walks you through reviewing and publishing Pages in the workspace.',
+        category: 'improved',
+        audience: 'installer',
+        icon: 'terminal',
+      },
+    ],
+  },
   {
     version: '3.0.0',
     date: '2026-12-12',

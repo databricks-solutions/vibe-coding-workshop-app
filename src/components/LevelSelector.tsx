@@ -10,7 +10,7 @@
  *   2. Full-Width Contextual Canvas directly below:
  *      - When Genie Accelerator is selected: Full-width Genie Accelerator Path
  *        Blueprint — numbered single-layer stage cards (Lakehouse → Semantic Layer
- *        → AI and Agents → Ontology → Activation) with uniform clickable service
+ *        → AI and Agents → Unity Ontology → Activation) with uniform clickable service
  *        rows and a 2-column iOS-style toggle strip for optional modules.
  *      - When any other track is selected: Full-width 3-column Persona Grid
  *        (Apps and Lakebase · Lakehouse · AI and Agents) with integrated persona
@@ -168,7 +168,7 @@ const LEVEL_DESCRIPTIONS: Record<WorkshopLevel, string> = {
   'lakehouse-di': 'Add Genie Agents, AI Agents & AI/BI Dashboards on top of your Lakehouse',
   'end-to-end': 'The complete end-to-end workshop covering all chapters',
   'accelerator': 'Start with table metadata and build end-to-end Bronze/Silver/Gold layers that power your AI and agents',
-  'genie-accelerator': 'Build a governed Metric View, stand up a Genie Agent, model the ontology, then activate with a dashboard, Lakebase sync, and a bundle',
+  'genie-accelerator': 'Build a Genie Agent and dashboard on a governed Metric View, optionally add business context with Unity Ontology, then sync to Lakebase and deploy an app',
   'data-engineering-accelerator': 'Build production-ready Bronze, Silver, and Gold data pipelines using Databricks Lakehouse best practices',
   'skills-accelerator': 'Build a Data Contract Governance Skill that tags gold-layer tables and validates compliance for certification',
   'agents-accelerator': 'Build, evaluate, and deploy a production-ready agent app — Databricks App + Lakebase + Agent Bricks & Agents on Apps + MLflow 3 GenAI lifecycle.',
@@ -261,7 +261,7 @@ function genieChapterLine(includeLakehouse: boolean, includeGenieOntology: boole
     'Metric View',
     'Genie Agent',
     'Dashboard',
-    ...(includeGenieOntology ? ['Ontology'] : []),
+    ...(includeGenieOntology ? ['Unity Ontology'] : []),
     'Lakebase sync',
     'App',
   ];
@@ -467,8 +467,8 @@ export function GenieRecommendedCard({
         <div className="px-4 pb-4 grid gap-2.5 sm:grid-cols-2">
           {onIncludeGenieOntologyChange && (
             <OptionSwitchRow
-              title="Include Genie Ontology (Beta: needs Genie One Pages)"
-              description="Model the domain, author Pages, and write the routing page."
+              title="Include Unity Ontology"
+              description="Model your domain and write Pages that guide questions to governed metric views."
               durationBadge="+25 min"
               checked={includeGenieOntology}
               disabled={readOnly}
@@ -638,8 +638,8 @@ export function GeniePathBlueprint({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {onIncludeGenieOntologyChange && (
                 <OptionSwitchRow
-                  title="Include Genie Ontology (Beta: needs Genie One Pages)"
-                  description="Model the domain, author Pages, and write the routing page."
+                  title="Include Unity Ontology"
+                  description="Model your domain and write Pages that guide questions to governed metric views."
                   durationBadge="+25 min"
                   checked={includeGenieOntology}
                   disabled={readOnly}
@@ -1699,7 +1699,7 @@ export function LevelSelector({
       case 'lakehouse-di': return 'Foundation → Lakehouse → AI and Agents → Refinement';
       case 'end-to-end': return 'Foundation → All Sections (App, Lakebase, Lakehouse, AI and Agents) → Refinement';
       case 'accelerator': return 'Foundation → Lakehouse → AI and Agents → Refinement';
-      case 'genie-accelerator': return 'Foundation → Lakehouse → Semantic Layer → Genie Agent → Genie Ontology → Activate → Refinement';
+      case 'genie-accelerator': return 'Foundation → Lakehouse → Semantic Layer → Genie Agent → Unity Ontology → Activate → Refinement';
       case 'data-engineering-accelerator': return 'Foundation → Lakehouse (Bronze → Silver → Gold) → Refinement';
       case 'skills-accelerator': return 'Foundation → Build Agent Skill (Explore, Strategy, SKILL.md, Apply & Test, Validate) → Refinement';
       case 'agents-accelerator': return 'Foundation → Databricks App → Lakebase → Agents on Apps → MLflow for Gen-AI → Refinement';

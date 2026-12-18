@@ -2,7 +2,7 @@
 brief measure
 │
 ▼
-GC drafts Page fields: definition, formula (MV),
+Genie Code drafts the definition, metric view formula,
 synonyms, at least 1 negative rule, related asset
 │
 ▼

@@ -85,7 +85,7 @@ export const TRACKS: Track[] = [
   {
     id: 'gaccel',
     label: 'Genie Accelerator',
-    outcome: 'Build the semantic layer, stand up a Genie agent, activate it, then model the ontology across spaces.',
+    outcome: 'Build a metric view, test a Genie Agent and dashboard, and use Unity Ontology to connect questions to measures.',
     icon: Sparkles,
     color: 'var(--gold)',
     tour: 'e',
@@ -203,7 +203,7 @@ const TOUR_COPY: Record<TourId, Omit<TourMeta, 'id'>> = {
   b: { title: 'PRD to Deployed App', outcome: 'Build and deploy a Databricks App through the AppKit lifecycle.', color: 'var(--green)' },
   c: { title: 'The Full Picture', outcome: 'Follow data from its source through a pipeline and into a working app.', color: 'var(--cyan)' },
   d: { title: 'App to Agent', outcome: 'Tools, memory, and auth, then evaluate, deploy, and monitor with MLflow.', color: 'var(--blue)' },
-  e: { title: 'Data to Genie Agent', outcome: 'Semantic layer, Genie agent, activation, and the ontology.', color: 'var(--gold)' },
+  e: { title: 'Data to Genie Agent', outcome: 'Follow a measure from a metric view to a Genie Agent, dashboard and Unity Ontology Page.', color: 'var(--gold)' },
 };
 
 export const TOUR_IDS = Object.keys(TOURS) as TourId[];

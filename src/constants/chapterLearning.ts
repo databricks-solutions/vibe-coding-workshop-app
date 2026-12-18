@@ -96,12 +96,12 @@ export const CHAPTER_LEARNING: Record<string, ChapterLearning> = {
     services: ['genieAgent', 'genieSpaces', 'metricViews', 'tvf'],
   },
   'Genie Ontology': {
-    congratsTitle: 'Genie Ontology Complete!',
-    summary: 'You modeled business domains and authored Genie One Pages so agents route questions with shared context.',
+    congratsTitle: 'Unity Ontology Complete!',
+    summary: 'You gave Genie Code and Genie One shared business context. Unity Ontology combines your modeled definitions with learned snippets.',
     bullets: [
-      'Mapped your enterprise domain model and linked it to Unity Catalog assets',
-      'Authored and published domain Pages with definitions, rules, and caveats',
-      'Published a routing Page so Genie reliably connects questions to the right domain',
+      'Modeled your domain and subdomains in Ontology Manager',
+      'Published Pages with metric definitions, business rules, and caveats',
+      'Wrote a routing Page to guide questions to governed metric views and measures',
     ],
     services: ['discoverOntology', 'discoverDomains', 'discoverPages', 'discoverRouting'],
   },

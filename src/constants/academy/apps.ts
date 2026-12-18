@@ -38,7 +38,7 @@ Report null IDs separately. Do not change the table.`,
       result: 'For IDs 101, 101, 102 and NULL, the report flags 101 twice and one missing ID. It does not delete either row.',
     },
     sources: [
-      { label: 'Extend Genie Code with agent skills', url: 'https://docs.databricks.com/aws/en/assistant/skills' },
+      { label: 'Extend Genie Code with agent skills', url: 'https://docs.databricks.com/aws/en/genie-code/skills' },
     ],
     reviewed: '2026-12-13',
     quiz: [
@@ -70,7 +70,7 @@ Report null IDs separately. Do not change the table.`,
       {
         title: 'Decide what must survive a restart',
         body: `<p>Databricks Apps runs Python and Node.js applications on managed serverless infrastructure. A dashboard can show which bookings need attention. An app can also let a clerk open one of them, add a note and save a decision.</p>
-          <p>The running process can cache a lookup or stage an upload, but memory and local files are temporary. Keep editable records in a durable database such as Lakebase and uploaded documents in a Unity Catalog volume. Test by reopening a saved record after the app restarts.</p>`,
+          <p>With horizontal scaling, requests to one app URL can reach different instances. Memory and local files are temporary and not shared. Keep editable records in a durable database such as Lakebase and uploaded documents in a Unity Catalog volume. Test by reopening a saved record after the app restarts.</p>`,
       },
       {
         title: 'Separate app access from data access',
@@ -97,8 +97,9 @@ health_check:
       { label: 'Key concepts in Databricks Apps', url: 'https://docs.databricks.com/aws/en/dev-tools/databricks-apps/key-concepts' },
       { label: 'Configure app and user authorization', url: 'https://docs.databricks.com/aws/en/dev-tools/databricks-apps/auth' },
       { label: 'Configure execution with app.yaml', url: 'https://docs.databricks.com/aws/en/dev-tools/databricks-apps/app-runtime' },
+      { label: 'Horizontal scaling for Databricks Apps', url: 'https://docs.databricks.com/aws/en/dev-tools/databricks-apps/horizontal-scaling' },
     ],
-    reviewed: '2026-12-13',
+    reviewed: '2026-12-18',
     quiz: [
       {
         q: 'Clerks lose their saved notes after a redeployment. Where should the app store editable notes?',
@@ -162,7 +163,7 @@ LIMIT 10;`,
       result: 'Inside the React component, useAnalyticsQuery("top_bookings") returns data, loading and error. For two Paris bookings and one Rome booking, the first row is Paris with bookings = 2.',
     },
     sources: [
-      { label: 'Get started with AppKit', url: 'https://developers.databricks.com/docs/appkit/v0/' },
+      { label: 'Get started with AppKit', url: 'https://developers.databricks.com/docs/appkit/v0' },
       { label: 'Analytics plugin and React hooks', url: 'https://developers.databricks.com/docs/appkit/v0/plugins/analytics' },
       { label: 'Generate TypeScript types', url: 'https://developers.databricks.com/docs/appkit/v0/development/type-generation' },
       { label: 'Lakebase plugin', url: 'https://developers.databricks.com/docs/appkit/v0/plugins/lakebase' },
@@ -233,7 +234,7 @@ RETURNING id, status;`,
       result: 'The first update returns 42 and confirmed. The second returns no row because the booking is no longer pending. The app should show the current status rather than record another confirmation.',
     },
     sources: [
-      { label: 'Lakebase Postgres', url: 'https://docs.databricks.com/aws/en/oltp/' },
+      { label: 'Lakebase Postgres', url: 'https://docs.databricks.com/aws/en/oltp/projects/' },
       { label: 'Lakebase branches', url: 'https://docs.databricks.com/aws/en/oltp/projects/branches' },
       { label: 'Database authentication', url: 'https://docs.databricks.com/aws/en/oltp/projects/authentication' },
       { label: 'AppKit Lakebase connections', url: 'https://developers.databricks.com/docs/appkit/v0/plugins/lakebase' },
@@ -384,8 +385,8 @@ ORDER BY revenue_usd DESC;`,
     },
     sources: [
       { label: 'AI/BI dashboards', url: 'https://docs.databricks.com/aws/en/dashboards/' },
-      { label: 'Create datasets from metric views', url: 'https://docs.databricks.com/aws/en/dashboards/datasets' },
-      { label: 'Publish and share dashboards', url: 'https://docs.databricks.com/aws/en/dashboards/share' },
+      { label: 'Create datasets from metric views', url: 'https://docs.databricks.com/aws/en/dashboards/manage/data-modeling/datasets' },
+      { label: 'Publish and share dashboards', url: 'https://docs.databricks.com/aws/en/dashboards/share/share' },
     ],
     reviewed: '2026-12-13',
     quiz: [

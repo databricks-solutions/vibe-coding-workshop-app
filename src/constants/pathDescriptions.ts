@@ -90,12 +90,12 @@ export const PATH_DESCRIPTIONS: Record<WorkshopLevel, PathDescription> = {
   },
 
   'genie-accelerator': {
-    tagline: 'Data → Metric View → Genie Agent → Ontology → Dashboard → Lakebase → App',
-    techStack: ['Metric Views', 'Genie Agent', 'Discover Ontology', 'AI/BI Dashboards', 'Lakebase', 'Asset Bundles'],
+    tagline: 'Data → Metric View → Genie Agent → Unity Ontology → Dashboard → Lakebase → App',
+    techStack: ['Metric Views', 'Genie Agent', 'Unity Ontology', 'AI/BI Dashboards', 'Lakebase', 'Asset Bundles'],
     bullets: [
       'Locate your data (existing, uploaded, or synthetic) and build a governed Metric View with synonyms',
       'Stand up a Genie Agent with instructions, verified queries, and benchmarks — then run the optimize loop',
-      'Model the Discover ontology: domains, pages, and routing (Genie One)',
+      'Optionally model your domain in Unity Ontology and publish Pages that guide questions to governed metric views',
       'Prove the agent, then build an AI/BI dashboard on the Metric View',
       'Sync Gold dimensions + facts into Lakebase to power an app, and productionize as a bundle',
     ],

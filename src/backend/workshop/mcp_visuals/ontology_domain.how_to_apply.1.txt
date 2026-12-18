@@ -2,13 +2,13 @@
 PRD scope
 │
 ▼
-Discover domain (UI, or pre-created)
+Unity Ontology domain (create or reuse)
 │
 ▼
 3-5 subdomains
 │
 ▼
 capture domain ID + subdomain IDs to state
-├─▶ Pages (Step 12)
-└─▶ Routing Page (Step 13)
+├─▶ Pages
+└─▶ Routing Page
 ```

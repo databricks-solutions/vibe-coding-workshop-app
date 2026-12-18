@@ -66,6 +66,8 @@ def test_no_name_belongs_to_two_tracks_on_the_same_side():
         ("Genie Accelerator", "genie-accelerator"),
         ("the genie accelerator track", "genie-accelerator"),
         ("genie", "genie-accelerator"),
+        ("Unity Ontology", "genie-accelerator"),
+        ("Genie Ontology", "genie-accelerator"),
         ("Apps + Lakebase", "app-database"),
         ("apps & lakebase", "app-database"),
         ("Databricks Apps plus Lakebase", "app-database"),

@@ -62,6 +62,16 @@ test('CelebrationOverlay uses editorial spring design, celebrate.webp banner, se
   assert.doesNotMatch(src, /animate-glow-pulse-green/);
 });
 
+test('Unity Ontology displays its new name while retaining its scoring and feedback key', async () => {
+  type ScoringMod = typeof import('../../src/constants/scoring.ts');
+  type LearningMod = typeof import('../../src/constants/chapterLearning.ts');
+  const { getCompletedChapter } = await loadComponentModule<ScoringMod>('src/constants/scoring.ts');
+  const { CHAPTER_LEARNING } = await loadComponentModule<LearningMod>('src/constants/chapterLearning.ts');
+  const chapter = getCompletedChapter(new Set([67, 68]), 69);
+  assert.deepEqual(chapter, { name: 'Genie Ontology', display: 'Unity Ontology', chapterPoints: 150 });
+  assert.equal(CHAPTER_LEARNING[chapter.name].congratsTitle, 'Unity Ontology Complete!');
+});
+
 test('every chapter key in CHAPTERS has matching CHAPTER_LEARNING content with summary and bullets', async () => {
   type ScoringMod = typeof import('../../src/constants/scoring.ts');
   type LearningMod = typeof import('../../src/constants/chapterLearning.ts');

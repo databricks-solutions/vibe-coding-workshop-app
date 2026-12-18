@@ -9,16 +9,16 @@ import { MOMENTS, type Moment } from './journey';
 
 /**
  * What an Insights build adds on top of the Genie Accelerator core (steps 2, 3, 57-66, 71).
- * Ontology uses the Accelerator's own steps. Every add-on is off until switched on.
+ * Unity Ontology uses the Accelerator's own steps. Every add-on is off until switched on.
  */
 export type AddOn = SwitchedAddOn;
 export const ADD_ON_ORDER: AddOn[] = ['ontology', 'alerts', 'app_view', 'copilot'];
 
 export const ADD_ON_LABEL: Record<AddOn, { title: string; body: string; builds: string }> = {
   ontology: {
-    title: 'Map your business domain',
-    body: 'Pages that explain your metrics and route questions to the right one. Beta; skip any step you cannot do.',
-    builds: 'a Discover business domain with pages and a routing page (Genie Ontology, Beta)',
+    title: 'Map your domain in Unity Ontology',
+    body: 'Write Pages that explain your metrics and help Genie Code and Genie One interpret your team’s questions.',
+    builds: 'a domain in Unity Ontology with Pages explaining your metrics and a routing Page to guide questions to governed metric views',
   },
   alerts: {
     title: 'Alerts when numbers move',
@@ -45,23 +45,23 @@ const ONTOLOGY: AddOnMoment[] = [
   m('ontology', {
     step: 67, tag: 'ontology_domain', chapter: 'answer', icon: Globe, minutes: 10, skill: 'gaccel-domain',
     title: 'Map your business domain',
-    sentence: 'Your business areas become a domain with a few subdomains in Discover, so answers sit in the right context. Part of it is done by hand, and you can skip it if you do not have access.',
-    whatYoullSee: 'A domain with three to five subdomains in Discover.',
-    unlock: 'knows how your business is organised',
+    sentence: 'Go to Discover → Ontology to open Ontology Manager. Group related business areas into a domain and subdomains. You can skip this step if you do not have access.',
+    whatYoullSee: 'A domain with three to five subdomains in Unity Ontology.',
+    unlock: 'has a map of your business areas',
   }),
   m('ontology', {
     step: 68, tag: 'ontology_pages', chapter: 'answer', icon: BookOpen, minutes: 12, skill: 'gaccel-pages',
-    title: 'Write pages about your metrics',
-    sentence: 'Short pages explain your key metrics in plain words, with the official formula and the words people use.',
-    whatYoullSee: 'Two published pages in your domain.',
-    unlock: 'can explain your metrics in plain words',
+    title: 'Write Pages about your metrics',
+    sentence: 'Explain each metric in plain language. Include the formula and the terms your team uses. Unity Ontology combines these definitions with learned snippets for Genie Code and Genie One.',
+    whatYoullSee: 'Two published Pages in your domain.',
+    unlock: 'has your metric definitions for reference',
   }),
   m('ontology', {
     step: 69, tag: 'ontology_routing', chapter: 'answer', icon: GitBranch, minutes: 8, skill: 'gaccel-routing',
-    title: 'Point questions to the right metric',
-    sentence: 'One page maps the ways people ask to the official metric that answers it.',
-    whatYoullSee: 'A published routing page that covers every metric.',
-    unlock: 'sends each question to the right metric',
+    title: 'Connect questions to metrics',
+    sentence: 'Write a routing Page that pairs common questions with governed metric views and measures. Try a few questions and check which metrics Genie uses.',
+    whatYoullSee: 'A published routing Page with example questions and links to metric views.',
+    unlock: 'has guidance on which metrics to use',
   }),
 ];
 

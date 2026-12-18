@@ -27076,6 +27076,83 @@ Domain: "Revenue Analytics"  (id: dom_a1b2c3…)
 'Help me set up the Discover domain and subdomains for my project and capture their IDs.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- ontology_domain (default, v2) — Unity Ontology; supersedes 70.
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1353, 'ontology_domain',
+'**Create or reuse a Unity Ontology domain with 3–5 subdomains and record their IDs.**
+
+**Preferred — use the UI.** Open **Discover → Ontology** to reach Ontology Manager. Use `MANAGE DISCOVER` to create a top-level domain or `MANAGE DOMAIN` to manage a domain and add subdomains within it. Name the domain for `{use_case_title}` and add 3–5 subdomains for your reporting areas, or open the existing workshop domain. Note the **domain ID** and **subdomain IDs**.
+
+**Optional — Genie Code assist (fallback only; prefer the UI above).** Read `docs/design_prd.md` and `.vibecoding-state.md` first — the domain scope follows the PRD. If a domain called `<domain>` already exists, use it and show me its domain and subdomain IDs. Otherwise create a domain called `<domain>` with these subdomains — `<subdomain_1>`, `<subdomain_2>`, `<subdomain_3>` — with a one-sentence scope for {use_case_title}. Either way, show me the domain and subdomain IDs.
+
+Record the domain and subdomain IDs and the gate result in `.vibecoding-state.md`.',
+'',
+'Model the Domain + Subdomains (Genie Accelerator)',
+'Create or reuse a Unity Ontology domain with 3–5 subdomains and save their IDs. Use the UI first, with Genie Code as a fallback.',
+70,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` and write every artifact under it.
+
+> **Permissions.** Use `MANAGE DISCOVER` to create a top-level domain or `MANAGE DOMAIN` to manage a domain and add subdomains within it. Skill: `data_product_accelerator/skills/semantic-layer/06-genie-discover-ontology`.
+
+## 1️⃣ How To Apply
+
+1. Open **Discover → Ontology** to reach Ontology Manager. Create the domain and 3–5 subdomains, or open the workshop domain.
+2. Capture the **domain ID** and **subdomain IDs** into `.vibecoding-state.md` — later steps use these IDs.
+3. Only if the UI isn''t available, use the optional Genie Code assist prompt above.
+
+## 2️⃣ What Are We Building?
+
+A **Unity Ontology domain** with 3–5 **subdomains** for `{use_case_title}`. The next two exercises use those IDs to create Pages and a routing Page. Do not create Pages yet.
+
+```mermaid
+flowchart LR
+  prd["PRD scope"] --> dom["Discover domain<br/>(UI · or pre-created)"]
+  dom --> sub["3-5 subdomains"]
+  sub --> ids["capture domain ID<br/>+ subdomain IDs → state"]
+  ids --> pages["→ Pages (Step 12)"]
+  ids --> routing["→ Routing Page (Step 13)"]
+```
+
+Think of the domain as a folder for business definitions. Subdomains group related definitions, and Pages explain them.
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How it''s used here |
+|----------|-------------------|
+| **UI-preferred** | Domains/subdomains are a few clicks and easiest to see in Discover |
+| **Reuse pre-created** | If the workshop ships a domain, everyone shares one clean taxonomy |
+| **Capture IDs, not names** | Later steps use internal IDs to put Pages in the right domain |
+| **Scope from the PRD** | The domain scope follows the PRD, not an invented taxonomy |
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Create or open** — use Ontology Manager to create the domain or open the workshop domain.
+2. **Add subdomains** — 3–5 subdomains covering your reporting areas, scoped from the PRD.
+3. **Capture the IDs** — you record the domain ID and each subdomain ID to `.vibecoding-state.md`; Genie Code can help look them up.
+4. **Use the IDs** — Use the saved IDs to place each Page in the right domain.
+
+### Reference: domain IDs
+
+Unity Ontology is generally available and has public APIs. For this workshop, use the UI first. When a tool asks for a domain **ID**, supply the internal ID, not the name.',
+'## Expected Deliverables
+
+- A Discover domain with 3–5 subdomains (newly created or reused from the workshop)
+- Domain ID + subdomain IDs captured to `.vibecoding-state.md`
+- No Pages authored yet
+
+**Sample — the taxonomy + IDs you capture:**
+
+```
+Domain: "Revenue Analytics"  (id: dom_a1b2c3…)
+  ├─ Orders     (id: sub_11…)
+  ├─ Returns    (id: sub_22…)
+  └─ Customers  (id: sub_33…)
+```',
+'Help me set up the Discover domain and subdomains for my project and capture their IDs.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Step 12 (Genie Accelerator · Genie Ontology): Author Pages - bypass_llm=TRUE (Type B/C; Discover UI Page editor, no public API; Beta)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -27165,6 +27242,95 @@ Related asset: order_revenue_metrics (Metric View)
 'Walk me through authoring Discover Pages for my top measures — definition, formula, synonyms, and a negative rule for each.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- ontology_pages (default, v2) — Unity Ontology; supersedes 71.
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1355, 'ontology_pages',
+'**Draft Unity Ontology Pages for my top measures — plain-language definition, exact formula naming the Metric View, synonyms, at least one negative rule, chunk-safe sentences — for me to review and publish, then capture the Page IDs.**
+
+Read `docs/genie_brief.md` and `.vibecoding-state.md` first. Open **Discover → Ontology** to reach Ontology Manager. For this workshop, Genie Code can draft the content, but the learner must review and publish it in the UI. `MANAGE PAGES` lets you publish Pages in the domain. Go to `<domain>` → `<subdomain>` → **Create** → **Page**, then have Genie Code draft the fields.
+
+Create a Page in the `<subdomain_1>` subdomain of `<domain>` for the measure "`<measure>`". Use `docs/genie_brief.md` (and any file I dropped in) as the source. The Page needs:
+
+- a definition in plain business language, one paragraph;
+- the exact formula, naming the governed Metric View in `{lakehouse_default_catalog}.{user_schema_prefix}_gold` and the measure;
+- synonyms covering every way someone might ask — acronym, informal phrasing, legacy name;
+- at least one negative rule (a "never do this");
+- the governed Metric View as a related asset.
+
+Name the table or measure in every rule so it makes sense without the Page title. Show me the draft and wait for me to publish it, then repeat for my second most important measure.
+
+**Bulk import (optional — if you have a glossary you dropped in).** Import the glossary terms as Pages into the domain with ID `<domain_id>`, mapping each term to a Page with a definition, synonyms, and related assets. Show me the first three before creating all of them.
+
+Record the published Page IDs and the gate result in `.vibecoding-state.md`.',
+'',
+'Author Pages (Genie Accelerator)',
+'Draft Unity Ontology Pages for your top measures in the Page editor — plain-language definition, exact formula naming the Metric View, synonyms, at least one negative rule, chunk-safe sentences',
+71,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` and write every artifact under it.
+
+> **Publishing.** For this workshop, Genie Code can draft the content, but the learner must review and publish it in the UI. `MANAGE PAGES` lets you publish Pages in the domain. For bulk imports, use the domain **ID**, not its name. Skill: `data_product_accelerator/skills/semantic-layer/06-genie-discover-ontology`.
+
+## 1️⃣ How To Apply
+
+1. Open **Discover → Ontology** to reach Ontology Manager. Go to `<domain>` → `<subdomain>` → **Create** → **Page**.
+2. Paste the draft prompt into Genie Code; review the drafted fields; **publish** in the UI.
+3. Repeat for your second measure. Save the published Page IDs to `.vibecoding-state.md`.
+
+## 2️⃣ What Are We Building?
+
+**Two published Pages**, one per top measure. Genie Code (GC) drafts a definition, the formula from the metric view (MV), synonyms and at least one rule about what to avoid. Link the metric view as a related asset.
+
+```mermaid
+flowchart LR
+  brief["brief measure"] --> draft["GC drafts Page fields<br/>definition · formula(MV) · synonyms · ≥1 negative rule · related asset"]
+  draft --> review["you review the draft"]
+  review -->|"publish in UI"| page["published Page<br/>(grounds Genie One citations)"]
+  page --> repeat["repeat for 2nd measure → save IDs"]
+```
+
+A **Page** explains a measure in business terms so Genie can use that context when answering questions.
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How it''s used here |
+|----------|-------------------|
+| **Chunk-safe sentences** | Each rule names the table or measure so it makes sense on its own |
+| **Use the metric view formula** | The Page points at the governed Metric View, not raw tables |
+| **Full synonyms** | Include acronyms, informal terms and legacy names to help Genie recognize different questions |
+| **≥1 negative rule** | A "never do this" prevents a common wrong answer |
+| **Review before publishing** | Genie Code drafts the Page. You check it against the brief and publish it |
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Open the editor** — go to Ontology Manager → `<domain>` → `<subdomain>` → **Create** → **Page**.
+2. **Draft the fields** — Genie Code drafts the definition, the exact formula naming the Metric View, the synonym list, ≥1 negative rule, and the metric view as a related asset — all from the brief.
+3. **Review + publish** — you review the draft and publish in the UI.
+4. **Repeat + record** — repeat for your second measure and save the published Page IDs to state.
+
+### Reference: the chunk-safe rule
+
+Genie may read a rule without its Page title. Write "Never average Average Order Value across periods" instead of "Never average it".',
+'## Expected Deliverables
+
+- Two published Pages, each: plain-language definition, exact formula naming the Metric View, synonym list (acronym/informal/legacy), ≥1 negative rule, MV as related asset
+- Chunk-safe sentences; drafts reviewed before publishing
+- Published Page IDs recorded to `.vibecoding-state.md`
+
+**Sample — a drafted Page (before you publish):**
+
+```markdown
+# Net Revenue
+Definition: revenue net of line-item discount, across all order lines.
+Formula: MEASURE(net_revenue) on {lakehouse_default_catalog}.{user_schema_prefix}_gold.order_revenue_metrics
+Synonyms: net sales, top line, revenue (net)
+Negative rule: Net Revenue never includes tax; do not use o_totalprice for Net Revenue.
+Related asset: order_revenue_metrics (Metric View)
+```',
+'Walk me through authoring Discover Pages for my top measures — definition, formula, synonyms, and a negative rule for each.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- Step 13 (Genie Accelerator · Genie Ontology): Write the Routing Page - bypass_llm=TRUE (Type B; Discover UI Page editor, no public API; deck's highest-return exercise)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 
 (input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
@@ -27240,6 +27406,81 @@ Most Genie misses are *right answer, wrong source* — it inferred a raw table i
 'Help me write the Question-to-Metric-View routing Page that maps how people phrase each measure to the governed Metric View.',
 true, 1, true, current_timestamp(), current_timestamp(), current_user());
 
+-- ontology_routing (default, v2) — Unity Ontology; supersedes 72.
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, input_template, system_prompt, section_title, section_description, order_number, how_to_apply, expected_output, user_trigger_prompt, bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1357, 'ontology_routing',
+'**Draft one Unity Ontology Routing Page to guide questions to governed Metric Views. Map four or five phrasings per inventory measure (formal, acronym, informal, legacy) to the exact measure. Name an owner, wait for me to publish, then record the Page ID.**
+
+Read `docs/genie_brief.md` and `.vibecoding-state.md` first (use the domain ID saved in state). Open **Discover → Ontology** to reach Ontology Manager. For this workshop, Genie Code can draft the content, but the learner must review and publish it in the UI. `MANAGE PAGES` lets you publish Pages in the domain. Go to `<domain>` → **Create** → **Page**, then draft with Genie Code.
+
+Create a Page in `<domain>` called "Question to Metric View Routing". Its purpose is to map the ways people ask questions to the governed Metric View and measure that should answer them. For each measure in my signed-off inventory (`docs/genie_brief.md`), list four or five phrasings — the formal name, the acronym, the informal phrasing, and any legacy name from an old system — and map each to the governed Metric View in `{lakehouse_default_catalog}.{user_schema_prefix}_gold` and the exact measure. Format the mappings as a table. Add a short introduction explaining that this Page guides questions to governed Metric Views but does not guarantee which source Genie will use. Ask readers to check the Page before querying raw tables. Link the Metric View as a related asset, name an owner, and show me the draft. Wait for me to publish it.
+
+Record the Page ID + owner and the gate result in `.vibecoding-state.md`.',
+'',
+'Write the Routing Page (Genie Accelerator)',
+'Write one Unity Ontology Routing Page mapping every inventory measure''s phrasings (formal, acronym, informal, legacy) to the governed Metric View + measure',
+72,
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` and write every artifact under it.
+
+> **Publishing.** For this workshop, Genie Code can draft the content, but the learner must review and publish it in the UI. `MANAGE PAGES` lets you publish Pages in the domain. Use the domain ID saved when you modeled the domain. Skill: `data_product_accelerator/skills/semantic-layer/06-genie-discover-ontology`.
+
+## 1️⃣ How To Apply
+
+1. Open **Discover → Ontology** to reach Ontology Manager. Go to `<domain>` → **Create** → **Page**.
+2. Paste the draft prompt into Genie Code; review the phrasing→(Metric View, measure) table; name an owner; **publish**.
+3. Save the Page ID + owner to `.vibecoding-state.md`.
+
+## 2️⃣ What Are We Building?
+
+One **Routing Page** covering every inventory measure: a flat table mapping four or five phrasings per measure (formal, acronym, informal, legacy) to the governed Metric View + exact measure, with a named owner.
+
+```mermaid
+flowchart LR
+  inv["signed-off inventory"] --> tbl["phrasing → (Metric View, measure)<br/>formal · acronym · informal · legacy"]
+  tbl --> review["review draft + name owner"]
+  review -->|"publish in UI"| rp["Routing Page<br/>lookup beats inference"]
+```
+
+The Page helps Genie match a question to a governed measure. It does not force Genie to use a particular source.
+
+## 3️⃣ Why Are We Building It This Way? (Databricks Best Practices)
+
+| Practice | How it''s used here |
+|----------|-------------------|
+| **Guide source selection** | Show which Metric View and measure match each phrasing |
+| **Every measure covered** | The Page spans the whole signed-off inventory, not a subset |
+| **Everyday wording** | Include acronyms and legacy names people still use |
+| **Named owner** | Someone owns keeping the routing current |
+
+## 4️⃣ What Happens Behind the Scenes?
+
+1. **Open the editor** — go to Ontology Manager → `<domain>` → **Create** → **Page** (using the domain ID from state).
+2. **Draft the table** — Genie Code drafts, for each inventory measure, 4–5 phrasings (formal, acronym, informal, legacy) each mapped to the governed Metric View + exact measure.
+3. **Add intro + owner** — a short intro says "check this before querying raw tables"; the metric view is linked as a related asset; you name an owner.
+4. **Review + publish** — you review the draft and publish in the UI, then record the Page ID + owner to state.
+
+### Reference: different words for one measure
+
+For example, if "top line", "net sales" and "revenue" mean the same thing in your brief, list all three next to the same governed measure. Skill: `06-genie-discover-ontology`.',
+'## Expected Deliverables
+
+- One published Routing Page ("Question to Metric View Routing") covering every inventory measure
+- A flat phrasing→(Metric View, measure) table including acronyms and legacy phrasings
+- A short intro + the Metric View linked as a related asset + a named owner
+- Draft reviewed before publish; Page ID + owner recorded to `.vibecoding-state.md`
+
+**Sample — the routing table you publish:**
+
+| Phrasing | Metric View | Measure |
+|---|---|---|
+| revenue, net sales, top line, "sales $" | `order_revenue_metrics` | `net_revenue` |
+| AOV, avg order value, spend per order | `order_revenue_metrics` | `average_order_value` |
+| return rate, returns %, "% returned" | `order_revenue_metrics` | `return_rate` |',
+'Help me write the Question-to-Metric-View routing Page that maps how people phrase each measure to the governed Metric View.',
+true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
 -- ontology_domain (genie-code fork) — Discover UI preferred + pre-created fallback + optional GC assist; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -27314,6 +27555,32 @@ You reach this after the agent is live and the AI/BI Dashboard is built, before 
 '',
 true, 3, true, current_timestamp(), current_timestamp(), current_user());
 
+-- ontology_domain (genie-code, v4) — Unity Ontology; supersedes 1124.
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1354, 'ontology_domain', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+**Create or reuse a Unity Ontology domain with 3–5 subdomains and record their IDs.**
+
+You reach this after the agent is live and the AI/BI Dashboard is built, before you choose what to activate (Lakebase sync, app): use the domain to group related business definitions. You can rerun the Optimize loop afterward to check whether answers improve.
+
+**Genie Code navigation:** Open **Discover → Ontology** to reach Ontology Manager. Create the domain and 3–5 subdomains there, or open the workshop domain. Use `MANAGE DISCOVER` to create a top-level domain or `MANAGE DOMAIN` to manage a domain and add subdomains within it. Genie Code can help look up IDs. Skill: `data_product_accelerator/skills/semantic-layer/06-genie-discover-ontology`.
+
+**Optional Genie Code assist (fallback only — prefer the UI).** Read `<ARTIFACT_ROOT>/docs/design_prd.md` and `<STATE_FILE>` first — the domain scope follows the PRD. If a domain called `<domain>` already exists, use it and show me its domain and subdomain IDs. Otherwise create a domain called `<domain>` with these subdomains — `<subdomain_1>`, `<subdomain_2>`, `<subdomain_3>` — with a one-sentence scope for {use_case_title}. Either way, show me the domain and subdomain IDs and save them to `<STATE_FILE>`.
+
+**State-lock:** append this step''s Per-Step Log entry, gate result, and the captured domain + subdomain IDs to `<STATE_FILE>`, then re-read to confirm the write landed.
+
+**Gate:** `Domain modeled` — a Discover domain with 3–5 subdomains exists (created in the UI or reused from the workshop); its domain ID + subdomain IDs are recorded in `<STATE_FILE>`; no Pages authored yet.
+
+**➡️ Next step.** Author Pages for your top measures in the Discover Page editor.',
+'',
+true, 4, true, current_timestamp(), current_timestamp(), current_user());
+
 -- ontology_pages (genie-code fork) — Discover UI Page editor (no public API); GC drafts, human publishes; chunk-safe; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -27382,6 +27649,42 @@ Write every rule sentence so it names the table or measure inside the sentence i
 '',
 true, 2, true, current_timestamp(), current_timestamp(), current_user());
 
+-- ontology_pages (genie-code, v3) — Unity Ontology; supersedes 1031.
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1356, 'ontology_pages', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+**Draft Unity Ontology Pages for my top measures — plain-language definition, exact formula naming the Metric View, synonyms, at least one negative rule, chunk-safe sentences — for me to review and publish, then capture the Page IDs.**
+
+**Genie Code navigation:** Open **Discover → Ontology** to reach Ontology Manager. Go to `<domain>` → `<subdomain>` → **Create** → **Page**. For this workshop, Genie Code can draft the content, but the learner must review and publish it in the UI. `MANAGE PAGES` lets you publish Pages in the domain. For bulk imports, use the domain **ID**, not its name. Skill: `data_product_accelerator/skills/semantic-layer/06-genie-discover-ontology`.
+
+Read `<ARTIFACT_ROOT>/docs/genie_brief.md` and `<STATE_FILE>` first. Then, inside the Page editor, have Genie Code draft the fields.
+
+Create a Page in the `<subdomain_1>` subdomain of `<domain>` for the measure "`<measure>`". Use `<ARTIFACT_ROOT>/docs/genie_brief.md` (and any file I dropped in) as the source. The Page needs:
+
+- a definition in plain business language, one paragraph;
+- the exact formula, naming the governed Metric View in `{lakehouse_default_catalog}.{user_schema_prefix}_gold` and the measure;
+- synonyms covering every way someone might ask — acronym, informal phrasing, legacy name;
+- at least one negative rule (a "never do this");
+- the governed Metric View as a related asset.
+
+Name the table or measure in every rule so it makes sense without the Page title. Show me the draft and wait for me to publish it, then repeat for my second most important measure, and save the published Page IDs to `<STATE_FILE>`.
+
+**Bulk import (optional — if you dropped in a glossary).** Import the glossary terms as Pages into the domain with ID `<domain_id>`, mapping each term to a Page with a definition, synonyms, and related assets. Show me the first three before creating all of them.
+
+**State-lock:** append this step''s Per-Step Log entry, gate result, and the captured Page IDs to `<STATE_FILE>`, then re-read to confirm the write landed.
+
+**Gate:** `Pages published` — two published Pages, each with a business-language definition, the exact formula naming the Metric View, a full synonym list (acronym/informal/legacy), ≥1 negative rule, and the Metric View as a related asset; every rule sentence is chunk-safe; drafts were reviewed before publish; Page IDs recorded in `<STATE_FILE>`.
+
+**➡️ Next step.** Write the Question→Metric View Routing Page covering every inventory measure.',
+'',
+true, 3, true, current_timestamp(), current_timestamp(), current_user());
+
 -- ontology_routing (genie-code fork) — Discover UI Page editor (no public API); Question->MV routing table; bypass_LLM = TRUE
 INSERT INTO ${catalog}.${schema}.section_input_prompts
 (input_id, section_tag, coding_assistant, input_template, system_prompt,
@@ -27429,6 +27732,32 @@ Create a Page in `<domain>` called "Question to Metric View Routing". Its purpos
 **➡️ Next step.** Return to the Optimize loop (Step 10) to capture domain-scoping gains, or continue to the AI/BI Dashboard and the optional Activation tail.',
 '',
 true, 2, true, current_timestamp(), current_timestamp(), current_user());
+
+-- ontology_routing (genie-code, v3) — Unity Ontology; supersedes 1032.
+INSERT INTO ${catalog}.${schema}.section_input_prompts
+(input_id, section_tag, coding_assistant, input_template, system_prompt,
+ bypass_llm, version, is_active, inserted_at, updated_at, created_by)
+VALUES
+(1358, 'ontology_routing', 'genie-code',
+'> **Artifact root (client-aware).** Resolve `<ARTIFACT_ROOT>` via `vibecoding-state.resolve_root` (it reads `artifact_root` from `## Environment Capabilities`, or detects the active client, `artifact_root` + `skills_install_root`) and write every artifact under it. On Cursor/Copilot that is your repo root; on Databricks Genie Code it is your user project root `/Workspace/Users/<email>/<repo>` (your user project is a **git clone** of the workshop repo so bundles are recognized; the skill tree is **copied** to `/Workspace/Users/<email>/.assistant/skills/<repo>` for skill loading only) — never the page''s current working directory.
+
+`<STATE_FILE>` = the live state file that `skills/vibecoding-state` resolves by its state-path rule (`<app_root>` → `<agent_app_root>` → `<dp_bundle_root>` → the bootstrap path, creating the canonical file if none exists yet), never `.vibecoding-state.md` relative to the page.
+
+**Draft one Unity Ontology Routing Page to guide questions to governed Metric Views. Map four or five phrasings per inventory measure (formal, acronym, informal, legacy) to the exact measure. Name an owner, wait for me to publish, then record the Page ID.**
+
+**Genie Code navigation:** Open **Discover → Ontology** to reach Ontology Manager. Go to `<domain>` → **Create** → **Page**. For this workshop, Genie Code can draft the content, but the learner must review and publish it in the UI. `MANAGE PAGES` lets you publish Pages in the domain. Use the domain ID saved when you modeled the domain. Skill: `data_product_accelerator/skills/semantic-layer/06-genie-discover-ontology`.
+
+Read `<ARTIFACT_ROOT>/docs/genie_brief.md` and `<STATE_FILE>` first (use the domain ID saved in state). Then, inside the Page editor, draft with Genie Code.
+
+Create a Page in `<domain>` called "Question to Metric View Routing". Its purpose is to map the ways people ask questions to the governed Metric View and measure that should answer them. For each measure in my signed-off inventory (`<ARTIFACT_ROOT>/docs/genie_brief.md`), list four or five phrasings — the formal name, the acronym, the informal phrasing, and any legacy name from an old system — and map each to the governed Metric View in `{lakehouse_default_catalog}.{user_schema_prefix}_gold` and the exact measure. Format the mappings as a table. Add a short introduction explaining that this Page guides questions to governed Metric Views but does not guarantee which source Genie will use. Ask readers to check the Page before querying raw tables. Link the Metric View as a related asset, name an owner, and show me the draft. Wait for me to publish it, then record the Page ID + owner in `<STATE_FILE>`.
+
+**State-lock:** append this step''s Per-Step Log entry, gate result, and the captured Page ID + owner to `<STATE_FILE>`, then re-read to confirm the write landed.
+
+**Gate:** `Routing Page published` — one published Routing Page covering every inventory measure as a flat phrasing→(Metric View, measure) table (including acronyms and legacy phrasings), with a short intro, the Metric View linked as a related asset, and a named owner; the draft was reviewed before publish; Page ID + owner recorded in `<STATE_FILE>`.
+
+**➡️ Next step.** Return to the Optimize loop to check whether answers improve, or revisit the AI/BI Dashboard and continue to optional Activation.',
+'',
+true, 3, true, current_timestamp(), current_timestamp(), current_user());
 
 -- Step 15 (Genie Accelerator · Tail): AI/BI Dashboard - bypass_llm=TRUE (Type C; LIGHT router to Genie Code's native AI/BI dashboard skill; inventories tables for Choose What to Activate)
 INSERT INTO ${catalog}.${schema}.section_input_prompts 

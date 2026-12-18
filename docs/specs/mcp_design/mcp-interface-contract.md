@@ -158,7 +158,7 @@ description-as-prompt, `inputSchema`, `outputSchema`, annotations, errors, and t
   lock (label "Build a Data Contract Skill") and logs one WARNING.
 - **New-session defaults (genie-default-ontology, R2/D-143):** a NEW session (no stored record)
   stores `session_parameters.view = "technical"`. On `track="genie-accelerator"` it also takes
-  Genie Ontology from the facilitator switch `VIBE_DEFAULT_GENIE_ONTOLOGY` (read per call; unset =
+  Unity Ontology from the facilitator switch `VIBE_DEFAULT_GENIE_ONTOLOGY` (read per call; unset =
   on; `0`/`false`/`off`/`no` = off) and writes that value to all three keys:
   `include_genie_ontology`, `flags.includeGenieOntology` and top-level `includeGenieOntology`.
   On, the outline has 27 steps with the ontology at 14-16; off, 24. A resumed session is untouched:
@@ -323,7 +323,7 @@ description-as-prompt, `inputSchema`, `outputSchema`, annotations, errors, and t
       "properties": {
         "catalog":              { "type": "string" },
         "schema_prefix":        { "type": "string" },
-        "include_genie_ontology": { "type": "boolean", "description": "Genie Ontology on/off; mirrored to all three keys. Wins over the other two." },
+        "include_genie_ontology": { "type": "boolean", "description": "Unity Ontology on/off; mirrored to all three keys. Wins over the other two." },
         "includeGenieOntology": { "type": "boolean", "description": "Top-level camelCase key; also an ontology write, mirrored to all three keys (lowest precedence)." },
         "includeLakehouse":     { "type": "boolean" },
         "lakebase_instance":    { "type": "string" }
@@ -347,7 +347,7 @@ description-as-prompt, `inputSchema`, `outputSchema`, annotations, errors, and t
 - **Skills-accelerator lock (D-115):** on a session that resolves to skills-accelerator (build_skill
   locked), a `use_case` other than `build_skill`, an `industry` other than `sample`, or
   `use_case_source="custom"` gives `INVALID_PARAMETER` and persists nothing; other keys are unaffected.
-- **Genie Ontology (R4, D-149):** `include_genie_ontology` must be a boolean (else
+- **Unity Ontology (R4, D-149):** `include_genie_ontology` must be a boolean (else
   `INVALID_PARAMETER`). When a call sets any of the three keys (`include_genie_ontology`,
   `flags.includeGenieOntology`, top-level `includeGenieOntology`), the same value is written to all
   three, so a stale top-level key can no longer override it (D-153). If one call carries several
@@ -519,7 +519,7 @@ declares `ttlMs` + `cacheScope ∈ {global, session}`.
 | `vibe://track/{track}/overview` | Chapter/section narrative from `pathDescriptions.ts` + manifest `why` (D3 §3) | `global` | `3600000` (1 h) |
 | `vibe://session/{session_id}/state` | `{ outline: OutlineItem[], completed_gates: string[], captured_output_keys: string[] }` — the live walk + gate ledger, mirroring `.vibecoding-state.md` | `session` | `0` (no-cache; always fresh, stateless) |
 | `vibe://style/vibecoding` | The `.vibecoding-state.md` gate-ledger convention + Tier-G READ/RECORD bookends (`../genie-accelerator-prompt-standardization.md`) | `global` | `86400000` (24 h) |
-| `vibe://guide/getting-started` | **Self-documenting help** — how the workshop works (answer in chat, silence = recommended default, the hard stops: the benchmark confirm and, with the Genie Ontology on, the Author Pages and Write the Routing Page publish confirms, mirror in the web UI) + the troubleshooting table (20-tool budget, stateless, the 307). The in-product source the agent reads to help a learner **without** a human or D10 (self-serve invariant, D1 §1a). | `global` | `86400000` (24 h) |
+| `vibe://guide/getting-started` | **Self-documenting help** — how the workshop works (answer in chat, silence = recommended default, the hard stops: the benchmark confirm and, with Unity Ontology on, the Author Pages and Write the Routing Page publish confirms, mirror in the web UI) + the troubleshooting table (20-tool budget, stateless, the 307). The in-product source the agent reads to help a learner **without** a human or D10 (self-serve invariant, D1 §1a). | `global` | `86400000` (24 h) |
 
 Notes:
 - **`outline` is a resource, not a tool** (moved from the roadmap's `vibe_track_outline`) — it is
@@ -537,7 +537,7 @@ and are how learners *find* the server.
 
 | Prompt name | Arguments | Resolves to (messages) |
 |---|---|---|
-| `Start the Genie Accelerator` | `use_case?`, `industry?` | Instructs the agent to deliver the **first-run orientation** (D1 §4.5), then call `vibe_start_track {track:"genie-accelerator", …}` then `vibe_get_step`, present `prompt` verbatim, and narrate. Ends with the ontology opt-out: "If your workspace doesn't have Genie One Pages, say skip the ontology" (`vibe_set_parameters {include_genie_ontology: false}`). |
+| `Start the Genie Accelerator` | `use_case?`, `industry?` | Instructs the agent to deliver the **first-run orientation** (D1 §4.5), then call `vibe_start_track {track:"genie-accelerator", …}` then `vibe_get_step`, present `prompt` verbatim, and narrate. Ends with the ontology opt-out: "If you can't publish Pages, say skip the ontology" (`vibe_set_parameters {include_genie_ontology: false}`). |
 | `Start a workshop track` | `track?`, `use_case?`, `industry?` | The same on any track; on `genie-accelerator` it ends with the same opt-out sentence. |
 | `Continue where I left off` | — | Instructs the agent to call `vibe_next_step` and resume, reading `vibe://session/{session_id}/state` for context. **Skips** orientation. |
 | `How does this workshop work?` | — | Self-serve orientation on demand: instructs the agent to read `vibe://guide/getting-started` and explain how to answer, how gates work, the hard stops (the benchmark confirm and the two ontology publish confirms), and how to mirror in the web UI (D1 §1a). Costs nothing against the tool budget. |

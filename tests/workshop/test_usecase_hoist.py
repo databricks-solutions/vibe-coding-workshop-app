@@ -206,6 +206,14 @@ def _undo_r7(track_data):
     data = copy.deepcopy(track_data)
     sections = data["sections"]
     ontology = sections.pop([section["id"] for section in sections].index("genie-ontology"))
+    # 3.0.1 changed these three strings only. Keep the gate and flag comparisons exact.
+    assert ontology["title"] == "Unity Ontology"
+    assert ontology["why"] == "Model your domain and publish Pages for Genie Code and Genie One"
+    flag = data["flags"]["includeGenieOntology"]
+    assert flag["note"] == "Unity Ontology is optional. New sessions use the facilitator's default."
+    ontology["title"] = "Genie Ontology"
+    ontology["why"] = "Model the Discover domain, pages, and routing (Genie One)"
+    flag["note"] = "Genie Ontology is opt-in; mirrors getDisabledTagsForGenieOntology."
     sections.insert([section["id"] for section in sections].index("genie-activate") + 1, ontology)
     for order, step in enumerate((step for section in sections for step in section["steps"]), 1):
         step["order"] = order

@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Cpu,
   Database,
+  ExternalLink,
   Network,
   Palette,
   Rocket,
@@ -100,6 +101,17 @@ function ReleaseItemRow({ item }: { item: ReleaseItem }) {
           )}
         </div>
         <p className="mt-1 text-ui-sm text-muted-foreground leading-relaxed">{item.description}</p>
+        {item.link && (
+          <a
+            href={item.link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center gap-1 text-ui-sm text-primary underline underline-offset-4"
+          >
+            {item.link.label}
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        )}
       </div>
     </li>
   );

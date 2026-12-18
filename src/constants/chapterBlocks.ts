@@ -168,7 +168,7 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
   },
   ontology: {
     id: 'ontology',
-    title: 'Ontology',
+    title: 'Unity Ontology',
     icon: Globe,
     colors: {
       title: 'text-violet-700 dark:text-violet-300',
@@ -185,7 +185,7 @@ export const CHAPTER_BLOCKS: Record<ChapterBlockId, ChapterBlock> = {
     services: [
       { label: 'Domains', serviceKey: 'discoverDomains', icon: Network },
       { label: 'Pages', serviceKey: 'discoverPages', icon: FileText },
-      { label: 'Routing', serviceKey: 'discoverRouting', icon: GitBranch },
+      { label: 'Routing Page', serviceKey: 'discoverRouting', icon: GitBranch },
     ],
   },
   activation: {

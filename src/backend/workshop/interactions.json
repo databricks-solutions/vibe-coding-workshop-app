@@ -537,16 +537,16 @@
     "post": {
       "id": "ontology_pages.check",
       "type": "comprehension",
-      "question": "What is the purpose of authoring ontology pages?",
+      "question": "Why publish Pages in Unity Ontology?",
       "options": [
-        {"id": "concept_context", "label": "To capture concept context the agent uses to interpret questions correctly"},
+        {"id": "concept_context", "label": "To give agents a shared definition of a business term or metric"},
         {"id": "marketing", "label": "To create marketing pages for external users"}
       ],
       "recommended": "concept_context",
       "skippable": true,
       "coaching": {
-        "concept_context": "Correct — pages carry the concept context that grounds the agent's understanding.",
-        "marketing": "The better answer is concept context — ontology pages inform the agent, not external marketing."
+        "concept_context": "Correct — published Pages give agents governed definitions to use alongside learned snippets.",
+        "marketing": "Pages document business definitions for agents and people, not external marketing."
       }
     }
   },
@@ -569,16 +569,16 @@
     "post": {
       "id": "ontology_routing.check",
       "type": "comprehension",
-      "question": "What does the routing page do?",
+      "question": "How does the workshop’s routing Page help Genie?",
       "options": [
-        {"id": "direct_questions", "label": "Directs incoming questions to the right domain or agent based on the ontology"},
+        {"id": "direct_questions", "label": "Maps common questions and synonyms to a governed metric view and measure"},
         {"id": "random", "label": "Routes questions at random"}
       ],
       "recommended": "direct_questions",
       "skippable": true,
       "coaching": {
-        "direct_questions": "Correct — the routing page sends each question to the domain best suited to answer it.",
-        "random": "The better answer is directing questions — routing is deliberate, guided by the ontology."
+        "direct_questions": "Correct — these examples help Genie choose the intended measure.",
+        "random": "A routing Page gives Genie explicit examples of which measure to use for each question."
       }
     }
   },

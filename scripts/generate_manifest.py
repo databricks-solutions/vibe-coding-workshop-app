@@ -773,7 +773,7 @@ def build_manifest(source: str) -> dict[str, Any]:
             flags[GENIE_ONTOLOGY_FLAG] = {
                 "default": False,
                 "affectsSteps": ontology_tags_in_order,
-                "note": "Genie Ontology is opt-in; mirrors getDisabledTagsForGenieOntology.",
+                "note": "Unity Ontology is optional. New sessions use the facilitator's default.",
             }
             flags[GENIE_LAKEHOUSE_FLAG] = {
                 "default": False,

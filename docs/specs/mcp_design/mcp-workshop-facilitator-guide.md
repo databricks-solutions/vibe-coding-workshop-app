@@ -1,6 +1,6 @@
 # D10 — Facilitator & Learner Guide
 
-**Status:** Current for release 2.8.0 · **Doc ID:** D10 (optional) · **Date:** 2026-09-22, updated 2026-10-15 · **Target repo:** `vibe-coding-workshop-app`
+**Status:** Updated for release 3.0.1 · **Doc ID:** D10 (optional) · **Date:** 2026-09-22, updated 2026-12-18 · **Target repo:** `vibe-coding-workshop-app`
 **Series:** [`README.md`](./README.md)
 **Depends on:** [D4 architecture](./mcp-workshop-architecture.md) · [D7 security](./mcp-workshop-security.md)
 · [D9 rollout](./mcp-workshop-rollout.md).
@@ -45,7 +45,7 @@ merge never changes it. After an upgrade, check that it has these keys:
 | `DATABRICKS_SERVING_ENDPOINT` | your choice | The model behind PRD, step prompts and the other generated text. The code default is `databricks-claude-sonnet-5-5`. |
 | `VIBE_COACH_ENDPOINT` | `databricks-claude-sonnet-5-5` | The model the Genie Code coach uses. Unset uses `DATABRICKS_SERVING_ENDPOINT`. |
 | `VIBE_COACH_BUDGET_S` | `"20"` | Seconds the coach waits for the model before falling back to the step's static help. |
-| `VIBE_DEFAULT_GENIE_ONTOLOGY` | `"true"` | Turns the Genie Ontology on for new Genie Accelerator sessions. Set `"false"` if the workspace has no Genie One Pages (§3). |
+| `VIBE_DEFAULT_GENIE_ONTOLOGY` | `"true"` | Turns Unity Ontology on for new Genie Accelerator sessions. Set `"false"` if learners cannot publish Pages (§3). |
 | `VIBE_STEP_PROMPT_PREFETCH` | `"true"` | Prepares the next step's prompt in the background over MCP (§3). `"false"` renders it on completion. |
 | `VIBE_MCP_STRICT_OWNER` | `"true"` | A Genie Code request with no user identity can't open a session someone owns (§4). Databricks Apps always sends `x-forwarded-email`; set `"false"` only if your workspace's proxy sends no identity header. |
 | `IDEATE_ANALYSIS_ENDPOINT` | blank | Optional stronger model for Ideate's impact sizing. Blank uses `DATABRICKS_SERVING_ENDPOINT`. |
@@ -55,11 +55,11 @@ The switches are read per call, but `app.yaml` only changes on the next deploy.
 
 ### Check it before the room arrives
 
-- Open the app URL: the Release Notes page should show 2.8.0 as the latest release.
+- Open the app URL: the Release Notes page should show the version from `VERSION` as the latest release.
 - In Genie Code (Agent mode), add `https://<app-url>/mcp` as a custom MCP server (§2), say "Start the
   Genie Accelerator", and check that step 1 appears and that the coach answers "what should I do
   now?". The full check is [docs/superpowers/genie-code-smoke-script.md](../../superpowers/genie-code-smoke-script.md).
-- If the workspace has no Genie One Pages, set `VIBE_DEFAULT_GENIE_ONTOLOGY` to `"false"` and redeploy
+- If learners cannot publish Pages, set `VIBE_DEFAULT_GENIE_ONTOLOGY` to `"false"` and redeploy
   before the session, rather than asking every learner to opt out.
 
 ---
@@ -120,7 +120,7 @@ Genie Accelerator" still works too).
   the track never blocks, except the Step-9 benchmark confirm and the two ontology publish
   confirms (§6).
 
-**Genie Accelerator with the Genie Ontology on.** The optional ontology chapter comes straight after
+**Genie Accelerator with Unity Ontology on.** The optional ontology chapter comes straight after
 the AI/BI Dashboard and before any Lakebase or app step (R7, D-137): … 12 Optimize Loop,
 13 AI/BI Dashboard, **14 Model the Domain + Subdomains, 15 Author Pages, 16 Write the Routing
 Page**, 17 Choose What to Activate, … 24 Deploy & Validate, 25 Iterate & Enhance, 26 Redeploy &
@@ -133,17 +133,15 @@ next step: completed Activation steps stay done (no work is lost, no migration),
 Activation steps unlock once the three ontology steps are done or skipped. Expect this on sessions
 started before the change; tell learners it is intended.
 
-**Genie Ontology is on by default for new sessions (R2, R4).** The facilitator switch
+**Unity Ontology is on by default for new sessions (R2, R4).** The facilitator switch
 `VIBE_DEFAULT_GENIE_ONTOLOGY` in `app.yaml` (template default `"true"`) turns the ontology on for
 every NEW Genie Accelerator session, over MCP and in the web UI. It is read per call:
-set it to `"false"` (or `0`/`off`/`no`) and redeploy if your workspace has no Genie One Pages.
+set it to `"false"` (or `0`/`off`/`no`) and redeploy if learners cannot publish Pages.
 Unset means on. Sessions that already exist keep their own setting; nothing is migrated, and the
 manifest flag default stays off.
 
-- **Beta caveat:** the Genie Ontology steps use Genie One Pages, a Beta feature. Check that the
-  workspace has it before the workshop, or set the switch to `"false"`.
-- **Learner opt-out:** both Genie Accelerator start prompts end with "If your workspace doesn't
-  have Genie One Pages, say skip the ontology". Genie Code then calls `vibe_set_parameters` with
+- **Access check:** open **Discover → Ontology** in the workspace. In [Ontology Manager](https://docs.databricks.com/aws/en/unity-ontology/ontology-manager), confirm learners can create or reuse a domain and publish Pages. `MANAGE DISCOVER` allows top-level domain creation; `MANAGE DOMAIN` applies within a domain. Page managers can publish with `MANAGE PAGES` in that domain. If necessary, prepare a shared domain or turn the chapter off.
+- **Learner opt-out:** both Genie Accelerator start prompts end with "If you can't publish Pages, say skip the ontology". Genie Code then calls `vibe_set_parameters` with
   `{include_genie_ontology: false}` and the outline drops to 24 steps.
 - **Opting in late:** a learner who turns the ontology on after step 16 gets **Model the Domain**
   as their current step (strict order); completed steps stay done and the remaining steps follow
@@ -159,18 +157,12 @@ call fails the UI uses the template default: Genie Accelerator, ontology on). Pi
 assistant doesn't move a new session off it. Sessions that already exist open as they were saved;
 one that never stored the ontology opens with it off.
 
-- **Two track tabs.** **Workshop Path & Architecture** opens with two tabs: **★ Genie Accelerator ·
-  Recommended** and **Other tracks**. The Genie tab holds the "★ Recommended track" card: the
-  Genie Accelerator's chapters (Metric View → Genie Agent → Dashboard → Ontology → Lakebase sync →
-  App), its step count and estimated build time, "✓ Selected" while it is the session's track,
-  and its stage strip. **Other tracks** shows everything else as before: Build Forward / Reverse
-  ETL, the Apps, Lakehouse and AI & Agents columns and the other accelerators. Clicking Other
-  tracks only changes the view ("Current track: Genie Accelerator. Pick one below to switch");
-  picking a track there switches it, and one click on the Genie tab switches back. The Genie tab
-  follows the usual path locks, can't switch tracks on a read-only (shared) session, and is
-  disabled in Reverse ETL (switch to Build Forward first).
-- **Opt-out toggle.** The card holds **Include Genie Ontology (Beta: needs Genie One Pages)** and
-  **Include Lakehouse**. Untick the ontology if the workspace has no Genie One Pages: the
+- **Workshop Path & Architecture.** Select **Genie Accelerator** under **Accelerators** in
+  Build Forward. Its path shows Metric View → Genie Agent → Dashboard → Unity Ontology →
+  Lakebase sync → App, along with the step count and estimated build time. Shared read-only
+  sessions cannot switch tracks.
+- **Opt-out toggle.** The card holds **Include Unity Ontology** and
+  **Include Lakehouse**. Untick the ontology if learners cannot publish Pages: the
   Ontology chapter drops out and the outline goes back to 24 steps. Switching back to the Genie
   Accelerator from another path turns the ontology back to the switch's default.
 - **Which view a session reopens in (D-143).** Every new session stores its view: Technical when
@@ -258,7 +250,7 @@ the chat** and you answer in chat:
 - **Gates** — approval is implicit: the agent's next action *is* the approval. You won't be blocked
   waiting.
 - **The hard stops** — the **benchmark step** (`gagent_benchmarks`) requires an explicit
-  confirmation that the benchmark answers are correct before it proceeds. With the Genie Ontology
+  confirmation that the benchmark answers are correct before it proceeds. With Unity Ontology
   on, **Author Pages** and **Write the Routing Page** each require the learner to confirm they
   published the Page in the Databricks UI. This is by design.
 
@@ -285,9 +277,9 @@ the chat** and you answer in chat:
 - **Start:** the line the web UI shows, "Start a workshop track: <track> (session <id>)" (or just
   "Start a workshop track: Genie Accelerator"). **Resume:** "Continue where I left off".
 - **Answering:** in chat; silence = accept the recommended default.
-- **Hard stops:** the benchmark step asks you to confirm; with the Genie Ontology on, so do Author
+- **Hard stops:** the benchmark step asks you to confirm; with Unity Ontology on, so do Author
   Pages and Write the Routing Page (confirm you published the Page in the Databricks UI).
-- **No Genie One Pages?** Say "skip the ontology".
+- **Can't publish Pages?** Say "skip the ontology".
 - **Your progress is saved** server-side — switch between Genie Code and the web UI freely.
 - **Change track, save or find a session:** ask Genie Code ("switch to Apps + Lakebase", "save
   this session as Retail demo", "list my sessions").
@@ -305,8 +297,10 @@ the chat** and you answer in chat:
 
 ## 10. Release notes
 
-This release ships as **2.8.0**. Its notes are on the app's Release Notes page
+**3.0.1** marks general availability of the Genie Accelerator workshop track. The [Unity Ontology announcement](https://www.databricks.com/blog/introducing-unity-ontology-open-governed-context-layer-enterprise-ai) explains how the same governed context can serve Genie and other agents. The workshop MCP server still guides learners through the same exercises; it is separate from the Unity Ontology MCP tools.
+
+**2.8.0** introduced the default workshop path. Its notes are on the app's Release Notes page
 (`src/constants/releaseNotes.ts`): running the workshop from Genie Code, the coach, the Genie
-Accelerator and Genie Ontology as the default for new sessions, the new ontology position, strict
+Accelerator and the ontology chapter as the default for new sessions, the new ontology position, strict
 step order, prefetched step prompts, sessions that remember their view (Insights sessions started on
 2.6.0 or 2.7.0 reopen in Technical once), and the new `app.yaml` settings in §0.

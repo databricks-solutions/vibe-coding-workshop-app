@@ -1,12 +1,12 @@
 // Node render tests for the unified Workshop Path & Architecture selector:
 // - Single unified 4-column view (no separate [Genie Accelerator] / [Other tracks] tab bar)
 // - Genie Accelerator sits at the top of the right-hand Accelerators column with
-//   its New + Recommended badges, chapter line, step count/build time, and
-//   inline Include Genie Ontology / Include Lakehouse toggles when selected
+//   its Recommended badge, chapter line, step count/build time, and
+//   inline Include Unity Ontology / Include Lakehouse toggles when selected
 // - When Genie Accelerator is selected in forward direction, the left 3 columns
 //   swap to the "Your Genie Accelerator Path" stage strip (with dedicated
 //   ServicePopover chips for Metric View, Synonyms, Genie Agent, Dashboard,
-//   Domains, Pages, Routing, Synced Tables, App, Lakebase)
+//   Domains, Pages, Routing Page, Synced Tables, App, Lakebase)
 //
 // Run: node --experimental-strip-types --test tests/frontend/GenieRecommendedCard.node.test.ts
 
@@ -100,21 +100,21 @@ test('Genie selected: Genie card is selected with Recommended badge (no New badg
   assert.match(html, />Agents Accelerator</, 'other accelerators remain visible in the top row');
 });
 
-test('the chapter line follows R7 and drops Ontology when unticked', () => {
-  assert.equal(chapterLine(render()), 'Metric View → Genie Agent → Dashboard → Ontology → Lakebase sync → App');
+test('the chapter line follows R7 and drops Unity Ontology when unticked', () => {
+  assert.equal(chapterLine(render()), 'Metric View → Genie Agent → Dashboard → Unity Ontology → Lakebase sync → App');
   assert.equal(chapterLine(render({ includeGenieOntology: false })), 'Metric View → Genie Agent → Dashboard → Lakebase sync → App');
-  assert.equal(chapterLine(render({ includeLakehouse: true })), 'Lakehouse → Metric View → Genie Agent → Dashboard → Ontology → Lakebase sync → App');
+  assert.equal(chapterLine(render({ includeLakehouse: true })), 'Lakehouse → Metric View → Genie Agent → Dashboard → Unity Ontology → Lakebase sync → App');
 });
 
 test('the two toggles render in the Genie blueprint only when Genie Accelerator is selected', () => {
   const html = render();
-  assert.equal(count(html, 'Include Genie Ontology (Beta: needs Genie One Pages)'), 1);
+  assert.equal(count(html, '>Include Unity Ontology<'), 1);
   assert.equal(count(html, '>Include Lakehouse<'), 1);
-  assert.match(blueprint(html), /Include Genie Ontology \(Beta: needs Genie One Pages\)/);
+  assert.match(blueprint(html), />Include Unity Ontology<\/span><span[^>]*>\+25 min</);
   assert.match(blueprint(html), />Include Lakehouse</);
 
   const other = render({ selectedLevel: 'end-to-end' });
-  assert.equal(count(other, 'Include Genie Ontology'), 0, 'toggles collapse when another track is selected');
+  assert.equal(count(other, 'Include Unity Ontology'), 0, 'toggles collapse when another track is selected');
   assert.match(other, /data-testid="genie-recommended-card" data-selected="false"/, 'Genie Accelerator stays visible in the top row');
   assert.match(other, /data-testid="genie-recommended-badge"/, 'Recommended badge stays visible when unselected');
 });
@@ -132,7 +132,7 @@ test('Standard tracks view: Build by Role leads with prominent role titles + Gen
 test('reverse direction: hides the Accelerators column (including Genie Accelerator)', () => {
   const html = render({ selectedLevel: 'reverse-lakehouse', direction: 'reverse' });
   assert.doesNotMatch(html, /genie-recommended-card/);
-  assert.doesNotMatch(html, /Include Genie Ontology/);
+  assert.doesNotMatch(html, /Include Unity Ontology/);
   assert.match(html, /data-testid="other-paths"/, 'the reverse columns still show');
 });
 
@@ -150,6 +150,12 @@ const cardOnly = (props: Partial<Parameters<typeof GenieRecommendedCard>[0]> = {
     onSelect: noop,
     ...props,
   }));
+
+test('standalone card shows the same Unity Ontology option and duration', () => {
+  const html = cardOnly({ selected: true, onIncludeGenieOntologyChange: noop });
+  assert.match(html, />Include Unity Ontology<\/span><span[^>]*>\+25 min</);
+  assert.doesNotMatch(html, /Beta|Genie Ontology/);
+});
 
 test('not selected: clickable with aria-pressed="false"', () => {
   const html = render({ selectedLevel: 'end-to-end' });

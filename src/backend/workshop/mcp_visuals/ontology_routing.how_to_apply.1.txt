@@ -9,5 +9,5 @@ formal, acronym, informal, legacy
 review draft + name owner
 │ publish in UI
 ▼
-Routing Page (lookup beats inference)
+Routing Page guides measure selection
 ```

@@ -3476,7 +3476,7 @@
             "ontology_pages",
             "ontology_routing"
           ],
-          "note": "Genie Ontology is opt-in; mirrors getDisabledTagsForGenieOntology."
+          "note": "Unity Ontology is optional. New sessions use the facilitator's default."
         },
         "includeLakehouse": {
           "default": false,
@@ -3824,8 +3824,8 @@
         {
           "id": "genie-ontology",
           "chapter": "AI and Agents",
-          "title": "Genie Ontology",
-          "why": "Model the Discover domain, pages, and routing (Genie One)",
+          "title": "Unity Ontology",
+          "why": "Model your domain and publish Pages for Genie Code and Genie One",
           "steps": [
             {
               "order": 18,

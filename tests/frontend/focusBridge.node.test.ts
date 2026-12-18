@@ -248,7 +248,12 @@ test('videoForStep maps workshop section tags to verified Databricks YouTube wal
   assert.equal(videoForStep('genie_space')?.id, '7eSOvPsSjgU');
   assert.equal(videoForStep('gagent_instructions')?.topic, 'Genie Agent');
   assert.equal(videoForStep('gagent_instructions')?.overviewLabel, 'How Genie Agents work');
-  assert.equal(videoForStep('ontology_domain')?.id, 'HtR5m5VjaDQ');
+  const ontology = videoForStep('ontology_domain');
+  assert.equal(ontology?.id, 'HtR5m5VjaDQ');
+  assert.equal(ontology.title, 'Databricks Genie Ontology Explained');
+  assert.equal(ontology.topic, 'Unity Ontology');
+  assert.equal(ontology.overviewLabel, 'What is Unity Ontology?');
+  assert.match(ontology.subtitle, /earlier name .*Genie Ontology/);
   assert.equal(videoForStep('semlayer_metric_view')?.id, 'HhWH8KbyyE4');
   assert.equal(videoForStep('semlayer_metric_view')?.overviewLabel, 'What are Metric Views?');
   assert.equal(videoForStep('silver_layer_sdp')?.id, 'lq8w9kpbGB4');

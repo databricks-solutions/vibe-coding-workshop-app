@@ -99,8 +99,8 @@ UI_DRIVEN_GATE_MESSAGE = (
 )
 # The learner's opt-out, said the same way in both genie-accelerator start prompts (R4).
 GENIE_ONTOLOGY_OPT_OUT = (
-    "New Genie Accelerator sessions include the Genie Ontology (Beta) steps. If your workspace "
-    "doesn't have Genie One Pages, say skip the ontology: call `vibe_set_parameters` with "
+    "New Genie Accelerator sessions include Unity Ontology by default. If you can't publish "
+    "Pages, say skip the ontology: call `vibe_set_parameters` with "
     "{include_genie_ontology: false}."
 )
 
@@ -126,7 +126,7 @@ a simple English prompt they submit back to you — and wait for them to send it
 work. Do not auto-execute the next step; the trigger to move forward always comes from the learner.
 
 The hard stops: the benchmark step requires an explicit confirmation before it can advance, and
-with the Genie Ontology on, Author Pages and Write the Routing Page each need the learner to
+with Unity Ontology on, Author Pages and Write the Routing Page each need the learner to
 confirm they published the Page in the Databricks UI.
 Everything else is designed to keep moving without pop-up forms or client elicitation.
 

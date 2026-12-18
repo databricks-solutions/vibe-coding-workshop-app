@@ -156,7 +156,8 @@ def test_g1_no_fork_steps_have_no_genie_code_row():
 
 
 def _bodies(tag):
-    return SEED_ROWS[FORK_ID[tag]]["input_template"], SEED_ROWS[DEFAULT_ID[tag]]["input_template"]
+    fork = SEED_ROWS[SERVED_ID.get(tag, FORK_ID[tag])]
+    return fork["input_template"], SEED_ROWS[DEFAULT_ID[tag]]["input_template"]
 
 
 @pytest.mark.parametrize("tag", sorted(FORK_ID))
@@ -329,11 +330,11 @@ ALLOWED[("workspace_cleanup", "bare path")] = (
 # 3 D-61 held, so none is pending.
 PENDING = {}
 
-# D-144 (genie-default-ontology): ontology_domain's served genie-code row is the v3
-# 1124 (1030 with its R7-falsified position clause reworded); v1 936 and v2 1030 stay active.
+# Unity Ontology supersedes 1124 (domain v3) and 1031/1032 (Pages and routing v2).
+# Keep FORK_ID on the original v2 rows for the D-57 copy checks.
 # Final fix wave: gagent_describe's served genie-code row is the v3 1343 (1023 with only the version 2
 # column_configs fields); v1 934 and v2 1023 stay active.
-SERVED_ID = {"ontology_domain": 1124, "gagent_describe": 1343}
+SERVED_ID = {"ontology_domain": 1354, "ontology_pages": 1356, "ontology_routing": 1358, "gagent_describe": 1343}
 
 
 def _in_code(body):
@@ -463,7 +464,7 @@ def test_g7_v2_defines_state_file():
     # 1124: the D-144 v3 of 1030 (ontology_domain), which keeps 1030's preamble byte-for-byte.
     # 1343: the final-fix v3 of 1023 (gagent_describe), which keeps 1023's preamble byte-for-byte.
     # 1033: the D-58 v1 workspace_cleanup fork that Task 19's v2 1325 supersedes (v1 stays active).
-    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"], 1033} | {320, 1320, 321, 1321} | set(SERVED_ID.values())
+    assert set(users) == {FORK_ID[tag] for tag in V1_ID} | {FORK_ID["workspace_cleanup"], 1033, 1124} | {320, 1320, 321, 1321} | set(SERVED_ID.values())
     for pk, row in users.items():
         body = row["input_template"]
         assert body.count(STATE_FILE_DEFINITION) == 1, f"{pk} does not define <STATE_FILE> exactly once"

@@ -428,10 +428,10 @@ const TOPIC_VIDEOS = {
   },
   ontology: {
     id: 'HtR5m5VjaDQ',
-    topic: 'Genie Ontology',
-    overviewLabel: 'What is Genie Ontology?',
+    topic: 'Unity Ontology',
+    overviewLabel: 'What is Unity Ontology?',
     title: 'Databricks Genie Ontology Explained',
-    subtitle: 'How domains, pages, and metric views guide Genie.',
+    subtitle: 'This video uses the earlier name “Genie Ontology” for Unity Ontology.',
   },
   metricViews: {
     id: 'HhWH8KbyyE4',
