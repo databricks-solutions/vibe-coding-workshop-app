@@ -346,7 +346,23 @@ test.describe('Step 3: clarify', () => {
     return action;
   }
 
-  test('one bottom action waits for a choice, a follow-up and explicit confirmation', async ({ page }) => {
+  async function cardAction(page: Page, label: string) {
+    const action = await onlyAction(page, label);
+    const card = page.getByRole('region', { name: 'Current question' });
+    await expect(card.getByRole('button', { name: label, exact: true })).toBeVisible();
+    const bounds = (await card.boundingBox())!;
+    const box = (await action.boundingBox())!;
+    const rightInset = bounds.x + bounds.width - box.x - box.width;
+    const bottomInset = bounds.y + bounds.height - box.y - box.height;
+    expect(rightInset).toBeGreaterThanOrEqual(0);
+    expect(rightInset).toBeLessThan(36);
+    expect(bottomInset).toBeGreaterThanOrEqual(0);
+    expect(bottomInset).toBeLessThan(36);
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    return action;
+  }
+
+  test('one in-card action waits for a choice, a follow-up and explicit confirmation', async ({ page }) => {
     let releaseCheck!: () => void;
     const checking = new Promise<void>(resolve => { releaseCheck = resolve; });
     await page.route('**/api/ideate/step', async route => {
@@ -357,32 +373,82 @@ test.describe('Step 3: clarify', () => {
       } } } });
     });
     await openQuestions(page);
-    const next = await onlyAction(page, 'Next question');
+    const next = await cardAction(page, 'Next question');
     await expect(next).toBeDisabled();
-    for (const [width, height] of [[320, 740], [390, 844], [1280, 600]]) {
+    for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1920, 1080], [1280, 600]]) {
       await page.setViewportSize({ width, height });
+      await cardAction(page, 'Next question');
       await expect(next).toBeInViewport({ ratio: 1 });
       const box = (await next.boundingBox())!;
-      expect(box.y + box.height).toBeGreaterThan(height - 100);
+      const other = (await page.getByRole('button', { name: /Something else/ }).boundingBox())!;
+      if (width >= 1280) expect(Math.abs(box.y - other.y)).toBeLessThan(4);
+      else expect(box.y - other.y - other.height).toBeLessThan(20);
     }
     const manager = page.getByRole('button', { name: /Store manager/ });
     await manager.click();
     await expect(manager).toHaveAttribute('aria-pressed', 'true');
     await expect(next).toBeEnabled();
     await next.click();
-    const review = await onlyAction(page, 'Review answers');
+    const review = await cardAction(page, 'Review answers');
     await expect(review).toBeDisabled();
     await page.getByRole('button', { name: /Low stock/ }).click();
+    const reviewBox = await review.boundingBox();
     await review.click();
-    const pending = await onlyAction(page, 'Checking answers…');
+    const pending = await cardAction(page, 'Checking answers…');
     await expect(pending).toBeDisabled();
+    await expect(page.getByRole('region', { name: 'Current question' }).getByRole('button', { name: /Low stock/ })).toBeDisabled();
+    expect(await pending.boundingBox()).toEqual(reviewBox);
     releaseCheck();
     await page.getByRole('button', { name: /By noon/ }).click();
+    await cardAction(page, 'Review answers');
     await review.click();
     const confirm = await onlyAction(page, 'Confirm answers');
+    await expect(page.getByRole('region', { name: 'Current question' })).toHaveCount(0);
     await expect(confirm).toBeEnabled();
     await expect(page.getByRole('region', { name: 'How the workflow plays out' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Step 3 of 7/ })).toHaveAttribute('aria-current', 'step');
+  });
+
+  test('the flight risk question keeps Next with the answers across card widths', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('theme', 'light');
+      const title = 'Next-Hour Departure Delay Risk';
+      localStorage.setItem('v2v.ideate.ideas.v1', JSON.stringify([{
+        id: 'flight-risk', mode: 'ideate', title, seed: title, step: 'clarify',
+        spark: { title, industry: 'Airlines', statement: title },
+        trailSeenAt: new Date().toISOString(), approved: ['spark', 'map'], answers: {},
+        questions: Array.from({ length: 6 }, (_, id) => ({
+          id: `flight-${id}`, question: 'Which action should the first version recommend for a flight at risk?',
+          why: 'Decides which data and approvals the pilot needs', recommended: 0,
+          options: ['Swap gate or stand', 'Reassign or reserve standby crew', 'Add ground staff to speed the turn', 'Hold or release connecting flights'],
+        })),
+      }]));
+    });
+    await page.route('**/api/ideate/ideas', route => route.fulfill({ json: { ideas: [] } }));
+    await page.route('**/api/ideate/ideas/*', route => route.fulfill({ json: {} }));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/ideate/flight-risk');
+    await page.getByRole('button', { name: /Swap gate or stand/ }).click();
+    for (const [width, height] of [[1440, 900], [1280, 600], [1024, 527], [390, 844], [320, 740]]) {
+      await page.setViewportSize({ width, height });
+      const next = await cardAction(page, 'Next question');
+      const last = (await page.getByRole('button', { name: /Hold or release/ }).boundingBox())!;
+      const box = (await next.boundingBox())!;
+      expect(Math.abs(last.x + last.width - box.x - box.width)).toBeLessThan(2);
+      await expect(next).toBeInViewport({ ratio: 1 });
+    }
+    // Identical question heights isolate any shift caused by a growing saved-answer list.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const card = page.getByRole('region', { name: 'Current question' });
+    const next = await cardAction(page, 'Next question');
+    const position = await next.boundingBox();
+    for (let n = 1; n <= 5; n++) {
+      await next.click();
+      await expect(page.getByRole('heading', { name: `Saved answers (${n})` })).toBeVisible();
+      const forward = await cardAction(page, n === 5 ? 'Review answers' : 'Next question');
+      expect(await forward.boundingBox()).toEqual(position);
+      await card.getByRole('button', { name: /Add ground staff/ }).click();
+    }
   });
 
   test('one stable action while revising a completed airline workflow on desktop and mobile', async ({ page }) => {
@@ -396,17 +462,23 @@ test.describe('Step 3: clarify', () => {
     const steps = page.getByRole('navigation', { name: 'Idea steps' });
     await steps.getByRole('button', { name: /Step 3 of 7/ }).click();
     await page.getByRole('button', { name: /Who acts on a late turn first/ }).click();
-    const back = await onlyAction(page, 'Back to review');
+    const back = await cardAction(page, 'Back to review');
     const position = await back.boundingBox();
     await expect(page.getByRole('heading', { name: /Editing question 1 of 6/ })).toBeFocused();
     await page.getByRole('button', { name: /Gate planners/ }).click();
-    const save = await onlyAction(page, 'Save changes');
+    const save = await cardAction(page, 'Save changes');
     await expect(page.getByText('Saved', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Changes not yet saved')).toBeVisible();
     expect(await save.boundingBox()).toEqual(position);
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('button', { name: 'Saved answers (6)' })).toHaveAttribute('aria-expanded', 'false');
+    const history = page.getByRole('button', { name: 'Saved answers (6)' });
+    await expect(history).toHaveAttribute('aria-expanded', 'false');
+    await cardAction(page, 'Save changes');
     await expect(save).toBeInViewport({ ratio: 1 });
+    const mobileBox = (await save.boundingBox())!;
+    expect(mobileBox.y + mobileBox.height).toBeLessThan((await history.boundingBox())!.y);
+    await history.click();
+    expect(await save.boundingBox()).toEqual(mobileBox);
     await save.dblclick();
     await onlyAction(page, 'Confirm workflow');
     await expect(page.getByText(/Check the existing workflow/)).toBeVisible();
@@ -423,7 +495,7 @@ test.describe('Step 3: clarify', () => {
     await page.getByRole('button', { name: /Something else/ }).click();
     await page.locator('textarea:visible').fill('Regional stock counts');
     await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await (await onlyAction(page, 'Resume questions')).click();
+    await (await cardAction(page, 'Resume questions')).click();
     await expect(page.locator('textarea:visible')).toHaveValue('Regional stock counts');
     page.once('dialog', dialog => dialog.dismiss());
     await page.getByRole('button', { name: /Step 2 of 7/ }).click();
@@ -464,6 +536,9 @@ test.describe('Step 3: clarify', () => {
     const next = await onlyAction(page, 'Next question');
     await expect(next).toBeDisabled();
     await page.locator('textarea:visible').fill('Regional planner');
+    const input = (await page.locator('textarea:visible').boundingBox())!;
+    await cardAction(page, 'Next question');
+    expect((await next.boundingBox())!.y).toBeGreaterThanOrEqual(input.y + input.height);
     await expect(next).toBeEnabled();
     await next.click();
     await onlyAction(page, 'Review answers');

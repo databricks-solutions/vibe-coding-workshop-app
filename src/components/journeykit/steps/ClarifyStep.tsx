@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Loader2, Pencil, Sparkles } from 'lucide-react';
 import { NOT_SURE } from '../engine/types';
 import type { IdeaFlow } from '../engine/useIdeaFlow';
@@ -21,7 +21,14 @@ interface Action {
   back?: () => void;
 }
 
-function ClarifyDock({ flow, action }: { flow: IdeaFlow; action: Action }) {
+// A second click can land on an unrelated button as the question gives way to review.
+function preventRepeatActivation(event: MouseEvent<HTMLDivElement>) {
+  if (event.detail > 1 && event.target instanceof Element && event.target.closest('button')) {
+    event.stopPropagation();
+  }
+}
+
+function ClarifyControls({ flow, action, inline = false }: { flow: IdeaFlow; action: Action; inline?: boolean }) {
   const { setDraftPending } = flow;
   useLayoutEffect(() => {
     if (!action.dirty) return;
@@ -34,23 +41,38 @@ function ClarifyDock({ flow, action }: { flow: IdeaFlow; action: Action }) {
     };
   }, [action.dirty, setDraftPending]);
 
+  const primary = (
+    <PrimaryButton size={inline ? 'md' : 'lg'} type="button"
+      className={inline ? 'ml-auto h-auto! min-h-11 w-46 max-w-full rounded-lg! px-2! py-2 text-ui-sm!' : 'w-[min(16rem,100cqw-5rem)] @sm/dock:text-ui-md'}
+      disabled={action.disabled} onClick={event => { if (event.detail <= 1) action.run(); }}>
+      {flow.loading && <Loader2 aria-hidden className="size-4 shrink-0 motion-safe:animate-spin" />}
+      <span aria-live="polite">{action.label}</span>
+      {!flow.loading && <ArrowRight aria-hidden className="size-4 shrink-0" />}
+    </PrimaryButton>
+  );
+  const cancel = action.cancel && (
+    <button type="button" className="min-h-11 rounded-lg px-2 text-ui-sm font-medium hover:bg-secondary" onClick={action.cancel}>Cancel</button>
+  );
+
+  if (inline) return (
+    <div className="flex min-w-0 items-center gap-2">
+      {cancel ?? (action.back && (
+        <button type="button" aria-label="Back" onClick={action.back} disabled={!!flow.loading}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-ui-sm text-muted-foreground hover:bg-secondary hover:text-foreground">
+          <ArrowLeft className="size-4" /><span className="hidden @xs/question:inline">Back</span>
+        </button>
+      ))}
+      {primary}
+    </div>
+  );
   return (
     <StepDock focused steps={ideaProgressSteps(flow.idea!, 'clarify')} note={action.note}
-      back={action.cancel ? (
-        <button type="button" className="min-h-11 rounded-lg px-2 text-ui-sm font-medium hover:bg-secondary" onClick={action.cancel}>Cancel</button>
-      ) : action.back && (
+      back={cancel ?? (action.back && (
         <SecondaryButton aria-label="Back" className="min-h-11 @max-sm/dock:w-11 @max-sm/dock:px-0" onClick={action.back}>
           <ArrowLeft className="size-4" /><span className="hidden @sm/dock:inline">Back</span>
         </SecondaryButton>
-      )}
-      actions={
-        <PrimaryButton size="lg" type="button" className="w-[min(16rem,100cqw-5rem)] @sm/dock:text-ui-md"
-          disabled={action.disabled} onClick={event => { if (event.detail <= 1) action.run(); }}>
-          {flow.loading && <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />}
-          {action.label}
-          {!flow.loading && <ArrowRight aria-hidden className="size-4" />}
-        </PrimaryButton>
-      }
+      ))}
+      actions={primary}
     />
   );
 }
@@ -66,13 +88,15 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
   const [edit, setEdit] = useState<AnswerDraft | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  // Keep the actual last question (including a typed answer) in place during the check.
+  const [submitted, setSubmitted] = useState<{ index: number; draft: AnswerDraft } | null>(null);
   const checking = flow.loading === 'followup';
-  const active = editing ?? firstOpen;
+  const active = checking ? submitted?.index ?? questions.length - 1 : editing ?? firstOpen;
   const q = flow.readOnly ? undefined : questions[active];
   const trail = questions
     .map((x, index) => ({ key: x.id, index, question: x.question, answer: idea.answers[x.id], soft: idea.answers[x.id] === NOT_SURE }))
     .filter(x => x.answer);
-  const screen = q?.id ?? (checking ? 'checking' : 'review');
+  const screen = q?.id ?? 'review';
 
   useLayoutEffect(() => {
     const container = root.current;
@@ -86,55 +110,52 @@ export function ClarifyStep({ flow }: { flow: IdeaFlow }) {
   const finishEdit = () => { setEditing(null); setEdit(null); };
   const frame = (content: ReactNode, action: Action) => (
     <>
-      <div ref={root} className="min-w-0 pb-5 [&_button]:scroll-mb-24 [&_textarea]:scroll-mb-28">{content}</div>
-      <ClarifyDock flow={flow} action={action} />
+      <div ref={root} onClickCapture={preventRepeatActivation} className="min-w-0 pb-5 [&_button]:scroll-mb-24 [&_textarea]:scroll-mb-28">{content}</div>
+      <ClarifyControls flow={flow} action={action} />
     </>
   );
 
   if (q) {
     const saved = idea.answers[q.id];
     const revisiting = editing !== null;
-    const draft = (revisiting ? edit : unfinished) ?? {
+    const draft = (checking ? submitted?.draft : revisiting ? edit : unfinished) ?? {
       picks: restoreQuestionSelection(saved, q.options, !!q.multi, [NOT_SURE]).picks, custom: null,
     };
     const value = draftAnswer(draft, q.options, !!q.multi, NOT_SURE, q.maxPicks);
-    const changed = value !== (saved ?? '');
+    const changed = !checking && value !== (saved ?? '');
     const last = trail.length === questions.length - 1;
     const position = q.isFollowup && !revisiting ? 'One follow-up'
       : `${revisiting ? 'Editing question' : 'Question'} ${active + 1} of ${questions.length}`;
     const save = () => {
       if (!value || flow.loading) return;
-      if (changed) void flow.answer(q.id, value);
+      if (changed) {
+        if (last && !revisiting) setSubmitted({ index: active, draft });
+        void flow.answer(q.id, value);
+      }
       if (!revisiting) setUnfinished(null);
       finishEdit();
     };
-    const label = revisiting
+    const label = checking ? 'Checking answers…' : revisiting
       ? changed ? 'Save changes' : firstOpen < 0 ? 'Back to review' : 'Resume questions'
       : last ? 'Review answers' : 'Next question';
-    const invalid = draft.custom?.trim() && q.maxPicks ? `Choose at most ${q.maxPicks} answers.`
-      : draft.custom !== null ? 'Enter an answer to continue.' : 'Choose an answer to continue.';
-    return frame(
-      <div className="grid min-w-0 items-start gap-4 @5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-6">
+    const action: Action = {
+      label, run: save, disabled: !value || !!flow.loading, dirty: changed || !!unfinished?.picks.length || !!unfinished?.custom?.trim(),
+      cancel: revisiting && changed ? finishEdit : undefined,
+      back: revisiting ? undefined : active > 0 ? () => startEdit(active - 1) : back,
+    };
+    return (
+      <div ref={root} onClickCapture={preventRepeatActivation} className="grid min-w-0 items-start gap-4 pb-4 @5xl/step:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl/step:gap-6">
         <ClarifyQuestion key={q.id} question={q} position={`Clarify · ${position}`}
           draft={draft} change={revisiting ? setEdit : setUnfinished} submit={save}
+          checking={checking} unsaved={revisiting && changed}
+          controls={<ClarifyControls flow={flow} action={action} inline />}
           hint={flow.ideaStudioVersion === 'v2' && q.dimension === 'business'
             ? 'Align this KPI with your executive sponsor. A shared priority makes the idea easier to approve.'
             : undefined} />
-        <AnswerTrail compact items={trail} activeIndex={editing} onEdit={startEdit} disabled={revisiting && changed} />
-      </div>,
-      {
-        label, run: save, disabled: !value || !!flow.loading, dirty: changed || !!unfinished?.picks.length || !!unfinished?.custom?.trim(),
-        note: !value ? invalid : revisiting && changed ? 'Changes not yet saved' : undefined,
-        cancel: revisiting && changed ? finishEdit : undefined,
-        back: revisiting ? undefined : active > 0 ? () => startEdit(active - 1) : back,
-      },
+        <AnswerTrail compact items={trail} activeIndex={editing} onEdit={startEdit} disabled={checking || (revisiting && changed)} />
+      </div>
     );
   }
-
-  if (checking) return frame(
-    <h1 tabIndex={-1} className="text-ui-xl font-semibold outline-none">Checking whether we need a follow-up…</h1>,
-    { label: 'Checking answers…', run: () => {}, disabled: true },
-  );
 
   const approved = idea.approved.includes('clarify');
   const playback = (idea.workflow?.length ?? 0) >= 2;
